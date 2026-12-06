@@ -103,6 +103,9 @@ private:
             if (paused_) {
                 pcm.fill(0);
             } else {
+                // The shared mixer adds voices into a fresh block.
+                left.fill(0.0f);
+                right.fill(0.0f);
                 render_(left.data(), right.data(), block_frames);
                 for (unsigned i = 0; i < block_frames; ++i) {
                     pcm[2 * i] = to_pcm(left[i]);
