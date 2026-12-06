@@ -2,7 +2,7 @@
 
 Port experimental de Worms Armageddon GOG 3.8.1 para PS Vita, baseado em wa-web e recomp-kit. O port prioriza partidas offline contra a CPU, com áudio e controles no estilo PS1.
 
-A build de desenvolvimento já inicia Quick CPU com áudio no Vita3K e devolve o turno ao jogador após a jogada da CPU. A validação até o resultado da partida e o teste do port no aparelho estão em andamento. O usuário fornece a própria instalação GOG. Os arquivos comerciais e a tradução gerada ficam locais.
+Uma partida Quick CPU no Vita3K foi validada do menu ao retorno após a rendição, com áudio e turnos alternados. O deslocamento manual da câmera também foi verificado em partida. A validação do port no Vita físico segue pendente. O usuário fornece a própria instalação GOG. Os arquivos comerciais e a tradução gerada ficam locais.
 
 - [Compilação e controles para o Vita](vita/README.md)
 - [Preparação da instalação GOG e ferramentas de tradução](CONTRIBUTING.md)

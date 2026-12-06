@@ -36,6 +36,8 @@ constexpr uint32_t match_input_slot = 0x007a0884;
 constexpr uint32_t arsenal_update = 0x005697b0;
 constexpr uint32_t arsenal_open_offset = 0x1dc;
 constexpr int arsenal_cell_pixels = 29; // the hit test in fn_00569190 divides by 29
+// WA 3.8.1 uses a mouse speed of 16 to release automatic camera tracking.
+constexpr int camera_step_pixels = 18;
 
 uint32_t previous_buttons;
 uint32_t previous_keys;
@@ -207,7 +209,13 @@ void poll_controller(X86 *)
         host_get_cursor_pos(&x, &y);
         int dx = stick_delta(pad.rx);
         int dy = stick_delta(pad.ry);
-        const int dpad_step = in_arsenal ? arsenal_step : (dpad_pointer ? 2 : 0);
+        int dpad_step = 0;
+        if (in_arsenal)
+            dpad_step = arsenal_step;
+        else if (scroll_camera)
+            dpad_step = camera_step_pixels;
+        else if (in_menu)
+            dpad_step = 2;
         dx += dpad_step * axis_delta(pad.buttons, SCE_CTRL_RIGHT, SCE_CTRL_LEFT);
         dy += dpad_step * axis_delta(pad.buttons, SCE_CTRL_DOWN, SCE_CTRL_UP);
         x = std::clamp(x - origin_x + dx, 0, width - 1);

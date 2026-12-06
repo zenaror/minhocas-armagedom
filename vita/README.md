@@ -2,6 +2,10 @@
 
 Este alvo de desenvolvimento carrega a edição GOG 3.8.1 local pelo VitaSDK. O alvo de arranque envia as superfícies DirectDraw para o framebuffer do Vita. O mixer reutilizado envia áudio PCM à saída do Vita. Use `WA_VITA_CAPTURE_AUDIO=1` para gravar o PCM localmente pelo emulador. O estado do trabalho e os critérios para a partida offline estão no roadmap `worms-armageddon-vita` da OMM.
 
+## Dados usados pelo port
+
+O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com `WA.exe` na raiz e os subdiretórios originais ao lado dele. A build gera `wa-vita-startup.vpk`. Instale o VPK no Vita preparado para homebrew e use os arquivos da sua própria instalação GOG. O perfil gravável fica em `ux0:data/WormsArmageddon/profile`.
+
 ## Ensaio inicial no Vita3K
 
 Use VitaSDK no ambiente e CMake 3.24 ou superior. Os comandos partem da raiz de `port/`.
