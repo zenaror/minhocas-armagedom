@@ -49,6 +49,8 @@ uint32_t last_match_input;
 uint8_t fuse_seconds = 3;
 bool high_bounce;
 bool left_shoulder_tap;
+uint8_t bounce_key;
+uint64_t bounce_release_at;
 uint32_t menu_window;
 uint32_t arsenal;
 uint32_t arsenal_match_input;
@@ -137,6 +139,10 @@ void poll_controller(X86 *)
 
     const bool match_controls = in_match && !in_arsenal;
     const bool match_changed = last_match_input != match_input;
+    if (bounce_key && (now >= bounce_release_at || !match_controls || match_changed)) {
+        send_key(bounce_key, false);
+        bounce_key = 0;
+    }
     if (match_changed) {
         if (previous_extra_keys & SCE_CTRL_L2)
             send_key(fuse_seconds + 1, false);
@@ -156,9 +162,12 @@ void poll_controller(X86 *)
             left_shoulder_tap = match_controls;
         } else if (left_shoulder_tap && match_controls) {
             high_bounce = !high_bounce;
-            const uint8_t bounce_key = high_bounce ? 0x0d : 0x0c;
+            if (bounce_key)
+                send_key(bounce_key, false);
+            bounce_key = high_bounce ? 0x4e : 0x4a; // Numpad + and -
             send_key(bounce_key, true);
-            send_key(bounce_key, false);
+            // Leave the key down across a gameplay input sample.
+            bounce_release_at = now + 85000000;
         }
     }
     if (shortcuts || !match_controls)
