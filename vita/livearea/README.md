@@ -1,6 +1,6 @@
 # Arte da LiveArea
 
-Os [modelos SVG](modelos/) têm as dimensões de cada área. Importe a sua arte na camada **Sua arte**, oculte **Guias** e exporte PNG indexado de 8 bits, sem entrelaçamento.
+Os [modelos SVG](modelos/) têm as dimensões de cada área. Importe a sua arte na camada **Sua arte**, oculte **Guias** e exporte PNG de 8 bits, sem entrelaçamento. O empacotador conserva PNGs indexados e converte PNGs RGB para uma paleta de até 256 cores com Pillow e libimagequant.
 
 | Caminho dentro da pasta de arte | Dimensões | Uso |
 | --- | --- | --- |

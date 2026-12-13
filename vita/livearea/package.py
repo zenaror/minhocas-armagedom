@@ -1,5 +1,6 @@
 """Apply user-provided LiveArea art to a Worms Armageddon VPK."""
 import argparse
+from io import BytesIO
 import os
 from pathlib import Path
 import re
@@ -18,10 +19,28 @@ ART = {
 def read_art(directory, name, dimensions):
     path = directory / name
     data = path.read_bytes()
-    expected_header = struct.pack(">I4sIIBBBBB", 13, b"IHDR", *dimensions, 8, 3, 0, 0, 0)
-    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[8:29] != expected_header:
-        raise ValueError(f"{path}: expected indexed 8-bit PNG, {dimensions[0]}×{dimensions[1]}")
-    return data
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 29:
+        raise ValueError(f"{path}: expected a PNG")
+    length, chunk, width, height, depth, color, compression, filtering, interlace = struct.unpack_from(
+        ">I4sIIBBBBB", data, 8
+    )
+    if (length, chunk, width, height) != (13, b"IHDR", *dimensions):
+        raise ValueError(f"{path}: expected {dimensions[0]}×{dimensions[1]} pixels")
+    if depth != 8 or color not in (2, 3) or compression or filtering or interlace:
+        raise ValueError(f"{path}: expected 8-bit indexed or RGB PNG without interlacing")
+    if color == 3:
+        return data
+    try:
+        from PIL import Image, features
+    except ImportError as exc:
+        raise ValueError("Converting RGB PNGs requires Pillow with libimagequant") from exc
+    if not features.check_feature("libimagequant"):
+        raise ValueError("Converting RGB PNGs requires Pillow with libimagequant")
+    with Image.open(BytesIO(data)) as image:
+        indexed = image.quantize(colors=256, method=Image.Quantize.LIBIMAGEQUANT)
+    output = BytesIO()
+    indexed.save(output, format="PNG", optimize=True, bits=8)
+    return output.getvalue()
 
 
 def update_metadata(data, version):
