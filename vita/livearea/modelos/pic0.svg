@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="960px" height="544px" viewBox="0 0 960 544">
+  <title>pic0.png · 960 × 544</title>
+  <g id="arte" inkscape:groupmode="layer" inkscape:label="Sua arte">
+    <rect width="960" height="544" fill="#111417"/>
+  </g>
+  <g id="guias" inkscape:groupmode="layer" inkscape:label="Guias · ocultar antes de exportar">
+    <g fill="none" stroke="#ffe032" stroke-width="2"><rect x="40" y="36" width="880" height="472" rx="3"/></g>
+    <g fill="#ffffff" font-family="sans-serif" font-size="18" text-anchor="middle">
+      <text x="480.0" y="263.0">pic0 · 960 × 544</text>
+      <text x="480.0" y="290.0">Arte de abertura em tela cheia</text>
+    </g>
+  </g>
+</svg>
