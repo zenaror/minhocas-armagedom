@@ -79,6 +79,7 @@ int vita_draw_ledger = 0;
 int vita_event_routes = 0;
 extern "C" { int vita_projection_call_trace = 0; }
 int vita_ai_indirect_trace = 0;
+int vita_ai_drop_trace = 0;
 int vita_focus_object_calls = 0;
 int vita_ai_direct_collision = 0;
 int vita_ai_mask_points = 0;
@@ -291,7 +292,7 @@ constexpr std::array ai_sites{
     AiProbeSite{0x004fb9d0, 0x0054c7dc, 0x0054c7dc},
     AiProbeSite{0x0054bc30, 0x0054c063, 0x0054c063},
     AiProbeSite{0x0054be20, 0x0054c0f2, 0x0054c0f2},
-    AiProbeSite{0x0054a130, 0x0054c268, 0x0054c268},
+    AiProbeSite{0x0054a130, 0x0054c268, 0x0054c268, 0x0054d0a2},
     AiProbeSite{0x00522700, 0x0054b082, 0x0054b082},
     AiProbeSite{0x00549050, 0x0054b0cc, 0x0054b0cc},
     AiProbeSite{0x0054ae50, 0x0054b0da, 0x0054b0da},
@@ -326,12 +327,15 @@ constexpr std::array ai_sites{
     AiProbeSite{0x00549e90, 0x0054a05c, 0x0054a05c},
     AiProbeSite{0x00549d30, 0x00549ec2, 0x0054a017},
     AiProbeSite{0x0054aec0, 0x0054c914, 0x0054c914},
+    AiProbeSite{0x0054ccd0, 0x0054ce59, 0x0054ce59},
 };
 constexpr size_t ai_indirect_first = ai_sites.size();
-constexpr std::array<uint32_t, 7> ai_indirect_sites{
+constexpr std::array<uint32_t, 9> ai_indirect_sites{
     0x00548b9c, 0x0054d208, 0x0054bee4, 0x00549a3b, 0x00549ab3, 0x00549ae8, 0x0054a003,
+    0x0054ce77, 0x0054cf48,
 };
 constexpr size_t ai_scope_count = ai_indirect_first + ai_indirect_sites.size();
+static_assert(ai_scope_count <= 64);
 uint64_t ai_hooks;
 bool ai_trace_requested;
 bool sparse_ai_trace;
@@ -3499,9 +3503,10 @@ void vita_read_perf_options()
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-targets", "r")) {
             const int mode = fgetc(option);
             fclose(option);
-            ai_trace_requested = mode == '1' || mode == '2' || mode == '3';
+            ai_trace_requested = mode >= '1' && mode <= '4';
             sparse_ai_trace = mode == '2';
             residual_ai_trace = mode == '3';
+            vita_ai_drop_trace = mode == '4';
         }
         if (ai_trace_requested) {
             if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-indirect", "r")) {
@@ -3509,7 +3514,9 @@ void vita_read_perf_options()
                 fclose(option);
             }
         }
-        if (residual_ai_trace)
+        if (vita_ai_drop_trace)
+            install_ai_trace(std::index_sequence<0, 12, 38, 39, 47>{});
+        else if (residual_ai_trace)
             install_ai_trace(std::index_sequence<0, 7, 11, 20, 36, 38, 39, 41, 43, 44>{});
         else if (sparse_ai_trace)
             install_ai_trace(std::index_sequence<0, 11, 20, 38, 41, 43, 44>{});

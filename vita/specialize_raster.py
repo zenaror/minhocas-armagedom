@@ -299,12 +299,16 @@ def trace_ai_indirect(source):
          "0054bf5b", "0054bf6a", "0054bf7d"),
         ("00549a3b",), ("00549ab3",), ("00549ae8",),
         ("0054a003",),
+        ("0054ce77",),
+        ("0054cf48", "0054cf5f", "0054cf79", "0054cf90", "0054cfa0", "0054cfb3",
+         "0054cfc9", "0054cfdc", "0054cff2"),
     )
     generic_dispatch = (
         "        if (t_ - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE && "
         "!recomp_frame_watch) recomp_shim_call(c, t_); else recomp_call(c, t_);"
     )
     for slot, addresses in enumerate(groups):
+        guard = "vita_ai_drop_trace" if slot >= 7 else "vita_ai_indirect_trace"
         for address in addresses:
             pattern = re.compile(
                 r"(    \{   /\* " + address + r" CALL E[AD]X \*/\n"
@@ -314,7 +318,7 @@ def trace_ai_indirect(source):
             )
             source, count = pattern.subn(
                 lambda match: match[1]
-                + f"        if (vita_ai_indirect_trace) vita_trace_ai_dispatch(c, t_, {slot});\n"
+                + f"        if ({guard}) vita_trace_ai_dispatch(c, t_, {slot});\n"
                 + ("        else vita_ai_collision_site(c, t_);" if slot == 2
                    else generic_dispatch.replace("        if", "        else if", 1)),
                 source,

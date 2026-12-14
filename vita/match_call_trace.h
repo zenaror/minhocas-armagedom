@@ -13,6 +13,7 @@ extern "C" {
 
 extern int vita_match_call_trace;
 extern int vita_ai_indirect_trace;
+extern int vita_ai_drop_trace;
 extern int vita_focus_object_calls;
 uint64_t vita_object_call_begin(unsigned slot, uint32_t *generation);
 void vita_object_call_end(unsigned slot, uint32_t generation, uint64_t started, uint32_t target, int returned);
