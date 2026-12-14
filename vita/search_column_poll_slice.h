@@ -7,6 +7,7 @@ extern "C" {
 #endif
 extern int vita_terrain_phase_capture;
 void vita_trace_terrain_phase(X86 *cpu, unsigned cut);
+void vita_trace_terrain_tail_call(X86 *cpu, uint32_t target, uint32_t return_pc, unsigned slot);
 extern int vita_search_column_poll_slice;
 extern uint32_t vita_search_column_poll_iterations;
 #ifdef __cplusplus

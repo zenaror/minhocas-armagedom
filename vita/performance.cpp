@@ -374,10 +374,16 @@ bool terrain_call_ab;
 bool terrain_pick_ab;
 bool terrain_call_active;
 unsigned terrain_call_sequence;
+struct TerrainTailCall {
+    uint64_t elapsed = 0;
+    uint32_t target = 0;
+    bool returned = false;
+};
 struct TerrainPhaseTrace {
     X86 *cpu = nullptr;
     unsigned next = 0;
     std::array<uint64_t, 6> cuts{};
+    std::array<TerrainTailCall, 3> tail_calls{};
 };
 TerrainPhaseTrace terrain_phase_trace;
 struct TerrainCallSample {
@@ -389,6 +395,7 @@ struct TerrainCallSample {
     uint32_t exclusion_skipped = 0;
     std::array<uint64_t, 4> tail_us{};
     unsigned tail_cuts = 0;
+    std::array<TerrainTailCall, 3> tail_calls{};
 };
 std::array<TerrainCallSample, 8> terrain_calls;
 unsigned terrain_call_count;
@@ -1432,6 +1439,7 @@ void trace_terrain_call(X86 *cpu, uint32_t index)
             for (unsigned cut = 3; cut < count; ++cut)
                 sample.tail_us[cut - 3] = cuts[cut] - cuts[cut - 1];
             sample.tail_us[sample.tail_cuts] = end - cuts[count - 1];
+            sample.tail_calls = terrain_phase_trace.tail_calls;
         }
         terrain_phase_trace = {};
     }
@@ -1888,6 +1896,21 @@ extern "C" void vita_trace_terrain_phase(X86 *cpu, unsigned cut)
     }
     terrain_phase_trace.cuts[cut] = sceKernelGetSystemTimeWide();
     ++terrain_phase_trace.next;
+}
+
+extern "C" void vita_trace_terrain_tail_call(X86 *cpu, uint32_t target, uint32_t return_pc,
+                                            unsigned slot)
+{
+    const bool measure = vita_perf_main && terrain_call_active && terrain_phase_trace.cpu == cpu;
+    const auto generation = trace_frame_generation;
+    const uint64_t started = measure ? sceKernelGetSystemTimeWide() : 0;
+    if (target - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE && !recomp_frame_watch)
+        recomp_shim_call(cpu, target);
+    else
+        recomp_call(cpu, target);
+    if (measure && generation == trace_frame_generation && terrain_phase_trace.cpu == cpu &&
+            cpu->eip == return_pc)
+        terrain_phase_trace.tail_calls[slot] = {sceKernelGetSystemTimeWide() - started, target, true};
 }
 
 extern "C" void vita_trace_message_tail(X86 *cpu, uint32_t target)
@@ -2795,6 +2818,12 @@ void vita_trace_report(FILE *log)
                 fprintf(log, " terrain_tail_%u=%u,%llu,%llu,%llu,%llu", slot, sample.tail_cuts,
                     (unsigned long long)sample.tail_us[0], (unsigned long long)sample.tail_us[1],
                     (unsigned long long)sample.tail_us[2], (unsigned long long)sample.tail_us[3]);
+            for (unsigned call = 0; call < sample.tail_calls.size(); ++call) {
+                const auto &tail = sample.tail_calls[call];
+                if (tail.returned)
+                    fprintf(log, " terrain_tail_call_%u_%u=%08x,%llu", slot, call,
+                        tail.target, (unsigned long long)tail.elapsed);
+            }
         }
         terrain_call_count = 0;
     }

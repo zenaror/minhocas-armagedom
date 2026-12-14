@@ -524,6 +524,19 @@ def main(gen_dir, output_dir):
                 trace = f"    if (vita_terrain_phase_capture) vita_trace_terrain_phase(c, {cut});\n"
                 insertion = marker + trace if marker.startswith("L_") else trace + marker
                 source = source.replace(marker, insertion)
+            for slot, return_pc in enumerate(("53fdf9", "53fe0e", "53fe2b")):
+                push = f"        c->r[4] -= 4; wr32(c->r[4], 0x{return_pc}u);\n"
+                dispatch = (
+                    "if (t_ - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE "
+                    "&& !recomp_frame_watch) recomp_shim_call(c, t_); else recomp_call(c, t_);\n"
+                )
+                original = push + "        " + dispatch
+                if source.count(original) != 1:
+                    raise ValueError(f"unexpected translated search call returning to {return_pc}")
+                source = source.replace(original, push +
+                    "        if (vita_terrain_phase_capture)\n"
+                    f"            vita_trace_terrain_tail_call(c, t_, 0x{return_pc}u, {slot});\n"
+                    "        else " + dispatch)
             pick_entry = "L_0053fe54: ;\n"
             pick_compare = "    {   /* 0053fe6b CMP EAX,EBP */\n"
             if source.count(pick_entry) != 1 or source.count(pick_compare) != 1:
