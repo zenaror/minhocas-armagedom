@@ -357,6 +357,24 @@ def specialize_ai_mask_points(source):
 
 
 
+def specialize_ai_drop_mask(source):
+    begin = "    c->r[1] = rd32(c->r[5]);  /* 0054cf38 MOV ECX,dword ptr [EBP] */"
+    no_hit = "    c->r[0] = rd32((c->r[4] + 0x14u));  /* 0054cff8 MOV EAX,dword ptr [ESP + 0x14] */"
+    if source.count(begin) != 1 or source.count(no_hit) != 1:
+        raise ValueError("unexpected candidate collision checks at 0054cf38")
+    fast = """    if (vita_ai_drop_mask && !vita_ai_drop_trace) {
+        ++vita_ai_drop_mask_groups;
+        const int result = vita_try_ai_drop_mask(c);
+        if (result) {
+            ++vita_ai_drop_mask_hits;
+            if (result == 2) goto L_0054d00f;
+            goto vita_ai_drop_clear;
+        }
+    }
+"""
+    return source.replace(begin, fast + begin).replace(no_hit, "vita_ai_drop_clear: ;\n" + no_hit)
+
+
 def specialize_ai_collision_neighborhood(source):
     beginning = "    c->r[5] = (c->r[7] + 0xfffffffcu);  /* 0054bed9 LEA EBP,[EDI + -0x4] */"
     clear = "    c->r[0] = rd32((c->r[4] + 0x18u));  /* 0054bf83 MOV EAX,dword ptr [ESP + 0x18] */"
@@ -594,6 +612,7 @@ def main(gen_dir, output_dir):
                 raise ValueError("duplicate AI division routine")
             source = specialize_ai_division(source)
             source = trace_ai_indirect(source)
+            source = specialize_ai_drop_mask(source)
             source = specialize_ai_mask_points(source)
             source = specialize_ai_collision_neighborhood(source)
             source = (
@@ -605,6 +624,7 @@ def main(gen_dir, output_dir):
             files["0054be20"] = chunk
             headers.add("guest_division.h")
             headers.add("ai_mask_point.h")
+            headers.add("ai_drop_mask.h")
         if "void fn_005b2b5d(X86 *RECOMP_CTX c) {" in source:
             source = specialize_entity_keyed_span(source)
             headers.add("entity_keyed_span.h")

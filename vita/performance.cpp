@@ -80,6 +80,9 @@ int vita_event_routes = 0;
 extern "C" { int vita_projection_call_trace = 0; }
 int vita_ai_indirect_trace = 0;
 int vita_ai_drop_trace = 0;
+int vita_ai_drop_mask = 0;
+uint32_t vita_ai_drop_mask_groups = 0;
+uint32_t vita_ai_drop_mask_hits = 0;
 int vita_focus_object_calls = 0;
 int vita_ai_direct_collision = 0;
 int vita_ai_mask_points = 0;
@@ -2679,6 +2682,11 @@ void vita_trace_report(FILE *log)
             vita_ai_score_points, vita_ai_score_point_hits);
         vita_ai_score_point_hits = 0;
     }
+    if (vita_ai_drop_mask) {
+        fprintf(log, " ai_drop_mask=%d ai_drop_mask_groups=%u ai_drop_mask_hits=%u",
+            vita_ai_drop_mask, vita_ai_drop_mask_groups, vita_ai_drop_mask_hits);
+        vita_ai_drop_mask_groups = vita_ai_drop_mask_hits = 0;
+    }
     if (vita_ai_mask_footprints || alternate_ai_mask_footprints) {
         fprintf(log, " ai_mask_footprints=%d ai_mask_footprint_hits=%u",
             vita_ai_mask_footprints, vita_ai_mask_footprint_hits);
@@ -3159,6 +3167,10 @@ void vita_read_perf_options()
         fclose(option);
         vita_ai_score_points = mode == '1';
         alternate_ai_score_points = mode == '2';
+    }
+    if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-drop-mask", "r")) {
+        vita_ai_drop_mask = fgetc(option) == '1';
+        fclose(option);
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-scratch-bulk", "r")) {
         const int mode = fgetc(option);
