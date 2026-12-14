@@ -6,12 +6,12 @@ Este alvo de desenvolvimento carrega a edição GOG 3.8.1 local pelo VitaSDK. O 
 
 O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com `WA.exe` na raiz e os subdiretórios originais ao lado dele. A build gera `wa-vita-startup.vpk`. Instale o VPK no Vita preparado para homebrew e use os arquivos da sua própria instalação GOG. O perfil gravável fica em `ux0:data/WormsArmageddon/profile`.
 
-## Ensaio inicial no Vita3K
+## Build de diagnóstico e ensaio opcional no Vita3K
 
-Use VitaSDK no ambiente e CMake 3.24 ou superior. Os comandos partem da raiz de `port/`.
+Use VitaSDK no ambiente e CMake 3.24 ou superior. Os comandos partem da raiz do repositório.
 
 ```sh
-git submodule update --init --depth 1
+git submodule update --init
 cmake -S vita -B build/vita-stub -G Ninja -DPOP_TRANSLATE=STUB -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build/vita-stub --target wa-vita-startup.vpk
 bash vita/run-vita3k.sh build/vita-stub/wa-vita-startup.vpk

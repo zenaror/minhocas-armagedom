@@ -6,9 +6,6 @@
 // Ported from the former kit fork (runtime/user32.cpp).
 #include "compat.h"
 
-#ifndef __vita__
-#include "../assets/packed_assets.h"
-#endif
 #include "gdi_image.h"
 #include "resources.h"
 
@@ -220,9 +217,6 @@ uint32_t bitmap_resource(X86 *c, uint32_t name, bool section) {
 // A .bmp file: BITMAPFILEHEADER (14 bytes) then the DIB.
 uint32_t bitmap_file(X86 *c, uint32_t guest_path, bool section) {
     const std::string path = win32_host_path(gm_str(guest_path, 260));
-#ifndef __vita__
-    wa_assets::ensure_decoded(path); // web app files are packed until first use
-#endif
     FILE *f = path.empty() ? nullptr : std::fopen(path.c_str(), "rb");
     if (!f)
         return 0;

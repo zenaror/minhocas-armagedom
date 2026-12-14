@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if a tracked file looks like copyrighted game content or WA.exe-derived output.
 
-Run before pushing (CI runs it too):
+Run before pushing:
 
     python3 tools/check_publication.py
 

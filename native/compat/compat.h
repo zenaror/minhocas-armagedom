@@ -108,6 +108,5 @@ void register_user32();
 void register_gdi32();
 void register_misc();
 void register_late(); // late_compat.cpp: DirectX, after dx_register_shims
-void register_packed_assets(); // ../assets/packed_assets.cpp
 
 } // namespace wa_compat
