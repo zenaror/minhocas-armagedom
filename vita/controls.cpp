@@ -1,5 +1,6 @@
 #include "controls.h"
 #include "menu_keyboard.h"
+#include "performance.h"
 #include "dx/dx.h"
 #include "host/input.h"
 #include "platform/os.h"
@@ -246,6 +247,7 @@ void send_key(uint8_t scan_code, bool down)
 
 void poll_controller(X86 *)
 {
+    VitaPerfScope measurement(VitaPerfPhase::probe_timer_input);
     const auto now = os_monotonic_ns();
     if (now - last_poll < 4000000)
         return;

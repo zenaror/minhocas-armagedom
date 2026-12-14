@@ -45,7 +45,9 @@ enum class VitaPerfPhase : unsigned {
     scheduler, file_read, native_delay,
     file_write, file_sync, surface_diff, surface_baseline,
     probe_peek, probe_dispatch, probe_input, probe_window_timers, probe_host_timers, probe_gdi,
-    probe_message_tail, probe_message_call, count
+    probe_message_tail, probe_message_call,
+    probe_timer_display, probe_timer_mixer, probe_timer_file_audio, probe_timer_input,
+    probe_timer_winmm, count
 };
 
 extern thread_local bool vita_perf_main;

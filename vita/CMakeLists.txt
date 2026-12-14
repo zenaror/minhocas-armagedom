@@ -211,7 +211,12 @@ vita_probe_shims(recomp_dx "${POP_ROOT}/dx/ddraw.cpp" SCOPES
   "bool lock_shadow_record(ComObj *s, const int32_t *unlock_rect, uint32_t unlock_ptr)|surface_diff"
   "void baseline_resync(const ComObj *s)|surface_baseline"
   "void Surface_Flip(X86 *c)|flip"
-  "void host_frame_release(HostFrameHandle f)|recorder")
+  "void host_frame_release(HostFrameHandle f)|recorder"
+  "void ddraw_frame_pump(X86 *)|probe_timer_display")
+vita_probe_shims(recomp_dx "${POP_ROOT}/dx/dx.cpp" SCOPES
+  "static void file_audio_frame_pump(X86 *c)|probe_timer_file_audio")
+vita_probe_shims(recomp_dx "${POP_ROOT}/dx/qmixer.cpp" SCOPES
+  "void qmixer_frame_pump(X86 *c)|probe_timer_mixer")
 vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/kernel32.cpp" SCOPES
   "void k_Sleep(X86 *c)|sleep"
   "void k_SleepEx(X86 *c)|sleep"
@@ -229,7 +234,8 @@ vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/user32_vcl.cpp" SCOPES
   "void pump_mouse_input(X86 *c)|probe_input"
   "void pump_window_timers()|probe_window_timers")
 vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/misc.cpp" SCOPES
-  "void host_pump_timers(X86 *c)|probe_host_timers")
+  "void host_pump_timers(X86 *c)|probe_host_timers"
+  "void mm_fire_due(X86 *c, bool worker, uint32_t generation)|probe_timer_winmm")
 vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/gdi32.cpp" SCOPES
   "void gdi_present_windows(bool refresh)|probe_gdi")
 file(GLOB wa_compat CONFIGURE_DEPENDS "${RECOMP_GAME_DIR}/native/compat/*.cpp")

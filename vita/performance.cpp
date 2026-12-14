@@ -125,7 +125,8 @@ constexpr std::array phase_names{"blit", "lock", "unlock", "flip", "recorder", "
     "sched_wait", "file_read", "native_delay", "file_write", "file_sync",
     "surface_diff", "surface_baseline",
     "peek", "message_dispatch", "message_input", "window_timers", "host_timers", "gdi_present",
-    "message_tail", "message_call"};
+    "message_tail", "message_call",
+    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm"};
 std::array<PhaseStats, static_cast<unsigned>(VitaPerfPhase::count)> phases;
 uint64_t audio_peak_bytes;
 static_assert(phases.size() == phase_names.size());
@@ -483,14 +484,17 @@ enum CpuGapPhase : unsigned {
     gap_host_timers, gap_gdi_present, gap_message_keyboard, gap_message_tail, gap_message_call,
     gap_world_draw, gap_world_projection, gap_world_effects, gap_world_overlays,
     gap_scene_changes, gap_view_composition, gap_projection_tiles, gap_projection_entities,
-    gap_projection_world_layer, gap_projection_tile_blit, gap_projection_sort, gap_phase_count,
+    gap_projection_world_layer, gap_projection_tile_blit, gap_projection_sort,
+    gap_timer_display, gap_timer_mixer, gap_timer_file_audio, gap_timer_input,
+    gap_timer_winmm, gap_phase_count,
 };
 constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite", "surface", "file", "wait", "prepare",
     "frame_outer", "message_queue", "message_frame", "message_wrapper", "peek",
     "message_dispatch", "message_input", "window_timers", "host_timers", "gdi_present",
     "message_keyboard", "message_tail", "message_call", "world_draw", "world_projection",
     "world_effects", "world_overlays", "scene_changes", "view_composition", "projection_tiles",
-    "projection_entities", "projection_world_layer", "projection_tile_blit", "projection_sort"};
+    "projection_entities", "projection_world_layer", "projection_tile_blit", "projection_sort",
+    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm"};
 static_assert(std::size(gap_names) == gap_phase_count);
 using GapTimes = std::array<uint64_t, gap_phase_count>;
 bool trace_cpu_gap;
@@ -558,6 +562,11 @@ CpuGapPhase gap_phase(VitaPerfPhase phase)
     case VitaPerfPhase::probe_gdi: return gap_gdi_present;
     case VitaPerfPhase::probe_message_tail: return gap_message_tail;
     case VitaPerfPhase::probe_message_call: return gap_message_call;
+    case VitaPerfPhase::probe_timer_display: return gap_timer_display;
+    case VitaPerfPhase::probe_timer_mixer: return gap_timer_mixer;
+    case VitaPerfPhase::probe_timer_file_audio: return gap_timer_file_audio;
+    case VitaPerfPhase::probe_timer_input: return gap_timer_input;
+    case VitaPerfPhase::probe_timer_winmm: return gap_timer_winmm;
     default: return gap_other;
     }
 }
