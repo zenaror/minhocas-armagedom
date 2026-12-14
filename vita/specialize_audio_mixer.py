@@ -70,14 +70,55 @@ def specialize_play_peak(source):
     body = body.replace(lock,
         "    const int peak_mode = vita_audio_play_peak_mode;\n"
         "    VitaPerfScope play(VitaPerfPhase::audio_play, peak_mode != 0);\n" + lock)
+    body = body.replace("    {\n        DataLock held;",
+                        "    {\n        VitaPerfScope prepare(VitaPerfPhase::audio_prepare, peak_mode != 0);\n"
+                        "        DataLock held;")
+    body = body.replace("plan_locked(p->channel, *channel, p->start_offset)",
+                        "plan_locked(p->channel, *channel, p->start_offset, true)")
+    body = body.replace("    perform(job);", "    VitaPerfScope publish(VitaPerfPhase::audio_publish, peak_mode != 0);\n"
+                        "    perform(job);")
     include_dir = Path(__file__).resolve().parent
     return (f'#include "{include_dir / "audio_pcm_peak.h"}"\n'
             f'#include "{include_dir / "performance.h"}"\n'
             "void vita_note_audio_peak_bytes(uint32_t bytes);\n" + source[:start] + body + source[end:])
 
 
+def specialize_decode_pan(source):
+    replacements = (
+        ("make_segment(const Channel &ch, uint32_t from, uint32_t to)",
+         "make_segment(const Channel &ch, uint32_t from, uint32_t to, bool during_play = false)"),
+        ("Job plan_locked(int32_t id, Channel &ch, uint32_t from)",
+         "Job plan_locked(int32_t id, Channel &ch, uint32_t from, bool during_play = false)"),
+        ("job.head = make_segment(ch, from, total);", "job.head = make_segment(ch, from, total, during_play);"),
+        ("job.whole = make_segment(ch, 0, total);", "job.whole = make_segment(ch, 0, total, during_play);"),
+    )
+    for original, replacement in replacements:
+        if source.count(original) != 1:
+            raise ValueError(f"unexpected mixer decode boundary: {original}")
+        source = source.replace(original, replacement)
+    start = source.index("    uint32_t written = host_audio_decode_pcm(ch.pcm.data()")
+    end = source.index("    s->l.resize(written);", start)
+    baseline = source[start:end].replace("uint32_t written =", "written =", 1)
+    baseline = "".join("        " + line for line in baseline.splitlines(keepends=True))
+    source = (source[:start] +
+              "    uint32_t written;\n"
+              "    {\n"
+              "        VitaPerfScope decode(VitaPerfPhase::audio_decode_pan, during_play && vita_audio_play_peak_mode);\n"
+              "        if (during_play && vita_audio_decode_pan && (ch.channels == 1 || ch.channels == 2)) {\n"
+              "            float lg, rg;\n"
+              "            host_audio_pan_gains(ch.pan_mb, &lg, &rg);\n"
+              "            decode_vita_pan(ch.pcm.data() + from, frames, ch.bits, ch.channels,\n"
+              "                            lg, rg, s->l.data(), s->r.data());\n"
+              "            written = frames;\n"
+              "        } else {\n" + baseline +
+              "        }\n    }\n" + source[end:])
+    header = Path(__file__).resolve().with_name("audio_decode_pan.h")
+    return f'#include "{header.as_posix()}"\n' + source
+
+
+
 def specialize(source):
-    source = specialize_play_peak(specialize_repeated_gain(source))
+    source = specialize_decode_pan(specialize_play_peak(specialize_repeated_gain(source)))
     replacements = (
         ("float *l, float *r) {", "float *l, float *r, VitaLanczosCache *cache) {"),
         ("const float frac = float(pos - i);",

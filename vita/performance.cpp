@@ -67,6 +67,7 @@ int vita_tick_tail_sites = 0;
 int vita_tick_routes_enabled = 0;
 int vita_audio_gain_elision = 0;
 int vita_audio_play_peak_mode = 0;
+int vita_audio_decode_pan = 0;
 uint32_t vita_audio_gain_skips = 0;
 int vita_simulation_call_trace = 0;
 int vita_draw_site_trace = 0;
@@ -118,13 +119,17 @@ struct PhaseStats {
     unsigned calls = 0;
 };
 constexpr std::array phase_names{"blit", "lock", "unlock", "flip", "recorder", "sleep", "guest_wait",
-    "palette", "sprite", "audio_play", "audio_peak_scan", "sched_wait", "file_read", "native_delay", "file_write", "file_sync",
+    "palette", "sprite", "audio_play", "audio_peak_scan", "audio_prepare", "audio_decode_pan", "audio_publish",
+    "sched_wait", "file_read", "native_delay", "file_write", "file_sync",
     "surface_diff", "surface_baseline",
     "peek", "message_dispatch", "message_input", "window_timers", "host_timers", "gdi_present",
     "message_tail", "message_call"};
 std::array<PhaseStats, static_cast<unsigned>(VitaPerfPhase::count)> phases;
 uint64_t audio_peak_bytes;
 static_assert(phases.size() == phase_names.size());
+constexpr unsigned first_audio_phase = static_cast<unsigned>(VitaPerfPhase::audio_play);
+constexpr unsigned after_audio_phases = static_cast<unsigned>(VitaPerfPhase::scheduler);
+
 
 struct KeyedGeometry {
     uint64_t indices = 0;
@@ -458,7 +463,7 @@ struct FrameWork {
     unsigned tick_batch_crossed = 0;
     std::array<MatchCallFrame, match_site_limits.size() - 1> calls;
     std::array<DrawSiteFrame, tick_callback_sites> tick_callbacks;
-    std::array<PhaseStats, 2> audio_play;
+    std::array<PhaseStats, after_audio_phases - first_audio_phase> audio_play;
     uint64_t audio_peak_bytes;
     MatchUpdateTrace match_update;
     uint64_t surface_diff = 0, surface_baseline = 0, video_report = 0;
@@ -2221,11 +2226,12 @@ VitaPerfScope::~VitaPerfScope()
     if (trace_cpu_gap)
         cpu_gap.advance(end, gap_parent_);
     const uint64_t elapsed = end - start_;
-    auto &stats = phases[static_cast<unsigned>(phase_)];
+    const unsigned phase_index = static_cast<unsigned>(phase_);
+    auto &stats = phases[phase_index];
     stats.time.add(elapsed);
     ++stats.calls;
-    if (phase_ == VitaPerfPhase::audio_play || phase_ == VitaPerfPhase::audio_peak_scan) {
-        auto &sample = frame_work.audio_play[phase_ == VitaPerfPhase::audio_peak_scan];
+    if (phase_index >= first_audio_phase && phase_index < after_audio_phases) {
+        auto &sample = frame_work.audio_play[phase_index - first_audio_phase];
         sample.time.add(elapsed);
         ++sample.calls;
     } else if (phase_ == VitaPerfPhase::scheduler)
@@ -2297,8 +2303,7 @@ void vita_perf_report_guest(FILE *log, uint64_t now)
     for (unsigned i = 0; i < phases.size(); ++i) {
         if (i >= static_cast<unsigned>(VitaPerfPhase::scheduler) && !vita_frame_trace_enabled)
             break;
-        if (!vita_audio_play_peak_mode && (i == static_cast<unsigned>(VitaPerfPhase::audio_play) ||
-                i == static_cast<unsigned>(VitaPerfPhase::audio_peak_scan)))
+        if (!vita_audio_play_peak_mode && i >= first_audio_phase && i < after_audio_phases)
             continue;
         const auto &stats = phases[i];
         fprintf(log, " %s_calls=%u %s_total_us=%llu %s_peak_us=%llu",
@@ -2552,11 +2557,11 @@ void vita_trace_report(FILE *log)
     const auto &w = trace_window;
     const auto &p = w.peak_work;
     if (vita_audio_play_peak_mode) {
-        fprintf(log, " audio_play_peak_mode=%d peak_audio_peak_bytes=%llu", vita_audio_play_peak_mode,
-            (unsigned long long)p.audio_peak_bytes);
+        fprintf(log, " audio_play_peak_mode=%d audio_decode_pan=%d peak_audio_peak_bytes=%llu",
+            vita_audio_play_peak_mode, vita_audio_decode_pan, (unsigned long long)p.audio_peak_bytes);
         for (size_t i = 0; i < p.audio_play.size(); ++i) {
             const auto &phase = p.audio_play[i];
-            fprintf(log, " peak_%s=%llu,%llu,%u", i ? "audio_peak_scan" : "audio_play",
+            fprintf(log, " peak_%s=%llu,%llu,%u", phase_names[first_audio_phase + i],
                 (unsigned long long)phase.time.total, (unsigned long long)phase.time.maximum, phase.calls);
         }
     }
@@ -3026,6 +3031,10 @@ void vita_read_perf_options()
         const int mode = fgetc(option);
         if (mode == '1' || mode == '2')
             vita_audio_play_peak_mode = mode - '0';
+        fclose(option);
+    }
+    if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-decode-pan", "r")) {
+        vita_audio_decode_pan = fgetc(option) == '1';
         fclose(option);
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-repeated-gain", "r")) {
