@@ -33,6 +33,7 @@ MATCH_ROUTINES = (
     ("00542350", 37, 376),
     ("00526500", 110, 413),
     ("00546360", 3, 523),
+    ("0055b280", 6, 526),
 )
 DRAW_LEDGER_SITES = {
     "0052999f", "00529b57", "00529a81", "00529646",
@@ -128,11 +129,12 @@ def trace_match_calls(source, address, expected, first_slot):
     for slot, call in reversed(list(enumerate(calls, first_slot))):
         close = body.index("\n    }", call.end())
         ledger = call[1] in DRAW_LEDGER_SITES
-        simulation = address == "00526500"
+        simulation = address in {"00526500", "0055b280"}
         draw = address == "00529160"
         tail = address in {"00534910", "00531d00", "0055dc00", "00546360"}
-        enabled = {"00542350": "vita_projection_call_trace",
-                   "00526500": "vita_simulation_call_trace"}.get(address, "vita_match_call_trace")
+        enabled = "vita_simulation_call_trace" if simulation else {
+            "00542350": "vita_projection_call_trace",
+        }.get(address, "vita_match_call_trace")
         begin = "vita_simulation_call_begin" if simulation else "vita_match_call_begin"
         if draw:
             enabled = "(vita_draw_site_trace || vita_match_call_trace)"
@@ -151,8 +153,8 @@ def trace_match_calls(source, address, expected, first_slot):
             f"0x{call[1]}u, vita_call_start);"
         )
         indirect = "CALL E" in call[0] or "CALL dword ptr" in call[0]
-        if call[1] == "00531f79" or (indirect and (tail or ledger or address in {
-                "00531960", "0055dc00", "0055fda0", "00542350", "00526500", "00529160"})):
+        if call[1] == "00531f79" or (indirect and (tail or ledger or simulation or address in {
+                "00531960", "0055dc00", "0055fda0", "00542350", "00529160"})):
             if not body[call.end():close].startswith("        uint32_t t_ = "):
                 raise ValueError(f"unexpected translated target at {call[1]}")
             target = "t_"

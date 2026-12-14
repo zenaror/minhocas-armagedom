@@ -195,9 +195,12 @@ struct MatchCallFrame {
 
 constexpr unsigned tick_callback_first_slot = VITA_SIMULATION_FIRST_SITE + VITA_SIMULATION_SITE_COUNT;
 constexpr unsigned tick_callback_sites = 3;
-constexpr std::array<unsigned, 15> match_site_limits{
+constexpr unsigned simulation_setup_first_slot = tick_callback_first_slot + tick_callback_sites;
+constexpr unsigned simulation_setup_sites = 6;
+constexpr std::array<unsigned, 16> match_site_limits{
     0, VITA_MATCH_FRAME_SITES, VITA_MATCH_CALL_SITES, 133, 141, 144, 173, 185, 227, 339, 373, 376,
-    VITA_SIMULATION_FIRST_SITE, tick_callback_first_slot, tick_callback_first_slot + tick_callback_sites,
+    VITA_SIMULATION_FIRST_SITE, tick_callback_first_slot, simulation_setup_first_slot,
+    simulation_setup_first_slot + simulation_setup_sites,
 };
 constexpr unsigned projection_first_slot = match_site_limits[11];
 constexpr unsigned update_first_slot = match_site_limits[3];
@@ -2044,7 +2047,7 @@ extern "C" void vita_match_indirect_call_end(unsigned slot, uint32_t guest_pc, u
         if (vita_tick_tail_sites && guest_pc == 0x0055e44eu)
             measure_tick_worker(frame, start, end);
     }
-    if (slot >= tick_callback_first_slot) {
+    if (slot >= tick_callback_first_slot && slot < simulation_setup_first_slot) {
         auto &site = frame_work.tick_callbacks[slot - tick_callback_first_slot];
         site.pc = guest_pc;
         site.total += elapsed;
@@ -2851,13 +2854,13 @@ void vita_trace_report(FILE *log)
             }
         };
         constexpr std::array peak_names{"match_call", "match_child", "match_stage",
-            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback"};
+            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback", "simulation_setup"};
         constexpr std::array report_names{"match", "match_child", "match_stage",
-            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback"};
+            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback", "simulation_setup"};
         static_assert(peak_names.size() == match_site_limits.size() - 1);
         for (size_t group = 0; group < peak_names.size(); ++group) {
             if (!report_match_sites && group != 2 && group != 5 && group != 7 &&
-                    group != peak_names.size() - 1)
+                    match_site_limits[group] != tick_callback_first_slot)
                 continue; // 00534910, 00531d00, 0055dc00 and 00546360
             const auto &peak = p.calls[group];
             const char *name = peak_names[group];
