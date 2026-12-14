@@ -17,6 +17,7 @@ extern "C" int vita_audio_play_peak_mode;
 extern "C" int vita_audio_decode_pan;
 extern "C" int vita_audio_render_spans;
 void vita_read_perf_options();
+void vita_configure_mmio_buffer(FILE *file, const char *path);
 
 struct X86;
 extern bool vita_probe_indexed_present;

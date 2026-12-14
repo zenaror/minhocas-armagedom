@@ -18,7 +18,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <psp2/power.h>
+#include <strings.h>
 
 extern "C" {
 int vita_terrain_phase_capture = 0;
@@ -500,6 +502,7 @@ constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite"
 static_assert(std::size(gap_names) == gap_phase_count);
 using GapTimes = std::array<uint64_t, gap_phase_count>;
 bool trace_cpu_gap;
+bool mmio_buffer_selected;
 bool alternate_match_sites;
 bool alternate_simulation_sites;
 bool alternate_draw_sites;
@@ -2225,6 +2228,24 @@ void vita_note_audio_peak_bytes(uint32_t bytes)
     }
 }
 
+void vita_configure_mmio_buffer(FILE *file, const char *path)
+{
+    if (!mmio_buffer_selected)
+        return;
+    constexpr char streams[] = "ux0:data/WormsArmageddon/game/DATA/Streams/";
+    constexpr auto prefix_length = sizeof streams - 1;
+    if (strncasecmp(path, streams, prefix_length) != 0)
+        return;
+    const char *const name = path + prefix_length;
+    const size_t length = std::strlen(name);
+    if (length <= 4 || strcasecmp(name + length - 4, ".wav") != 0)
+        return;
+    constexpr size_t buffer_bytes = 32 * 1024;
+    const int result = setvbuf(file, nullptr, _IOFBF, buffer_bytes);
+    fprintf(stderr, "vita_mmio_buffer name=%s bytes=%lu rc=%d\n", name,
+        static_cast<unsigned long>(buffer_bytes), result);
+}
+
 VitaPerfScope::VitaPerfScope(VitaPerfPhase phase, bool enabled) : phase_(phase)
 {
     if (enabled && vita_perf.enabled && vita_perf_main &&
@@ -2302,6 +2323,7 @@ extern "C" void vita_record_keyed_geometry(uint32_t width, uint32_t rows, uint32
 void vita_perf_report_guest(FILE *log, uint64_t now)
 {
     fprintf(log, " cadence_only=%d", cadence_only);
+    fprintf(log, " mmio_buffer=%d", mmio_buffer_selected);
     if (!vita_perf_main)
         return;
     SceKernelThreadInfo thread{};
@@ -3065,6 +3087,10 @@ void vita_read_perf_options()
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cadence-only", "r")) {
         cadence_only = fgetc(option) == '1';
+        fclose(option);
+    }
+    if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-mmio-buffer", "r")) {
+        mmio_buffer_selected = fgetc(option) == '1';
         fclose(option);
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-render-spans", "r")) {

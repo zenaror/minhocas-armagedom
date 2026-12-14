@@ -184,6 +184,15 @@ function(vita_probe_shims target original)
     endforeach()
   elseif(unit STREQUAL "kernel32_wide.cpp")
     string(APPEND source "\n#include <ansi_profile.inc>\n")
+  elseif(unit STREQUAL "misc.cpp")
+    set(mmio_open_record "    mmios()[h] = MmioFile{fp, host, write || readwrite || create};")
+    string(FIND "${source}" "${mmio_open_record}" mmio_open_at)
+    if(mmio_open_at LESS 0)
+      message(FATAL_ERROR "Vita MMIO stream open marker missing")
+    endif()
+    string(REPLACE "${mmio_open_record}"
+      "    if (!write && !readwrite && !create)\n        vita_configure_mmio_buffer(fp, host.c_str());\n${mmio_open_record}"
+      source "${source}")
   endif()
   # Copy C++ text verbatim. CMake substitution would alter decorated guest
   # import names such as ?SendData@MLDPlay@@QAE..., even with @ONLY.
