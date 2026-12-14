@@ -1,4 +1,5 @@
 #include "performance.h"
+#include "hang_watch.h"
 #include "replay_probe.h"
 #include "perf_log_export.h"
 #include "frame_trace.h"
@@ -1276,6 +1277,7 @@ void finish_sprite_sample(unsigned &category)
 template<bool simulation>
 void trace_match_stage(X86 *cpu, uint32_t index)
 {
+    vita_hang::Scope hang(simulation ? vita_hang::Phase::simulation : vita_hang::Phase::draw);
     const bool measure_clock = !simulation && vita_match_call_trace && vita_perf_main;
     SceKernelThreadInfo before{};
     before.size = sizeof(before);
@@ -1370,6 +1372,7 @@ void trace_terrain_call(X86 *cpu, uint32_t index)
     const uint32_t pick_before = __atomic_load_n(&vita_search_pick_skipped, __ATOMIC_RELAXED);
     const uint32_t exclusion_before = __atomic_load_n(&vita_search_exclusion_skipped, __ATOMIC_RELAXED);
     const int previous_pick = vita_search_pick_bytes;
+    vita_hang::Scope hang(vita_hang::Phase::terrain);
     terrain_call_active = true;
     if (terrain_pick_ab)
         vita_search_pick_bytes = optimized;
@@ -2468,6 +2471,7 @@ void vita_trace_present(uint64_t entry, uint64_t done, bool paused, bool in_matc
 {
     if (!vita_perf_main)
         return;
+    vita_hang::present(done, in_match && !paused);
     if (trace_previous_done) {
         auto &window = trace_window;
         const uint64_t interval = entry - trace_previous_entry;

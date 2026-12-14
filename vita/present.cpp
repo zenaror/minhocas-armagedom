@@ -1,3 +1,4 @@
+#include "hang_watch.h"
 #include "audio_lanczos_cache.h"
 #include "controls.h"
 #include "menu_keyboard.h"
@@ -425,12 +426,14 @@ void lock_scanout(int wait_result, int get_result, int vcount, bool descriptor_m
 
 bool acquire_scanout_slot()
 {
+    vita_hang::Scope hang(vita_hang::Phase::scanout);
     if (scanout_locked)
         return false;
     if (!pending.base)
         return true;
     if (pending.queued_gxm) {
         uint64_t callback_us = 0;
+        vita_hang::Scope gpu_wait(vita_hang::Phase::gpu_queue_wait);
         const int result = vita_gxm_collect_queued(pending.vcount, callback_us);
         if (result != 0) {
             ++gxm_window.queue_failures;
@@ -441,7 +444,10 @@ bool acquire_scanout_slot()
         gxm_window.queue_completion.add(callback_us);
         pending.queued_gxm = false;
     }
-    const int wait_result = sceDisplayWaitSetFrameBuf();
+    const int wait_result = [] {
+        vita_hang::Scope display_wait(vita_hang::Phase::display_wait);
+        return sceDisplayWaitSetFrameBuf();
+    }();
     const int vcount = sceDisplayGetVcount();
     SceDisplayFrameBuf current = {sizeof(SceDisplayFrameBuf)};
     const int get_result = sceDisplayGetFrameBuf(&current, SCE_DISPLAY_SETBUF_IMMEDIATE);

@@ -253,7 +253,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mixer_original
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${mixer_generator}" "${mixer_original}" "${mixer_vita}"
   COMMAND_ERROR_IS_FATAL ANY)
 set_source_files_properties("${mixer_vita}" PROPERTIES COMPILE_OPTIONS "-iquote${mixer_dir}")
-target_sources(wa-vita-startup.elf PRIVATE present.cpp present_gxm.cpp audio_sink.cpp controls.cpp menu_keyboard.cpp performance.cpp perf_log_export.cpp replay_probe.cpp
+target_sources(wa-vita-startup.elf PRIVATE present.cpp present_gxm.cpp audio_sink.cpp hang_watch.cpp controls.cpp menu_keyboard.cpp performance.cpp perf_log_export.cpp replay_probe.cpp
   "${POP_ROOT}/host/input.cpp" "${mixer_vita}"
   "${POP_ROOT}/host/audio_math.cpp" "${POP_ROOT}/host/audio_capture.cpp")
 target_link_libraries(wa-vita-startup.elf PRIVATE recomp_dx SceDisplay_stub SceAudio_stub SceCtrl_stub ScePower_stub SceTouch_stub SceGxm_stub)

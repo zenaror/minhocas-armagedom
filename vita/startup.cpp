@@ -1,4 +1,5 @@
 #include "controls.h"
+#include "hang_watch.h"
 #include "perf_log_export.h"
 #include "performance.h"
 #include "replay_probe.h"
@@ -167,7 +168,9 @@ int main()
     if (capture_audio)
         host_audio_capture_begin("ux0:data/WormsArmageddon/capture.wav");
     fprintf(log, "entry_start\n");
+    vita_hang::start();
     run_entry(loader_context());
+    vita_hang::stop();
     const bool replay_ok = vita_replay_finish_queued();
     if (probe == VitaReplayProbe::queued)
         fprintf(log, "replay_queue_export=%d\n", replay_ok);
