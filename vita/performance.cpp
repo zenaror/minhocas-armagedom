@@ -68,6 +68,7 @@ int vita_tick_routes_enabled = 0;
 int vita_audio_gain_elision = 0;
 int vita_audio_play_peak_mode = 0;
 int vita_audio_decode_pan = 0;
+int vita_audio_render_spans = 0;
 uint32_t vita_audio_gain_skips = 0;
 int vita_simulation_call_trace = 0;
 int vita_draw_site_trace = 0;
@@ -119,7 +120,7 @@ struct PhaseStats {
     unsigned calls = 0;
 };
 constexpr std::array phase_names{"blit", "lock", "unlock", "flip", "recorder", "sleep", "guest_wait",
-    "palette", "sprite", "audio_play", "audio_peak_scan", "audio_prepare", "audio_decode_pan", "audio_publish",
+    "palette", "sprite", "audio_play", "audio_peak_scan", "audio_prepare", "audio_decode_pan", "audio_publish", "audio_render_wait",
     "sched_wait", "file_read", "native_delay", "file_write", "file_sync",
     "surface_diff", "surface_baseline",
     "peek", "message_dispatch", "message_input", "window_timers", "host_timers", "gdi_present",
@@ -2939,7 +2940,8 @@ void vita_trace_report(FILE *log)
     if (audio_gain_elision_alternate)
         __atomic_store_n(&vita_audio_gain_elision, gain_elision ^ 1, __ATOMIC_RELAXED);
     if (audio_lanczos_cache_alternate || vita_audio_lanczos_enabled())
-        fprintf(log, " audio_lanczos_cache=%d", vita_audio_lanczos_enabled());
+        fprintf(log, " audio_lanczos_cache=%d audio_render_spans=%d",
+            vita_audio_lanczos_enabled(), vita_audio_render_spans);
     if (audio_lanczos_cache_alternate)
         __atomic_store_n(&audio_lanczos_cache_selected, !vita_audio_lanczos_enabled(), __ATOMIC_RELAXED);
     trace_window = {};
@@ -3045,6 +3047,10 @@ void vita_read_perf_options()
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cadence-only", "r")) {
         cadence_only = fgetc(option) == '1';
+        fclose(option);
+    }
+    if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-render-spans", "r")) {
+        vita_audio_render_spans = fgetc(option) == '1';
         fclose(option);
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-lanczos", "r")) {

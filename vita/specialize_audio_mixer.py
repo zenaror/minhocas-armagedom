@@ -76,7 +76,20 @@ def specialize_play_peak(source):
     body = body.replace("plan_locked(p->channel, *channel, p->start_offset)",
                         "plan_locked(p->channel, *channel, p->start_offset, true)")
     body = body.replace("    perform(job);", "    VitaPerfScope publish(VitaPerfPhase::audio_publish, peak_mode != 0);\n"
-                        "    perform(job);")
+                        "    perform(job, peak_mode != 0);")
+    source = source[:start] + body + source[end:]
+    start = source.index("void perform(const Job &job) {")
+    end = source.index("\n}", start)
+    body = source[start:end].replace("void perform(const Job &job)", "void perform(const Job &job, bool measure = false)")
+    lock = "        std::lock_guard<std::mutex> render(g_render_mutex);"
+    if body.count(lock) != 1:
+        raise ValueError("unexpected mixer publish lock")
+    body = body.replace(lock,
+        "        std::unique_lock<std::mutex> render(g_render_mutex, std::defer_lock);\n"
+        "        {\n"
+        "            VitaPerfScope wait(VitaPerfPhase::audio_render_wait, measure);\n"
+        "            render.lock();\n"
+        "        }")
     include_dir = Path(__file__).resolve().parent
     return (f'#include "{include_dir / "audio_pcm_peak.h"}"\n'
             f'#include "{include_dir / "performance.h"}"\n'
@@ -117,6 +130,40 @@ def specialize_decode_pan(source):
 
 
 
+def specialize_render_spans(source):
+    replacements = (
+        ("inline void sample_at(", "template <bool spans>\ninline void sample_at("),
+        ("    float sl = 0.0f, sr = 0.0f;\n    for (int k = -2; k <= 3; ++k) {",
+         "    const bool interior = spans && n >= 6 && i >= 2 && i < n - 3;\n"
+         "    float sl = 0.0f, sr = 0.0f;\n    for (int k = -2; k <= 3; ++k) {"),
+        ("        if (s.loop) {\n            j %= n;\n            if (j < 0)\n                j += n;\n"
+         "        } else if (j < 0)\n            j = 0;\n        else if (j >= n)\n            j = n - 1;",
+         "        if (!interior) {\n            if (s.loop) {\n                j %= n;\n"
+         "                if (j < 0)\n                    j += n;\n            } else if (j < 0)\n"
+         "                j = 0;\n            else if (j >= n)\n                j = n - 1;\n        }"),
+        ("void render_player(int32_t id, Player &p, float *left, float *right, uint32_t frames, VitaLanczosCache *cache) {",
+         "template <bool spans>\n"
+         "void render_player(int32_t id, Player &p, float *left, float *right, uint32_t frames, VitaLanczosCache *cache) {\n"
+         "    uint32_t previous_rate = 0;\n    bool have_step = false;\n    double step = 0;"),
+        ("sample_at(s, p.pos, &l, &r, cache);", "sample_at<spans>(s, p.pos, &l, &r, cache);"),
+        ("        const double step = double(s.rate) / g_render_rate;",
+         "        if constexpr (spans) {\n            if (!have_step || s.rate != previous_rate) {\n"
+         "                previous_rate = s.rate;\n                step = double(s.rate) / g_render_rate;\n"
+         "                have_step = true;\n"
+         "            }\n        } else\n            step = double(s.rate) / g_render_rate;"),
+        ("            render_player(entry.first, entry.second, left, right, frames, cache);",
+         "            if (vita_audio_render_spans && cache)\n"
+         "                render_player<true>(entry.first, entry.second, left, right, frames, cache);\n"
+         "            else\n                render_player<false>(entry.first, entry.second, left, right, frames, cache);"),
+    )
+    for original, replacement in replacements:
+        if source.count(original) != 1:
+            raise ValueError(f"unexpected mixer render boundary: {original}")
+        source = source.replace(original, replacement)
+    return source
+
+
+
 def specialize(source):
     source = specialize_decode_pan(specialize_play_peak(specialize_repeated_gain(source)))
     replacements = (
@@ -151,7 +198,7 @@ def specialize(source):
             raise ValueError(f"unexpected mixer signature: {original}")
         source = source.replace(original, replacement)
     header = Path(__file__).resolve().with_name("audio_lanczos_cache.h")
-    return f'#include "{header.as_posix()}"\n' + source
+    return f'#include "{header.as_posix()}"\n' + specialize_render_spans(source)
 
 
 if __name__ == "__main__":
