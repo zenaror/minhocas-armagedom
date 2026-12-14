@@ -3450,7 +3450,7 @@ void vita_read_perf_options()
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-draw-sites", "r")) {
             const int mode = fgetc(option);
             fclose(option);
-            vita_draw_site_trace = mode == '1';
+            vita_draw_site_trace = mode == '3' ? 3 : mode == '1';
             alternate_draw_sites = mode == '2';
         }
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-simulation-sites", "r")) {

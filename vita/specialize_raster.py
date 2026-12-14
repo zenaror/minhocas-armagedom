@@ -137,7 +137,11 @@ def trace_match_calls(source, address, expected, first_slot):
         }.get(address, "vita_match_call_trace")
         begin = "vita_simulation_call_begin" if simulation else "vita_match_call_begin"
         if draw:
-            enabled = "(vita_draw_site_trace || vita_match_call_trace)"
+            # Sparse mode keeps the call site that encloses the match update.
+            if call[1] == "00529b57":
+                enabled = "(vita_draw_site_trace || vita_match_call_trace)"
+            else:
+                enabled = "(vita_draw_site_trace == 1 || vita_match_call_trace)"
             begin = "vita_draw_site_begin"
         clock = f"{enabled} ? {begin}() : 0"
         ledger_flag = ""
