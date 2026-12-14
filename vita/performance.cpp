@@ -468,7 +468,12 @@ bool trace_tick_batch_alternate;
 TickBatchSample tick_batch_sample;
 bool tick_batch_active;
 
+// Observe one frame in four without enabling event or per-point clocks.
+unsigned cadence_object_phase = 4;
+
 struct FrameWork {
+    uint64_t cadence_object_us = 0;
+    unsigned cadence_object_calls = 0;
     std::array<AiCallWork, ai_scope_count> ai;
     unsigned exchanges = 0;
     uint64_t to_worker = 0, worker = 0, to_caller = 0, caller_wait = 0;
@@ -607,6 +612,9 @@ struct FrameDistribution {
 };
 
 struct TraceWindow {
+    uint64_t cadence_object_us = 0, cadence_object_draw_us = 0, cadence_object_interval_us = 0;
+    unsigned cadence_object_frames = 0, cadence_object_active_frames = 0;
+    unsigned cadence_object_calls = 0, cadence_object_rejected = 0;
     std::array<FrameDistribution, 2> timing;
     unsigned frames = 0, match_frames = 0, pause_frames = 0;
     unsigned over_33ms = 0, over_66ms = 0, over_100ms = 0;
@@ -1095,6 +1103,45 @@ void trace_focused_leaf_child(X86 *cpu, uint32_t index)
                 ++focused_descendant_frame.object.returned;
         }
     }
+}
+
+bool sample_cadence_object_frame(uint32_t generation)
+{
+    return (generation & 3u) == cadence_object_phase;
+}
+
+void trace_cadence_object(X86 *cpu, uint32_t index)
+{
+    if (!vita_perf_main) {
+        recomp_base_ptrs[index](cpu);
+        return;
+    }
+    constexpr uint32_t return_pc = 0x0055024fu;
+    static thread_local bool active;
+    static thread_local uint32_t active_generation;
+    const uint32_t generation = trace_frame_generation;
+    const uint32_t sp = cpu->r[R_ESP];
+    if (!sample_cadence_object_frame(generation) ||
+            (active && active_generation == generation) || !gm_valid(sp, 4) || rd32(sp) != return_pc) {
+        recomp_base_ptrs[index](cpu);
+        return;
+    }
+
+    active = true;
+    active_generation = generation;
+    const auto exchanges = frame_work.exchanges;
+    const auto started = sceKernelGetSystemTimeWide();
+    recomp_base_ptrs[index](cpu);
+    const auto elapsed = sceKernelGetSystemTimeWide() - started;
+    if (active_generation == generation)
+        active = false;
+    if (generation != trace_frame_generation || exchanges != frame_work.exchanges ||
+            cpu->eip != return_pc) {
+        ++trace_window.cadence_object_rejected;
+        return;
+    }
+    frame_work.cadence_object_us += elapsed;
+    ++frame_work.cadence_object_calls;
 }
 
 void trace_focused_descendants(X86 *cpu, uint32_t index)
@@ -2556,6 +2603,14 @@ void vita_trace_present(uint64_t entry, uint64_t done, bool paused, bool in_matc
         window.over_100ms += in_match && !paused && interval > 100000;
         if (in_match && !paused) {
             const auto bucket = std::lower_bound(frame_bucket_limits.begin(), frame_bucket_limits.end(), interval);
+            if (sample_cadence_object_frame(trace_frame_generation) && !frame_work.exchanges) {
+                ++window.cadence_object_frames;
+                window.cadence_object_active_frames += frame_work.cadence_object_calls != 0;
+                window.cadence_object_us += frame_work.cadence_object_us;
+                window.cadence_object_calls += frame_work.cadence_object_calls;
+                window.cadence_object_draw_us += frame_work.draw;
+                window.cadence_object_interval_us += interval;
+            }
             auto &timing = window.timing[frame_work.worker != 0];
             timing.time += interval;
             ++timing.counts[bucket - frame_bucket_limits.begin()];
@@ -2674,6 +2729,13 @@ void vita_trace_report(FILE *log)
             separator = ",";
         }
     }
+    if (cadence_object_phase < 4)
+        fprintf(log, " cadence_object_phase=%u cadence_object_frames=%u cadence_object_active=%u"
+            " cadence_object_calls=%u cadence_object_rejected=%u cadence_object_us=%llu"
+            " cadence_object_draw_us=%llu cadence_object_interval_us=%llu",
+            cadence_object_phase, w.cadence_object_frames, w.cadence_object_active_frames,
+            w.cadence_object_calls, w.cadence_object_rejected, (unsigned long long)w.cadence_object_us,
+            (unsigned long long)w.cadence_object_draw_us, (unsigned long long)w.cadence_object_interval_us);
     fprintf(log, " peak_surface_diff_us=%llu peak_surface_baseline_us=%llu peak_video_report_us=%llu",
         (unsigned long long)p.surface_diff, (unsigned long long)p.surface_baseline,
         (unsigned long long)p.video_report);
@@ -3459,6 +3521,14 @@ void vita_read_perf_options()
                             event_leaf_sites[slots].target, &trace_event_leaf<slots>)) << slots), ...);
                     }(std::make_index_sequence<event_leaf_sites.size()>{});
                 }
+            }
+        }
+        if (!focused_descendants) {
+            if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cadence-object", "r")) {
+                const int phase = fgetc(option);
+                fclose(option);
+                if (phase >= '1' && phase <= '4' && install_perf_hook(0x0054fe20, &trace_cadence_object))
+                    cadence_object_phase = static_cast<unsigned>(phase - '1');
             }
         }
         if (!vita_event_routes && !alternate_event_routes) {
