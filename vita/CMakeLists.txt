@@ -193,6 +193,21 @@ function(vita_probe_shims target original)
   elseif(unit STREQUAL "kernel32_wide.cpp")
     string(APPEND source "\n#include <ansi_profile.inc>\n")
   elseif(unit STREQUAL "misc.cpp")
+    set(registry_value [=[            values[val.first] = rv;]=])
+    string(FIND "${source}" "${registry_value}" registry_value_at)
+    if(registry_value_at LESS 0)
+      message(FATAL_ERROR "Vita registry load marker missing")
+    endif()
+    set(vita_game_resolution [=[
+            // Honor old profiles while selecting the port's sole gameplay resolution.
+            if (key.first.ends_with(R"(\Software\Team17SoftwareLTD\WormsArmageddon\Options)")) {
+                if (val.first == "DisplayXSize" || val.first == "DisplayYSize") {
+                    rv.type = 4;
+                    rv.dword = val.first == "DisplayXSize" ? 640 : 480;
+                }
+            }
+            values[val.first] = rv;]=])
+    string(REPLACE "${registry_value}" "${vita_game_resolution}" source "${source}")
     set(mmio_open_record "    mmios()[h] = MmioFile{fp, host, write || readwrite || create};")
     string(FIND "${source}" "${mmio_open_record}" mmio_open_at)
     if(mmio_open_at LESS 0)

@@ -6,15 +6,15 @@ Este alvo de desenvolvimento carrega a edição GOG 3.8.1 local pelo VitaSDK. O 
 
 O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com `WA.exe` na raiz e os subdiretórios originais ao lado dele. A build gera `wa-vita-startup.vpk`. Instale o VPK no Vita preparado para homebrew e use os arquivos da sua própria instalação GOG. O perfil gravável fica em `ux0:data/WormsArmageddon/profile`.
 
-## Widescreen
+## Resolução no Vita
 
-Em **Opções → Opções de gráficos**, selecione **960×544** na lista de
-resoluções e confirme com **OK**. A resolução é aplicada à próxima
-partida. Os menus do jogo continuam em 640×480.
+As partidas usam **640×480**, a resolução de referência para os 30 FPS.
+O seletor de gráficos oferece somente esse modo. Perfis que guardaram uma
+resolução anterior passam a usar 640×480 e mantêm as outras preferências.
 
-O modo 960×544 mostra mais área da partida e usa a tela inteira do Vita.
-Para priorizar a fluidez, selecione **640×480**, a resolução usada nas
-medições de desempenho do port.
+Os menus aproveitam a altura da tela do Vita com escala proporcional.
+O fundo se estende até as laterais. Toque nas opções dentro da área do menu
+ou use os botões e o cursor como antes.
 
 ## Build de diagnóstico e ensaio opcional no Vita3K
 

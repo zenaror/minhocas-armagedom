@@ -507,6 +507,11 @@ bool vita_controls_match_frame(bool &paused)
     return match != 0;
 }
 
+bool vita_frontend_visible()
+{
+    return menu_window && !rd32(match_input_slot);
+}
+
 bool vita_menu_cursor(int32_t *x, int32_t *y)
 {
     int32_t origin_x, origin_y;
