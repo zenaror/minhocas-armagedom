@@ -413,10 +413,12 @@ bool prepare_buffers()
     return true;
 }
 
-void lock_scanout(int wait_result, int get_result, int vcount, bool descriptor_matches)
+void lock_scanout(vita_hang::ScanoutStage stage, int wait_result, int get_result, int vcount,
+                  bool descriptor_matches)
 {
     scanout_locked = true;
     ++display_perf.acquire_errors;
+    vita_hang::scanout_failed(stage, wait_result, get_result, pending.vcount, vcount, descriptor_matches);
     if (display_perf.log) {
         fprintf(display_perf.log,
             "scanout_locked wait_rc=%d get_rc=%d submitted_vcount=%d observed_vcount=%d descriptor_matches=%d\n",
@@ -437,7 +439,7 @@ bool acquire_scanout_slot()
         const int result = vita_gxm_collect_queued(pending.vcount, callback_us);
         if (result != 0) {
             ++gxm_window.queue_failures;
-            lock_scanout(result, 0, -1, false);
+            lock_scanout(vita_hang::ScanoutStage::queue_collect, result, 0, -1, false);
             return false;
         }
         ++gxm_window.completed;
@@ -457,7 +459,8 @@ bool acquire_scanout_slot()
     if (wait_result != 0 || !descriptor_matches || vcount <= pending.vcount) {
         // The earlier request no longer establishes ownership. Keep both
         // allocations immutable for the rest of this process.
-        lock_scanout(wait_result, get_result, vcount, descriptor_matches);
+        lock_scanout(vita_hang::ScanoutStage::display_acquire, wait_result, get_result, vcount,
+            descriptor_matches);
         return false;
     }
     vita_controls_frame_presented(pending.x, pending.y, pending.width, pending.height,
@@ -770,14 +773,24 @@ void vita_capture_indexed_input(const X86 &cpu)
 
 void host_present(const void *pixels, int width, int height, int bpp, const uint32_t *palette, int pitch)
 {
+    using vita_hang::PresentResult;
+    using vita_hang::ScanoutStage;
+    vita_hang::Scope hang(vita_hang::Phase::present);
+    vita_hang::present_attempt(PresentResult::entered);
     const uint64_t entry = vita_perf.enabled ? sceKernelGetSystemTimeWide() : 0;
     if (!pixels || width < 1 || height < 1 || width > 16384 || height > 16384 ||
-            (bpp != 8 && bpp != 16 && bpp != 32) || pitch < width * (bpp / 8))
+            (bpp != 8 && bpp != 16 && bpp != 32) || pitch < width * (bpp / 8)) {
+        vita_hang::present_attempt(PresentResult::invalid_surface);
         return;
-    if (!display_memory && !prepare_buffers())
+    }
+    if (!display_memory && !prepare_buffers()) {
+        vita_hang::present_attempt(PresentResult::no_buffers);
         return;
-    if (!acquire_scanout_slot())
+    }
+    if (!acquire_scanout_slot()) {
+        vita_hang::present_attempt(PresentResult::acquire_failed);
         return;
+    }
     const uint64_t acquired = vita_perf.enabled ? sceKernelGetSystemTimeWide() : 0;
 
     auto *target = reinterpret_cast<uint32_t *>(display_memory + back_buffer * frame_bytes);
@@ -842,11 +855,13 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
                     display_perf.record(entry, acquired, queued, queued, queued, 0, 0, true);
                 pending = {target, -1, x_offset, y_offset, output_width, output_height,
                     width, height, vita_controls_take_pause_draw(), true};
+                vita_hang::present_attempt(PresentResult::queued);
                 return;
             }
             if (gxm_copy_rc == vita_gxm_queue_failed) {
                 ++gxm_window.queue_failures;
-                lock_scanout(gxm_copy_rc, 0, -1, false);
+                lock_scanout(ScanoutStage::queue_submit, gxm_copy_rc, 0, -1, false);
+                vita_hang::present_attempt(PresentResult::submit_failed);
                 return;
             }
             if (gxm_copy_rc == 0) {
@@ -925,6 +940,8 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     const uint64_t submitted = vita_perf.enabled ? sceKernelGetSystemTimeWide() : 0;
     const bool deferred = set_result == 0 && submission_vcount >= 0;
     const int wait_result = set_result == 0 && !deferred ? sceDisplayWaitVblankStart() : 0;
+    vita_hang::present_attempt(set_result == 0 && wait_result == 0
+        ? PresentResult::submitted : PresentResult::submit_failed);
     if (vita_perf.enabled)
         display_perf.record(entry, acquired, copied, submitted, sceKernelGetSystemTimeWide(),
             set_result, wait_result, deferred);
@@ -934,7 +951,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             pending = {target, submission_vcount, x_offset, y_offset, output_width, output_height,
                 width, height, paused_match};
             if (wait_result != 0)
-                lock_scanout(wait_result, 0, -1, false);
+                lock_scanout(ScanoutStage::display_vblank, wait_result, 0, -1, false);
         } else {
             vita_controls_frame_presented(x_offset, y_offset, output_width, output_height, width, height,
                 paused_match);

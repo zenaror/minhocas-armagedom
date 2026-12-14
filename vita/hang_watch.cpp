@@ -12,6 +12,20 @@ constexpr uint32_t sample_interval_us = 500000;
 std::atomic<bool> watching{false};
 std::atomic<uint32_t> progress{0};
 std::atomic<Phase> phase{Phase::guest};
+std::atomic<uint32_t> draws_entered{0};
+std::atomic<uint32_t> draws_returned{0};
+std::atomic<uint32_t> presents_entered{0};
+std::atomic<PresentResult> present_result{PresentResult::entered};
+struct ScanoutFailure {
+    ScanoutStage stage;
+    int wait_result;
+    int get_result;
+    int submitted_vcount;
+    int observed_vcount;
+    bool descriptor_matches;
+};
+ScanoutFailure scanout_failure{};
+std::atomic<bool> scanout_failed_once{false};
 SceUID observer = -1;
 SceUID wake = -1;
 SceUID main_thread = -1;
@@ -46,6 +60,18 @@ int observe(SceSize, void *)
             (unsigned long long)now, elapsed, static_cast<unsigned>(phase.load(std::memory_order_relaxed)),
             (unsigned)rc, (unsigned)info.status, (unsigned)info.waitType, (unsigned)info.waitId,
             (unsigned long long)info.runClocks);
+        fprintf(log, "activity_us=%llu draw_entered=%u draw_returned=%u present_entered=%u present_result=%u",
+            (unsigned long long)now, draws_entered.load(std::memory_order_relaxed),
+            draws_returned.load(std::memory_order_relaxed), presents_entered.load(std::memory_order_relaxed),
+            static_cast<unsigned>(present_result.load(std::memory_order_relaxed)));
+        if (scanout_failed_once.load(std::memory_order_acquire)) {
+            const auto &failure = scanout_failure;
+            fprintf(log, " scanout_stage=%u scanout_wait=%08x scanout_get=%08x submitted_vcount=%d observed_vcount=%d"
+                " descriptor_matches=%d", static_cast<unsigned>(failure.stage), static_cast<unsigned>(failure.wait_result),
+                static_cast<unsigned>(failure.get_result), failure.submitted_vcount, failure.observed_vcount,
+                failure.descriptor_matches);
+        }
+        fputc('\n', log);
         ++reports;
     }
     fclose(log);
@@ -97,15 +123,39 @@ void present(uint64_t done, bool active_match)
         progress.store(active_match ? static_cast<uint32_t>(done) : 0, std::memory_order_release);
 }
 
+void present_attempt(PresentResult result)
+{
+    if (!watching.load(std::memory_order_acquire) || !owner)
+        return;
+    if (result == PresentResult::entered)
+        presents_entered.fetch_add(1, std::memory_order_relaxed);
+    present_result.store(result, std::memory_order_relaxed);
+}
+
+void scanout_failed(ScanoutStage stage, int wait_result, int get_result,
+                    int submitted_vcount, int observed_vcount, bool descriptor_matches)
+{
+    if (!watching.load(std::memory_order_acquire) || !owner ||
+            scanout_failed_once.load(std::memory_order_relaxed))
+        return;
+    scanout_failure = {stage, wait_result, get_result, submitted_vcount, observed_vcount, descriptor_matches};
+    scanout_failed_once.store(true, std::memory_order_release);
+}
+
 Scope::Scope(Phase value) : active_(watching.load(std::memory_order_acquire) && owner)
 {
-    if (active_)
+    if (active_) {
         previous_ = phase.exchange(value, std::memory_order_relaxed);
+        if (value == Phase::draw)
+            draws_entered.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 Scope::~Scope()
 {
-    if (active_)
-        phase.store(previous_, std::memory_order_relaxed);
+    if (active_) {
+        if (phase.exchange(previous_, std::memory_order_relaxed) == Phase::draw)
+            draws_returned.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 }
