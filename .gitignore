@@ -18,11 +18,10 @@ build/
 *.gpr
 *.rep/
 
-# Python / Node / OS / Editor
+# Python and local editor files
 __pycache__/
 *.pyc
 .venv/
-node_modules/
 .DS_Store
 **/.DS_Store
 .vscode/

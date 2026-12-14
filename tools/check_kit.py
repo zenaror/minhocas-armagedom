@@ -6,18 +6,18 @@
 
 The pin is a frozen commit on the dogukanduran/recomp-kit fork (branch
 wa-web), by decision: stock upstream lacks 32-bit DirectDraw display modes,
-which WA's default renderer needs (see PROJECT_STATE.md). --upstream therefore
+which WA's default renderer needs. --upstream therefore
 fails until the pin moves to upstream; it reports that goal, not an error.
 
 Worms-specific behaviour belongs in this repository instead:
-  native/            C++ compiled into the kit runtime (see mods/CMakeLists.txt);
+  native/            C++ compiled into the kit runtime by vita/CMakeLists.txt;
                      import shims registered over the kit's, guest hooks
   mods/core/         mod plugins (guest hooks through the mod API)
-  tools/, web/       relay/servers and the WA web app
+  vita/, tools/      Vita entry points, packaging and build-time tooling
 A genuine framework bug goes to upstream recomp-kit as a pull request, after
 the user approves it; it is not patched in place here.
 
-tools/build.py runs this before every build.
+vita/translate.py runs this before generating the translated game.
 """
 
 import argparse
@@ -66,7 +66,7 @@ def main(argv=None):
         print(f"check_kit: {p}", file=sys.stderr)
     if found:
         print("check_kit: kit/ must stay unmodified; put WA behaviour in native/, mods/, "
-              "tools/ or web/ (see tools/check_kit.py).", file=sys.stderr)
+              "vita/ or tools/ (see tools/check_kit.py).", file=sys.stderr)
         return 1
     print("check_kit: kit/ is unmodified")
     return 0

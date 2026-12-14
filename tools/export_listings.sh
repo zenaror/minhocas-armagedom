@@ -24,4 +24,4 @@ mkdir -p "$ROOT/analysis/ghidra"
   -scriptPath "$ROOT/tools" -postScript ExportAsmFast.java "$ROOT/analysis"
 
 test -s "$ROOT/analysis/WA.exe/functions.tsv" || { echo "Ghidra exported no function index" >&2; exit 1; }
-echo "Listings ready in analysis/WA.exe. Next: .venv/bin/python tools/build.py --target headless --regenerate"
+echo "Listings ready in analysis/WA.exe. Next: .venv/bin/python vita/translate.py"

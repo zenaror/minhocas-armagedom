@@ -16,9 +16,6 @@ struct Installer {
         register_gdi32();
         register_misc();
         register_late();
-#ifndef __vita__
-        register_packed_assets();
-#endif
     }
 } g_installer;
 

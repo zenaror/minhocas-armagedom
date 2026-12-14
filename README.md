@@ -1,97 +1,13 @@
-# Minhocas Armagedom
+# Worms Armageddon para PS Vita
 
-Port experimental de Worms Armageddon GOG 3.8.1 para PS Vita, baseado em wa-web e recomp-kit. O port prioriza partidas offline contra a CPU, com áudio e controles no estilo PS1.
+Port nativo de Worms Armageddon para PS Vita em desenvolvimento. O port traduz o executável x86 da edição GOG 3.8.1 e usa o VitaSDK para gerar o VPK. O foco atual é jogar offline com controles do Vita.
 
-Uma partida Quick CPU no Vita3K foi validada do menu ao retorno após a rendição, com áudio e turnos alternados. O deslocamento manual da câmera também foi verificado em partida. A validação do port no Vita físico segue pendente. O usuário fornece a própria instalação GOG. Os arquivos comerciais e a tradução gerada ficam locais.
+## Instalação
 
-- [Compilação e controles para o Vita](vita/README.md)
-- [Preparação da instalação GOG e ferramentas de tradução](CONTRIBUTING.md)
-- [Licença e atribuições](NOTICE)
+1. Gere o VPK conforme o [guia de build](CONTRIBUTING.md) e instale-o em um Vita preparado para homebrew.
+2. Copie os arquivos da sua instalação GOG 3.8.1 para `ux0:data/WormsArmageddon/game/`. Mantenha `WA.exe` e os diretórios originais nesse caminho.
+3. Abra a bolha do jogo. O perfil gravável fica em `ux0:data/WormsArmageddon/profile/`.
 
-## Projeto de origem
+Veja [o guia do Vita](vita/README.md) para controles e diagnóstico e [o guia de arte da LiveArea](vita/livearea/README.md) para personalizar a bolha. O VPK distribui o port. Cada jogador fornece os arquivos do jogo da sua própria instalação.
 
-O texto a seguir descreve o projeto wa-web que deu origem ao port.
-
-Static x86 binary recompilation of **Worms Armageddon (`WA.exe`)** to **WebAssembly + WebGPU** (with a native headless verification harness) using [`veritr1x/recomp-kit`](https://github.com/veritr1x/recomp-kit).
-
-> **Legal Notice:** This repository contains **zero** copyrighted *Worms Armageddon* binaries, assets, or lifted code. Users supply their own legally owned DRM-free **GOG.com** *Worms Armageddon* v3.8.1 installation in the git-ignored `game/WA_GOG/` (symlinked to `original/`) directory.
-
----
-
-## Current Status
-
-- **Static Recompilation:** Full `WA.exe` (GOG v3.8.1, `SHA-256: 10d8172b5761bb5a1cb4ec219fdaca5015c0b86b6638c8dbcc8f5d0618c0a8b9`) translated — **13,359 / 13,360 functions**, **537 / 537 jump tables**, **0 recovery errors**, **0 undeliverable calls**.
-- **WebAssembly + WebGPU Build:** Boots cleanly in browser (`ArmageddonRecomp.wasm`), streams GOG assets from OPFS, plays the Team17 & Worms Armageddon intro sequence, and enters the full animated **Main Menu** at `640×480×32bpp`.
-- See [STATUS.md](STATUS.md) for detailed progress, shim inventory, and next session TODOs.
-
----
-
-## Architecture
-
-- **`kit/`** — [`veritr1x/recomp-kit`](https://github.com/veritr1x/recomp-kit) git submodule providing x86-to-C translation (`tools/`), guest x86 runtime & Win32/MFC shims (`runtime/`), DirectDraw / DirectSound / DirectInput shims (`dx/`), SDL3 host (`host/`), and WebAssembly launcher/player (`web/`).
-- **`game.toml` & `globals.toml`** — Identity, PE addresses (`image_base = 0x00400000`, `entry_point = 0x005d8b6c`), translator settings, and curated symbols for `WA.exe`.
-- **`game/` & `original/`** *(git-ignored)* — User's local DRM-free GOG *Worms Armageddon* installation.
-- **`analysis/` & `build/`** *(git-ignored)* — Ghidra disassembly listings, translated C output, and compiled headless / WebAssembly targets.
-
----
-
-## Quick Start (Build & Run Web Version)
-
-### Prerequisites
-- **Ghidra 12.1.3** + **OpenJDK 21** (headless disassembly export)
-- **CMake**, **Ninja**, **Clang**, **Python 3** (`.venv`)
-- **Emscripten** (`emcc`) for WebAssembly builds
-
-### First-Time Setup
-```bash
-git clone --recurse-submodules https://github.com/dogukanduran/wa-web && cd wa-web
-python3 -m venv .venv && .venv/bin/pip install -r kit/requirements-dev.txt
-.venv/bin/python kit/tools/setup.py --game-dir "$PWD" --install "/path/to/Worms Armageddon" --link-only
-GHIDRA_HOME=/path/to/ghidra_12.1.3_PUBLIC tools/export_listings.sh
-.venv/bin/python tools/build.py --target headless --regenerate
-```
-Full details are in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-### Build WebAssembly & Serve
-```bash
-# 1. Activate Emscripten, build WebAssembly and stage the WA-only site
-source /path/to/emsdk/emsdk_env.sh
-.venv/bin/python tools/build.py --target web --jobs 3
-
-# 2. Stage the offline WA player and serve its private game files
-.venv/bin/python -u tools/serve_web.py --serve 8088
-# Open http://localhost:8088/
-```
-
-The build uses the kit driver and then stages this repository's WA-only player.
-Existing `assets.pak` is reused; use `tools/serve_web.py --repack` after changing
-the private installation. Add `--regenerate` to the build command when translation
-inputs change. The build needs prepared game inputs as described above.
-
-This milestone runs entirely in client-side WebAssembly and does not initialize
-or require a network relay. Existing networking code is retained for later work.
-WebGPU startup verifies that the chosen adapter can present a canvas before
-handing it to Wasm; on hybrid GPUs it tries the alternate adapter if the preferred
-device cannot import the browser compositor's canvas image. No graphics controls
-or server-side game execution are added.
-
-For the measured offline stutter baseline, frame-time percentiles and remaining
-bottlenecks, see [STATUS.md](STATUS.md). Reproducible collector commands are in
-[CONTRIBUTING.md](CONTRIBUTING.md#offline-frame-time-profiling).
-
-### Headless Verification (Native macOS)
-```bash
-cmake --build build/cmake/macos --target pop_headless --parallel 8
-rm -f /tmp/wa_clean_reg.json
-RECOMP_REGISTRY=/tmp/wa_clean_reg.json ./build/recomp/pop_headless
-```
-
----
-
-## Contributing
-
-Contributions are welcome: missing Win32/DirectX shims, rendering and audio fixes, getting into matches, browser polish. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, especially the rules on game files, and see the open TODOs in [STATUS.md](STATUS.md#4-next-session-todos-known-issues-to-investigate--fix).
-
-## License
-
-The handwritten files in this repository are [MIT-licensed](LICENSE). `kit/` carries its own license. Worms Armageddon and all of its content belong to their owners; see [NOTICE](NOTICE).
+O trabalho parte do [wa-web](https://github.com/dogukanduran/wa-web) e usa o [recomp-kit](https://github.com/veritr1x/recomp-kit) como dependência de tradução e de compatibilidade Win32. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
