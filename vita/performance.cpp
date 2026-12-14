@@ -531,7 +531,8 @@ enum CpuGapPhase : unsigned {
     gap_scene_changes, gap_view_composition, gap_projection_tiles, gap_projection_entities,
     gap_projection_world_layer, gap_projection_tile_blit, gap_projection_sort,
     gap_timer_display, gap_timer_mixer, gap_timer_file_audio, gap_timer_input,
-    gap_timer_winmm, gap_timer_stream, gap_mmio_read, gap_mmio_seek, gap_dsound_stream, gap_phase_count,
+    gap_timer_winmm, gap_timer_stream, gap_mmio_read, gap_mmio_seek, gap_dsound_stream,
+    gap_entity_repeat, gap_entity_repeat_blit, gap_phase_count,
 };
 constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite", "surface", "file", "wait", "prepare",
     "frame_outer", "message_queue", "message_frame", "message_wrapper", "peek",
@@ -540,10 +541,11 @@ constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite"
     "world_effects", "world_overlays", "scene_changes", "view_composition", "projection_tiles",
     "projection_entities", "projection_world_layer", "projection_tile_blit", "projection_sort",
     "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm",
-    "timer_stream", "mmio_read", "mmio_seek", "dsound_stream"};
+    "timer_stream", "mmio_read", "mmio_seek", "dsound_stream", "entity_repeat", "entity_repeat_blit"};
 static_assert(std::size(gap_names) == gap_phase_count);
 using GapTimes = std::array<uint64_t, gap_phase_count>;
 bool trace_cpu_gap;
+bool trace_projection_repeat;
 bool mmio_buffer_selected;
 bool alternate_match_sites;
 bool alternate_simulation_sites;
@@ -557,12 +559,39 @@ bool skip_match_sites;
 uint32_t message_call_target;
 bool message_call_target_seen;
 bool message_call_target_mixed;
-uint32_t projection_tile_renderer;
-bool projection_tile_renderer_seen;
-bool projection_tile_renderer_mixed;
+struct ProjectionRenderer {
+    uint32_t target = 0;
+    bool seen = false;
+    bool mixed = false;
+
+    void observe()
+    {
+        const uint32_t renderer = rd32(0x0079d6d4u);
+        const uint32_t vtable = renderer >= GUEST_NULL_LIMIT && gm_valid(renderer, 4)
+            ? rd32(renderer) : 0;
+        const uint32_t method = vtable >= GUEST_NULL_LIMIT && gm_valid(vtable, 0x60)
+            ? rd32(vtable + 0x5cu) : 0;
+        if (!seen) {
+            target = method;
+            seen = true;
+        } else if (target != method) {
+            mixed = true;
+        }
+    }
+};
+ProjectionRenderer projection_tile_renderer, projection_repeat_renderer;
+
+struct ProjectionRepeatCounts {
+    unsigned entries = 0;
+    unsigned blits = 0;
+    unsigned rectangles = 0;
+    uint64_t rows = 0;
+    uint64_t pixels = 0;
+};
 
 struct CpuGap {
     GapTimes elapsed{};
+    ProjectionRepeatCounts repeat;
     uint64_t last = 0, begin = 0;
     unsigned phase = gap_other;
     bool valid = false;
@@ -642,6 +671,7 @@ struct TraceWindow {
     unsigned exchanges = 0, worker_changes = 0;
     uint64_t sim = 0, draw = 0, gap = 0;
     GapTimes gap_exclusive{}, peak_gap_exclusive{};
+    ProjectionRepeatCounts projection_repeat;
     bool peak_gap_exclusive_valid = false;
     uint64_t gap_exclusive_us = 0;
     unsigned gap_exclusive_frames = 0;
@@ -1723,21 +1753,37 @@ void trace_guest_frame_phase(X86 *cpu, uint32_t index)
         return;
     }
     const unsigned parent = cpu_gap.advance(sceKernelGetSystemTimeWide(), phase);
-    if constexpr (phase == gap_projection_tiles) {
-        const uint32_t renderer = rd32(0x0079d6d4u);
-        const uint32_t vtable = renderer >= GUEST_NULL_LIMIT && renderer <= GUEST_SIZE - 4u
-            ? rd32(renderer) : 0;
-        const uint32_t method = vtable >= GUEST_NULL_LIMIT && vtable <= GUEST_SIZE - 0x60u
-            ? rd32(vtable + 0x5cu) : 0;
-        if (!projection_tile_renderer_seen) {
-            projection_tile_renderer = method;
-            projection_tile_renderer_seen = true;
-        } else if (projection_tile_renderer != method) {
-            projection_tile_renderer_mixed = true;
-        }
+    if constexpr (phase == gap_projection_tiles)
+        projection_tile_renderer.observe();
+    if constexpr (phase == gap_entity_repeat)
+        ++cpu_gap.repeat.entries;
+    if constexpr (phase == gap_entity_repeat_blit) {
+        ++cpu_gap.repeat.blits;
+        projection_repeat_renderer.observe();
     }
     recomp_base_ptrs[index](cpu);
     cpu_gap.advance(sceKernelGetSystemTimeWide(), parent);
+}
+
+void trace_repeat_or_tile_blit(X86 *cpu, uint32_t index)
+{
+    // The same adapter is used by the terrain tiles and the repeated entity.
+    if (vita_perf_main && cpu_gap.phase == gap_entity_repeat) {
+        const uint32_t sp = cpu->r[R_ESP];
+        if (sp >= GUEST_NULL_LIMIT && gm_valid(sp, 28) && rd32(sp) == 0x0056a7c4u) {
+            // The caller passes the clipped bounds in the fifth and sixth stack arguments.
+            const int32_t width = static_cast<int32_t>(rd32(sp + 20u));
+            const int32_t height = static_cast<int32_t>(rd32(sp + 24u));
+            if (width > 0 && height > 0) {
+                ++cpu_gap.repeat.rectangles;
+                cpu_gap.repeat.rows += static_cast<uint32_t>(height);
+                cpu_gap.repeat.pixels += uint64_t(width) * static_cast<uint32_t>(height);
+            }
+            trace_guest_frame_phase<gap_entity_repeat_blit, gap_entity_repeat>(cpu, index);
+            return;
+        }
+    }
+    trace_guest_frame_phase<gap_projection_tile_blit, gap_projection_tiles>(cpu, index);
 }
 
 template<VitaPerfPhase phase>
@@ -2693,6 +2739,11 @@ void vita_trace_gap_present(uint64_t entry, uint64_t done, bool accepted)
         auto &window = trace_window;
         for (unsigned i = 0; i < gap_phase_count; ++i)
             window.gap_exclusive[i] += cpu_gap.elapsed[i];
+        window.projection_repeat.entries += cpu_gap.repeat.entries;
+        window.projection_repeat.blits += cpu_gap.repeat.blits;
+        window.projection_repeat.rectangles += cpu_gap.repeat.rectangles;
+        window.projection_repeat.rows += cpu_gap.repeat.rows;
+        window.projection_repeat.pixels += cpu_gap.repeat.pixels;
         window.gap_exclusive_us += entry - cpu_gap.begin;
         ++window.gap_exclusive_frames;
     }
@@ -2706,6 +2757,7 @@ void vita_trace_gap_present(uint64_t entry, uint64_t done, bool accepted)
             window.peak_gap_exclusive = cpu_gap.elapsed;
     }
     cpu_gap.elapsed = {};
+    cpu_gap.repeat = {};
     cpu_gap.last = cpu_gap.begin = done;
     // A rejected present leaves an unmatched boundary in the regular trace.
     cpu_gap.valid = accepted;
@@ -3186,7 +3238,8 @@ void vita_trace_report(FILE *log)
     if (trace_cpu_gap) {
         fprintf(log, " cpu_gap_frames=%u cpu_gap_us=%llu", w.gap_exclusive_frames,
             (unsigned long long)w.gap_exclusive_us);
-        for (unsigned i = 0; i < gap_phase_count; ++i)
+        const unsigned report_phases = trace_projection_repeat ? gap_phase_count : gap_entity_repeat;
+        for (unsigned i = 0; i < report_phases; ++i)
             fprintf(log, " cpu_gap_%s_us=%llu", gap_names[i], (unsigned long long)w.gap_exclusive[i]);
         fprintf(log, " peak_gap_exclusive_valid=%d", w.peak_gap_exclusive_valid);
         if (w.peak_gap_exclusive_valid) {
@@ -3201,11 +3254,20 @@ void vita_trace_report(FILE *log)
                 message_call_target, message_call_target_mixed);
         message_call_target_seen = false;
         message_call_target_mixed = false;
-        if (projection_tile_renderer_seen)
+        if (projection_tile_renderer.seen)
             fprintf(log, " projection_tile_renderer=%08x projection_tile_renderer_mixed=%d",
-                projection_tile_renderer, projection_tile_renderer_mixed);
-        projection_tile_renderer_seen = false;
-        projection_tile_renderer_mixed = false;
+                projection_tile_renderer.target, projection_tile_renderer.mixed);
+        if (trace_projection_repeat) {
+            fprintf(log, " projection_repeat_calls=%u projection_repeat_blits=%u projection_repeat_rectangles=%u"
+                " projection_repeat_rows=%llu projection_repeat_pixels=%llu",
+                w.projection_repeat.entries, w.projection_repeat.blits, w.projection_repeat.rectangles,
+                (unsigned long long)w.projection_repeat.rows, (unsigned long long)w.projection_repeat.pixels);
+            if (projection_repeat_renderer.seen)
+                fprintf(log, " projection_repeat_renderer=%08x projection_repeat_renderer_mixed=%d",
+                    projection_repeat_renderer.target, projection_repeat_renderer.mixed);
+        }
+        projection_tile_renderer = {};
+        projection_repeat_renderer = {};
     }
     if (event_descendants_selected || alternate_event_descendants) {
         report_event_descendants(log);
@@ -3729,8 +3791,9 @@ void vita_read_perf_options()
             fclose(option);
         }
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cpu-gap", "r")) {
-            trace_cpu_gap = fgetc(option) == '1';
+            const int mode = fgetc(option);
             fclose(option);
+            trace_cpu_gap = mode == '1' || mode == '2';
             if (trace_cpu_gap) {
                 if (FILE *detail = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-projection-calls", "r")) {
                     vita_projection_call_trace = vita_match_call_trace && fgetc(detail) == '1';
@@ -3746,7 +3809,11 @@ void vita_read_perf_options()
                 install_perf_hook(0x0056c5a0, &trace_guest_frame_phase<gap_projection_tiles, gap_world_projection>);
                 install_perf_hook(0x0056b080, &trace_guest_frame_phase<gap_projection_entities, gap_world_projection>);
                 install_perf_hook(0x0056b8c0, &trace_guest_frame_phase<gap_projection_world_layer, gap_world_projection>);
-                install_perf_hook(0x00403c60, &trace_guest_frame_phase<gap_projection_tile_blit, gap_projection_tiles>);
+                trace_projection_repeat = mode == '2' &&
+                    install_perf_hook(0x0056a7d0, &trace_guest_frame_phase<gap_entity_repeat, gap_projection_entities>);
+                const auto blit_observer = trace_projection_repeat ? &trace_repeat_or_tile_blit :
+                    &trace_guest_frame_phase<gap_projection_tile_blit, gap_projection_tiles>;
+                install_perf_hook(0x00403c60, blit_observer);
                 install_perf_hook(0x005d7890, &trace_guest_frame_phase<gap_projection_sort, gap_world_projection>);
                 install_perf_hook(0x005336e0, &trace_guest_frame_phase<gap_world_effects, gap_world_draw>);
                 install_perf_hook(0x00535000, &trace_guest_frame_phase<gap_world_overlays, gap_world_draw>);
