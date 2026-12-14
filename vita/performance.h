@@ -13,6 +13,7 @@ struct VitaPerfOptions {
 };
 
 extern VitaPerfOptions vita_perf;
+extern "C" int vita_audio_play_peak_mode;
 void vita_read_perf_options();
 
 struct X86;
@@ -38,7 +39,7 @@ struct VitaPerfMetric {
 };
 
 enum class VitaPerfPhase : unsigned {
-    blit, lock, unlock, flip, recorder, sleep, wait, palette, sprite, scheduler, file_read, native_delay,
+    blit, lock, unlock, flip, recorder, sleep, wait, palette, sprite, audio_play, audio_peak_scan, scheduler, file_read, native_delay,
     file_write, file_sync, surface_diff, surface_baseline,
     probe_peek, probe_dispatch, probe_input, probe_window_timers, probe_host_timers, probe_gdi,
     probe_message_tail, probe_message_call, count
@@ -48,7 +49,7 @@ extern thread_local bool vita_perf_main;
 
 class VitaPerfScope {
 public:
-    explicit VitaPerfScope(VitaPerfPhase phase);
+    explicit VitaPerfScope(VitaPerfPhase phase, bool enabled = true);
     ~VitaPerfScope();
 
 private:

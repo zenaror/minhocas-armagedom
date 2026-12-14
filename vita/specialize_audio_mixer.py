@@ -43,8 +43,41 @@ def specialize_repeated_gain(source):
             + source)
 
 
+def specialize_play_peak(source):
+    start = source.index('extern "C" void host_audio_play(const HostAudioPlay *p)')
+    end = source.index("\n}", start)
+    body = source[start:end]
+    lock = "    std::lock_guard<std::mutex> api(g_api_mutex);"
+    scan_start = body.index("    double peak = 0.0;")
+    scan_end = body.index("\n\n    Job job;", scan_start)
+    scan = body[scan_start:scan_end]
+    prefix, suffix = "    double peak = 0.0;\n    {\n", "\n    }"
+    if not scan.startswith(prefix) or not scan.endswith(suffix):
+        raise ValueError("unexpected mixer Play peak scan")
+    baseline = scan[len(prefix):-len(suffix)]
+    baseline = "".join("    " + line for line in baseline.splitlines(keepends=True))
+    body = (body[:scan_start] +
+            "    if (peak_mode) vita_note_audio_peak_bytes(p->bytes);\n"
+            "    double peak = 0.0;\n"
+            "    {\n"
+            "        VitaPerfScope scan(VitaPerfPhase::audio_peak_scan, peak_mode != 0);\n"
+            "        if (peak_mode == 1) {\n"
+            "            peak = vita_pcm_peak(static_cast<const uint8_t *>(p->pcm), p->bytes, p->bits);\n"
+            "        } else {\n" + baseline + "\n        }\n    }" +
+            body[scan_end:])
+    if body.count(lock) != 1:
+        raise ValueError("unexpected mixer Play lock")
+    body = body.replace(lock,
+        "    const int peak_mode = vita_audio_play_peak_mode;\n"
+        "    VitaPerfScope play(VitaPerfPhase::audio_play, peak_mode != 0);\n" + lock)
+    include_dir = Path(__file__).resolve().parent
+    return (f'#include "{include_dir / "audio_pcm_peak.h"}"\n'
+            f'#include "{include_dir / "performance.h"}"\n'
+            "void vita_note_audio_peak_bytes(uint32_t bytes);\n" + source[:start] + body + source[end:])
+
+
 def specialize(source):
-    source = specialize_repeated_gain(source)
+    source = specialize_play_peak(specialize_repeated_gain(source))
     replacements = (
         ("float *l, float *r) {", "float *l, float *r, VitaLanczosCache *cache) {"),
         ("const float frac = float(pos - i);",
