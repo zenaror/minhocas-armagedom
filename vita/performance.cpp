@@ -476,7 +476,8 @@ struct CadenceLeafTime {
     uint64_t us = 0;
     unsigned calls = 0;
 };
-using CadenceLeafTimes = std::array<CadenceLeafTime, 2>;
+constexpr unsigned cadence_leaf_count = 9;
+using CadenceLeafTimes = std::array<CadenceLeafTime, cadence_leaf_count>;
 struct CadenceEventScope {
     uint32_t generation = 0;
     bool active = false, inside_child = false, inside_leaf = false, invalid_child = false;
@@ -1000,6 +1001,21 @@ constexpr std::array focused_leaf_sites{
     FocusedLeafSite{0x0054f940u, 0x0055035eu, 0x00550381u},
 };
 
+// Separate the trajectory/proximity sample from the remaining event-2 call sites.
+// Both return PCs are listed where the subscriber calls the same guest routine twice.
+constexpr std::array cadence_event_sites{
+    focused_leaf_sites[0],
+    focused_leaf_sites[2],
+    focused_leaf_sites[1],
+    focused_leaf_sites[3],
+    FocusedLeafSite{0x00550100u, 0x00550494u, 0},
+    FocusedLeafSite{0x00550140u, 0x00550488u, 0},
+    FocusedLeafSite{0x00507ce0u, 0x00550451u, 0x00550464u},
+    FocusedLeafSite{0x0054f680u, 0x0055041fu, 0},
+    FocusedLeafSite{0x00547ed0u, 0x00550248u, 0},
+};
+static_assert(cadence_event_sites.size() == cadence_leaf_count);
+
 struct FocusedLeafWork {
     std::array<VitaPerfMetric, focused_leaf_sites.size()> time{};
     std::array<unsigned, focused_leaf_sites.size()> calls{};
@@ -1218,11 +1234,12 @@ void trace_cadence_event_child(X86 *cpu, uint32_t index)
 template<unsigned slot>
 void trace_cadence_event_leaf(X86 *cpu, uint32_t index)
 {
-    const auto site = focused_leaf_sites[slot == 0 ? 0 : 2];
+    constexpr auto site = cadence_event_sites[slot];
     const uint32_t sp = cpu->r[R_ESP];
     auto &scope = cadence_event_scope;
-    if (!vita_perf_main || !scope.active || !scope.inside_child || scope.inside_leaf ||
-            scope.generation != trace_frame_generation || !gm_valid(sp, 4) || rd32(sp) != site.caller) {
+    const uint32_t caller = vita_perf_main && scope.active && scope.inside_child && !scope.inside_leaf &&
+        scope.generation == trace_frame_generation && gm_valid(sp, 4) ? rd32(sp) : 0;
+    if (!caller || (caller != site.caller && caller != site.other_caller)) {
         recomp_base_ptrs[index](cpu);
         return;
     }
@@ -1235,7 +1252,7 @@ void trace_cadence_event_leaf(X86 *cpu, uint32_t index)
     if (scope.generation == generation)
         scope.inside_leaf = false;
     if (scope.generation == generation && generation == trace_frame_generation) {
-        if (cpu->eip == site.caller) {
+        if (cpu->eip == caller) {
             scope.leaves[slot].us += elapsed;
             ++scope.leaves[slot].calls;
         } else {
@@ -1838,6 +1855,14 @@ void trace_ai_call(X86 *cpu, uint32_t index)
         measure_ai_call(slot, 0, dispatch);
     else
         dispatch();
+}
+
+template<size_t first, size_t... slots>
+void install_cadence_event_leaves(std::index_sequence<slots...>)
+{
+    ((cadence_event_leaf_hooks |= static_cast<unsigned>(install_perf_hook(
+        cadence_event_sites[first + slots].target, &trace_cadence_event_leaf<first + slots>))
+        << (first + slots)), ...);
 }
 
 template<size_t... slots>
@@ -2851,9 +2876,11 @@ void vita_trace_report(FILE *log)
     if (cadence_event_leaf_hooks) {
         fprintf(log, " cadence_event_leaf_hooks=%x", cadence_event_leaf_hooks);
         for (unsigned i = 0; i < w.cadence_event_leaves.size(); ++i) {
+            if (!(cadence_event_leaf_hooks & (1u << i)))
+                continue;
             const auto &leaf = w.cadence_event_leaves[i];
             fprintf(log, " cadence_event_leaf_%08x=%llu,%u",
-                focused_leaf_sites[i == 0 ? 0 : 2].target, (unsigned long long)leaf.us, leaf.calls);
+                cadence_event_sites[i].target, (unsigned long long)leaf.us, leaf.calls);
         }
     }
     fprintf(log, " peak_surface_diff_us=%llu peak_surface_baseline_us=%llu peak_video_report_us=%llu",
@@ -3668,13 +3695,12 @@ void vita_read_perf_options()
                     cadence_event_child = install_perf_hook(0x005501a0, &trace_cadence_event_child);
                     if (cadence_event_child) {
                         if (FILE *leaves = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cadence-event-leaves", "r")) {
-                            if (fgetc(leaves) == '1') {
-                                cadence_event_leaf_hooks = install_perf_hook(
-                                    focused_leaf_sites[0].target, &trace_cadence_event_leaf<0>);
-                                cadence_event_leaf_hooks |= static_cast<unsigned>(install_perf_hook(
-                                    focused_leaf_sites[2].target, &trace_cadence_event_leaf<1>)) << 1u;
-                            }
+                            const int sites = fgetc(leaves);
                             fclose(leaves);
+                            if (sites == '1')
+                                install_cadence_event_leaves<0>(std::make_index_sequence<2>{});
+                            else if (sites == '2')
+                                install_cadence_event_leaves<2>(std::make_index_sequence<cadence_leaf_count - 2>{});
                         }
                     }
                 }
