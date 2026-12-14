@@ -14,3 +14,6 @@ kit/ is a git submodule of recomp-kit (https://github.com/veritr1x/recomp-kit,
 used through the fork https://github.com/dogukanduran/recomp-kit). It carries
 its own LICENSE and NOTICE, which cover its code and bundled third-party
 components.
+
+The Vita presenter uses two texture shaders from libvita2d by Sergi Granell.
+Their MIT license is in vita/gxm_shaders/LICENSE.libvita2d.

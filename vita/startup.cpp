@@ -1,4 +1,7 @@
 #include "controls.h"
+#include "perf_log_export.h"
+#include "performance.h"
+#include "replay_probe.h"
 #include "dx/ddraw.h"
 #include "dx/dx.h"
 #include "dx/host_api.h"
@@ -30,7 +33,8 @@ static constexpr auto game_exe = "ux0:data/WormsArmageddon/game/WA.exe";
 
 static bool load_guest(FILE *log)
 {
-    os_setenv("RECOMP_REGISTRY", "ux0:data/WormsArmageddon/registry.json");
+    const char *probe_registry = vita_replay_probe_registry();
+    os_setenv("RECOMP_REGISTRY", probe_registry ? probe_registry : "ux0:data/WormsArmageddon/registry.json");
     fprintf(log, "load_start\n");
     if (!loader_load(game_exe)) {
         fprintf(log, "load_failed: %s\n", loader_error());
@@ -38,15 +42,17 @@ static bool load_guest(FILE *log)
     }
     fprintf(log, "load_pass sha=%s image=%08x entry=%08x\n",
             loader_exe_sha256(), loader_image_base(), loader_entry_point());
-    sceIoMkdir(profile_dir, 0777);
+    const char *probe_profile = vita_replay_probe_profile();
+    const char *writable_profile = probe_profile ? probe_profile : profile_dir;
+    sceIoMkdir(writable_profile, 0777);
     OsStat profile = {};
-    if (os_stat(profile_dir, &profile) != 0 || !profile.is_dir) {
+    if (os_stat(writable_profile, &profile) != 0 || !profile.is_dir) {
         fprintf(log, "profile_unavailable\n");
         return false;
     }
-    mods_overlay_set_profile_dir(profile_dir);
+    mods_overlay_set_profile_dir(writable_profile);
     mods_overlay_reset();
-    fprintf(log, "profile_ready path=%s\n", profile_dir);
+    fprintf(log, "profile_ready path=%s\n", writable_profile);
     return true;
 }
 
@@ -84,6 +90,18 @@ static void activate_guest_window(uint32_t window)
 
 int main()
 {
+#ifndef WA_VITA_STUB
+    const int replay_worker_probe = vita_run_replay_worker_probe();
+    if (replay_worker_probe >= 0)
+        return replay_worker_probe;
+    const auto probe = vita_prepare_replay_probe();
+    if (probe == VitaReplayProbe::collect)
+        return vita_export_interrupted_replays() ? 0 : 7;
+    if (probe == VitaReplayProbe::collect_queued)
+        return vita_export_queued_replay() ? 0 : 7;
+    if (probe == VitaReplayProbe::failed)
+        return 8;
+#endif
     sceIoMkdir(data_dir, 0777);
     FILE *log = fopen("ux0:data/WormsArmageddon/startup.log", "w");
     if (!log)
@@ -134,6 +152,10 @@ int main()
         fclose(log);
         return 4;
     }
+    vita_read_perf_options();
+    OsStat export_flag = {};
+    const bool export_perf = vita_perf.enabled &&
+        os_stat("ux0:data/PluginDevVita/WormsArmageddon/perf-export-mcp", &export_flag) == 0;
     dx_register_shims();
     // This presenter copies finished pixels synchronously. Release the
     // completed frame records as soon as DirectDraw seals them.
@@ -146,11 +168,17 @@ int main()
         host_audio_capture_begin("ux0:data/WormsArmageddon/capture.wav");
     fprintf(log, "entry_start\n");
     run_entry(loader_context());
+    const bool replay_ok = vita_replay_finish_queued();
+    if (probe == VitaReplayProbe::queued)
+        fprintf(log, "replay_queue_export=%d\n", replay_ok);
     host_audio_shutdown();
+    vita_close_video_perf_log();
     if (capture_audio)
         host_audio_capture_end();
+    if (export_perf)
+        fprintf(log, "perf_export_mcp ok=%d\n", vita_export_perf_logs());
     fprintf(log, "entry_return exited=%d code=%u\n", process_exited(), process_exit_code());
     fclose(log);
-    return process_exited() ? (int)process_exit_code() : 0;
+    return replay_ok ? (process_exited() ? (int)process_exit_code() : 0) : 9;
 #endif
 }

@@ -1,0 +1,90 @@
+# The Vita presenter consumes the original surface bytes synchronously.
+# Keep lock pairing and revisions for CPU display surfaces, while allowing
+# the profile to bypass the desktop compositor's write records.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_LIST_FILE}")
+function(vita_direct_surface_replace original replacement)
+  string(FIND "${source}" "${original}" position)
+  if(position LESS 0)
+    message(FATAL_ERROR "DirectDraw source no longer matches the Vita display profile")
+  endif()
+  string(REPLACE "${original}" "${replacement}" source "${source}")
+  set(source "${source}" PARENT_SCOPE)
+endfunction()
+
+vita_direct_surface_replace([=[
+struct LockShadow {
+]=] [=[
+bool vita_direct_surface(const ComObj *s, const int32_t r[4]) {
+    return vita_perf.direct_surface && s->bpp == 32 && !s->texture_handle &&
+        !s->lock_count && !s->retained_pointer && r[0] == 0 && r[1] == 0 &&
+        r[2] == (int32_t)s->width && r[3] == (int32_t)s->height &&
+        !(s->caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE)) &&
+        (s->is_primary || (s->caps & DDSCAPS_BACKBUFFER));
+}
+
+struct LockShadow {
+    bool direct_write = false;
+]=])
+vita_direct_surface_replace([=[
+        sh.r[i] = r[i];
+    // The region's "before" is the baseline]=] [=[
+        sh.r[i] = r[i];
+    if (guest_pointer && vita_direct_surface(s, r)) {
+        sh.direct_write = true;
+        return;
+    }
+    // The region's "before" is the baseline]=])
+vita_direct_surface_replace([=[
+    if (!sh.armed)
+        return false;
+]=] [=[
+    if (sh.direct_write)
+        return s->pixels && s->pixels == sh.lock_ptr && s->bpp == sh.bpp;
+    if (!sh.armed)
+        return false;
+]=])
+vita_direct_surface_replace([=[
+    if (!(arg(c, 3) & DDLOCK_READONLY))
+        s->retained_pointer = true;
+]=] [=[
+    if (!(arg(c, 3) & DDLOCK_READONLY) && !vita_direct_surface(s, r))
+        s->retained_pointer = true;
+]=])
+
+
+set(source "#include <indexed_present.h>\n${source}")
+vita_direct_surface_replace([=[
+    if (!s->lock_count) {
+        surface_pixels_changed(s);
+        // The diff published]=] [=[
+    if (!s->lock_count) {
+        const int32_t full[] = {0, 0, (int32_t)s->width, (int32_t)s->height};
+        const bool indexed = wrote && s->is_primary && s->width == 640 && s->height == 480 &&
+            vita_direct_surface(s, full) && !host_d3d_legacy_writeback() &&
+            vita_p8_begin_present(c, s->pixels, s->pitch);
+        surface_pixels_changed(s);
+        if (indexed)
+            vita_p8_end_present();
+        // The diff published]=])
+
+# Observe DirectDraw CPU-access boundaries without changing their behavior.
+string(REPLACE "d3d_read_surface(" "vita_observe_d3d_read(" source "${source}")
+vita_direct_surface_replace([=[
+struct LockShadow {
+]=] [=[
+static void vita_observe_d3d_read(ComObj *surface, const int32_t *rect, HostReadReason reason) {
+    if (surface)
+        vita_p8_audit_read(surface->pixels, reason);
+    d3d_read_surface(surface, rect, reason);
+}
+
+struct LockShadow {
+]=])
+vita_direct_surface_replace([=[
+    note_lock_access(arg(c, 3));
+]=] [=[
+    vita_p8_audit_lock(c, s->pixels, arg(c, 3),
+        r[0] == 0 && r[1] == 0 && r[2] == (int32_t)s->width && r[3] == (int32_t)s->height);
+    note_lock_access(arg(c, 3));
+]=])

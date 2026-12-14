@@ -33,6 +33,24 @@ add_compile_definitions(GUEST_IMAGE_BASE=${RECOMP_IMAGE_BASE} GUEST_HEAP_BASE=${
 add_compile_options(-ffunction-sections -fdata-sections)
 include("${POP_ROOT}/cmake/Translate.cmake")
 
+if(POP_REAL_GEN)
+  set(raster_generator "${CMAKE_CURRENT_SOURCE_DIR}/specialize_raster.py")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${raster_generator}")
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${raster_generator}" "${POP_GEN_DIR}" "${config_dir}"
+    OUTPUT_VARIABLE raster_units OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  string(REPLACE "\n" ";" raster_units "${raster_units}")
+  get_target_property(translated_sources recomp_gen SOURCES)
+  foreach(unit IN LISTS raster_units)
+    string(REPLACE "|" ";" names "${unit}")
+    list(GET names 0 original)
+    list(GET names 1 specialized)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+    list(REMOVE_ITEM translated_sources "${original}")
+    list(APPEND translated_sources "${specialized}")
+  endforeach()
+  set_property(TARGET recomp_gen PROPERTY SOURCES "${translated_sources}")
+endif()
+
 add_custom_target(check_binaries)
 # The first entry-point harness excludes FFmpeg.
 function(pop_link_video target)
@@ -52,8 +70,6 @@ target_link_libraries(recomp_platform PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,pthre
 
 add_subdirectory("${POP_ROOT}/runtime" "${CMAKE_BINARY_DIR}/runtime" EXCLUDE_FROM_ALL)
 set_property(TARGET recomp_miniz PROPERTY POSITION_INDEPENDENT_CODE OFF)
-set_property(SOURCE "${POP_ROOT}/runtime/user32.cpp" TARGET_DIRECTORY recomp_runtime
-  APPEND PROPERTY COMPILE_OPTIONS -include cstring)
 add_subdirectory("${POP_ROOT}/dx" "${CMAKE_BINARY_DIR}/dx" EXCLUDE_FROM_ALL)
 # GCC needs the external linkage spelled on the weak const definitions.
 # Apply the compatibility change to a generated copy of the pinned unit.
@@ -84,6 +100,138 @@ string(REPLACE "}();
 file(CONFIGURE OUTPUT "${config_dir}/vita_profile.cpp" CONTENT "${profile_source}" @ONLY)
 target_sources(recomp_runtime PRIVATE "${config_dir}/vita_loader.cpp"
   "${config_dir}/vita_seh.cpp" "${config_dir}/vita_profile.cpp")
+# Time a few existing shim boundaries without changing the pinned kit checkout.
+function(vita_probe_shims target original)
+  cmake_parse_arguments(PROBE "" "" "SCOPES" ${ARGN})
+  get_filename_component(unit "${original}" NAME)
+  get_filename_component(original_dir "${original}" DIRECTORY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+  file(READ "${original}" source)
+  set(source "#include <performance.h>\n${source}")
+  foreach(scope IN LISTS PROBE_SCOPES)
+    string(REPLACE "|" ";" fields "${scope}")
+    list(GET fields 0 signature)
+    list(GET fields 1 phase)
+    string(FIND "${source}" "${signature} {" signature_at)
+    if(signature_at LESS 0)
+      message(FATAL_ERROR "Vita measurement signature missing: ${signature}")
+    endif()
+    string(REPLACE "${signature} {" "${signature} {\n    VitaPerfScope measurement(VitaPerfPhase::${phase});"
+      source "${source}")
+  endforeach()
+  if(unit STREQUAL "ddraw.cpp")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/direct_surface.cmake")
+  elseif(unit STREQUAL "kernel32.cpp")
+    set(handoff "void record_handoff_locked(size_t from, size_t to, const char *why) {")
+    string(FIND "${source}" "${handoff}" handoff_at)
+    if(handoff_at LESS 0)
+      message(FATAL_ERROR "Vita guest handoff marker missing")
+    endif()
+    string(REPLACE "${handoff}" "${handoff}\n    vita_p8_handoff();" source "${source}")
+    set(source "#include <indexed_present.h>\n#include <ansi_profile.h>\n${source}")
+    # Vita newlib does not consume size_t arguments written as %zu. In the
+    # scheduler dump this shifts the following %s and faults while reporting a wait.
+    set(scheduler_dump "void dump_scheduler_locked(const char *what, size_t me) {")
+    string(FIND "${source}" "${scheduler_dump}" dump_begin)
+    if(dump_begin LESS 0)
+      message(FATAL_ERROR "Vita scheduler dump signature missing")
+    endif()
+    string(SUBSTRING "${source}" ${dump_begin} -1 dump_remainder)
+    string(FIND "${dump_remainder}" "\n}" dump_end)
+    if(dump_end LESS 0)
+      message(FATAL_ERROR "Vita scheduler dump implementation missing")
+    endif()
+    string(SUBSTRING "${dump_remainder}" 0 ${dump_end} dump_original)
+    string(REPLACE "%zu" "%lu" dump "${dump_original}")
+    string(REPLACE "what, me, g_baton," "what, static_cast<unsigned long>(me), static_cast<unsigned long>(g_baton),"
+      dump "${dump}")
+    string(REPLACE "threads().size());" "static_cast<unsigned long>(threads().size()));" dump "${dump}")
+    string(REPLACE "t->index, t->handle" "static_cast<unsigned long>(t->index), t->handle" dump "${dump}")
+    string(REPLACE "h.from, h.to, h.why" "static_cast<unsigned long>(h.from), static_cast<unsigned long>(h.to), h.why"
+      dump "${dump}")
+    set(wait_detail [=[
+    for (const GuestThread *t : threads()) {
+        if (!t->blocked || t->wait_kind != W_OBJECTS)
+            continue;
+        const X86 *ctx = t->is_main ? loader_context() : &t->ctx;
+        const uint32_t sp = ctx->r[R_ESP];
+        const uint32_t caller = gm_valid(sp, 4) ? rd32(sp) : 0;
+        for (uint32_t i = 0; i < t->wait_n; ++i) {
+            const uint32_t handle = t->wait_h[i];
+            const HObj *object = handle_any(handle);
+            fprintf(stderr, "[sched] wait id=%u eip=%08x caller=%08x handle=%08x kind=%d signalled=%d count=%d owner=%u\n",
+                    t->id, ctx->eip, caller, handle, object ? int(object->kind) : -1,
+                    object && object->signalled, object ? object->count : 0, object ? object->owner_tid : 0);
+        }
+    }
+]=])
+    string(REPLACE "    uint32_t n = g_handoff_count" "${wait_detail}    uint32_t n = g_handoff_count" dump "${dump}")
+    string(REPLACE "${dump_original}" "${dump}" source "${source}")
+    foreach(kind IN ITEMS Int String)
+      set(signature "void k_GetPrivateProfile${kind}A(X86 *c) {")
+      string(FIND "${source}" "${signature}" begin)
+      if(begin LESS 0)
+        message(FATAL_ERROR "Vita ANSI profile signature missing")
+      endif()
+      string(SUBSTRING "${source}" ${begin} -1 remainder)
+      string(FIND "${remainder}" "\n}" end)
+      if(end LESS 0)
+        message(FATAL_ERROR "Vita ANSI profile implementation missing")
+      endif()
+      string(SUBSTRING "${remainder}" 0 ${end} stub)
+      string(TOLOWER "${kind}" operation)
+      string(REPLACE "${stub}" "${signature}\n    vita_get_private_profile_${operation}(c);" source "${source}")
+    endforeach()
+  elseif(unit STREQUAL "kernel32_wide.cpp")
+    string(APPEND source "\n#include <ansi_profile.inc>\n")
+  endif()
+  # Copy C++ text verbatim. CMake substitution would alter decorated guest
+  # import names such as ?SendData@MLDPlay@@QAE..., even with @ONLY.
+  set(generated "${config_dir}/vita_${unit}")
+  set(previous "")
+  if(EXISTS "${generated}")
+    file(READ "${generated}" previous)
+  endif()
+  if(NOT "${previous}" STREQUAL "${source}")
+    file(WRITE "${generated}" "${source}")
+  endif()
+  get_target_property(sources "${target}" SOURCES)
+  list(REMOVE_ITEM sources "${unit}")
+  set_property(TARGET "${target}" PROPERTY SOURCES "${sources}")
+  target_sources("${target}" PRIVATE "${config_dir}/vita_${unit}")
+  set_property(SOURCE "${config_dir}/vita_${unit}" TARGET_DIRECTORY "${target}"
+    PROPERTY INCLUDE_DIRECTORIES "${original_dir}" "${CMAKE_CURRENT_SOURCE_DIR}")
+endfunction()
+
+vita_probe_shims(recomp_dx "${POP_ROOT}/dx/ddraw.cpp" SCOPES
+  "void Surface_Blt(X86 *c)|blit"
+  "void Surface_BltFast(X86 *c)|blit"
+  "void Surface_Lock(X86 *c)|lock"
+  "void Surface_Unlock(X86 *c)|unlock"
+  "bool lock_shadow_record(ComObj *s, const int32_t *unlock_rect, uint32_t unlock_ptr)|surface_diff"
+  "void baseline_resync(const ComObj *s)|surface_baseline"
+  "void Surface_Flip(X86 *c)|flip"
+  "void host_frame_release(HostFrameHandle f)|recorder")
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/kernel32.cpp" SCOPES
+  "void k_Sleep(X86 *c)|sleep"
+  "void k_SleepEx(X86 *c)|sleep"
+  "void k_WaitForSingleObject(X86 *c)|wait"
+  "void k_WaitForMultipleObjects(X86 *c)|wait"
+  "void sched_wait_locked(size_t me, double until, double max_slice)|scheduler"
+  "int64_t file_read_on(const HObj *o, uint8_t *dst, uint32_t n)|file_read")
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/kernel32_wide.cpp")
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/user32.cpp" SCOPES
+  "void peek_message(X86 *c)|probe_peek"
+  "void dispatch_message(X86 *c)|probe_dispatch")
+set_property(SOURCE "${config_dir}/vita_user32.cpp" TARGET_DIRECTORY recomp_runtime
+  APPEND PROPERTY COMPILE_OPTIONS -include cstring)
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/user32_vcl.cpp" SCOPES
+  "void pump_mouse_input(X86 *c)|probe_input"
+  "void pump_window_timers()|probe_window_timers")
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/misc.cpp" SCOPES
+  "void host_pump_timers(X86 *c)|probe_host_timers")
+vita_probe_shims(recomp_runtime "${POP_ROOT}/runtime/gdi32.cpp" SCOPES
+  "void gdi_present_windows(bool refresh)|probe_gdi")
 file(GLOB wa_compat CONFIGURE_DEPENDS "${RECOMP_GAME_DIR}/native/compat/*.cpp")
 # This target uses an unpacked GOG installation as a read-only data source.
 target_sources(recomp_runtime PRIVATE ${wa_compat} "${POP_ROOT}/mods/overlay.cpp"
@@ -92,13 +240,32 @@ target_sources(recomp_runtime PRIVATE ${wa_compat} "${POP_ROOT}/mods/overlay.cpp
 add_executable(wa-vita-startup.elf startup.cpp)
 target_include_directories(wa-vita-startup.elf PRIVATE "${POP_ROOT}")
 target_link_libraries(wa-vita-startup.elf PRIVATE recomp_platform recomp_runtime SceAppMgr_stub)
-target_link_options(wa-vita-startup.elf PRIVATE -Wl,--gc-sections)
+target_link_options(wa-vita-startup.elf PRIVATE -Wl,--gc-sections "LINKER:--wrap=host_audio_set_volume")
 pop_link_gen(wa-vita-startup.elf)
 set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
-target_sources(wa-vita-startup.elf PRIVATE present.cpp audio_sink.cpp controls.cpp
-  "${POP_ROOT}/host/input.cpp" "${POP_ROOT}/host/audio/mixer.cpp"
+# Keep the shared mixer unchanged in the kit. Only the Vita build may
+# reuse Lanczos coefficients when the performance option is enabled.
+set(mixer_dir "${POP_ROOT}/host/audio")
+set(mixer_original "${mixer_dir}/mixer.cpp")
+set(mixer_generator "${CMAKE_CURRENT_SOURCE_DIR}/specialize_audio_mixer.py")
+set(mixer_vita "${config_dir}/vita_mixer.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mixer_original}" "${mixer_generator}")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${mixer_generator}" "${mixer_original}" "${mixer_vita}"
+  COMMAND_ERROR_IS_FATAL ANY)
+set_source_files_properties("${mixer_vita}" PROPERTIES COMPILE_OPTIONS "-iquote${mixer_dir}")
+target_sources(wa-vita-startup.elf PRIVATE present.cpp present_gxm.cpp audio_sink.cpp controls.cpp menu_keyboard.cpp performance.cpp perf_log_export.cpp replay_probe.cpp
+  "${POP_ROOT}/host/input.cpp" "${mixer_vita}"
   "${POP_ROOT}/host/audio_math.cpp" "${POP_ROOT}/host/audio_capture.cpp")
-target_link_libraries(wa-vita-startup.elf PRIVATE recomp_dx SceDisplay_stub SceAudio_stub SceCtrl_stub)
+target_link_libraries(wa-vita-startup.elf PRIVATE recomp_dx SceDisplay_stub SceAudio_stub SceCtrl_stub ScePower_stub SceTouch_stub SceGxm_stub)
+# vita-elf-create appends the SCE module records to the executable segment.
+# Reserve a page before the first writable section for those records.
+set(vita_segment_gap "${config_dir}/vita_segment_gap.ld")
+file(CONFIGURE OUTPUT "${vita_segment_gap}"
+  CONTENT "SECTIONS { . = ALIGN(0x1000) + 0x1000; } INSERT BEFORE .init_array;
+")
+target_link_options(wa-vita-startup.elf PRIVATE "LINKER:-T,${vita_segment_gap}")
+set_property(TARGET wa-vita-startup.elf APPEND PROPERTY LINK_DEPENDS "${vita_segment_gap}")
+
 if(POP_TRANSLATE STREQUAL "STUB")
   target_compile_definitions(wa-vita-startup.elf PRIVATE WA_VITA_STUB)
   set(vita_title_id WAVT00004)
@@ -106,4 +273,6 @@ else()
   set(vita_title_id WAVT00003)
 endif()
 vita_create_self(eboot.bin wa-vita-startup.elf)
-vita_create_vpk(wa-vita-startup.vpk ${vita_title_id} eboot.bin VERSION "00.01" NAME "WA Vita Startup")
+configure_file(gxm_shaders/LICENSE.libvita2d "${config_dir}/LICENSE.libvita2d" COPYONLY)
+vita_create_vpk(wa-vita-startup.vpk ${vita_title_id} eboot.bin VERSION "00.01" NAME "WA Vita Startup"
+  FILE "${config_dir}/LICENSE.libvita2d" LICENSE.libvita2d)
