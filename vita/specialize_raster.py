@@ -422,6 +422,24 @@ def trace_entity_projection(source):
     return source[:start] + body + source[end:]
 
 
+def trace_projection_raster(source):
+    start = source.index("void fn_005a2790(X86 *RECOMP_CTX c) {\n")
+    end = source.index("\n}", start)
+    body = source[start:end]
+    for marker, probe in (
+        ("    wr32((c->r[4] + 0x10u), (uint32_t)(c->r[0]));  /* 005a28fe MOV dword ptr [ESP + 0x10],EAX */\n",
+         "vita_projection_raster_begin"),
+        ("    wr32((c->r[4] + 0x10u), (uint32_t)(c->r[1]));  /* 005a2942 MOV dword ptr [ESP + 0x10],ECX */\n",
+         "vita_projection_raster_begin"),
+        ("L_005a2960: ;\n", "vita_projection_raster_end"),
+    ):
+        if body.count(marker) != 1:
+            raise ValueError("unrecognized 005a2790 raster boundary")
+        call = f"#ifdef VITA_PROJECTION_RASTER_PROBE\n    {probe}(c->r[5]);\n#endif\n"
+        body = body.replace(marker, marker + call)
+    return source[:start] + body + source[end:]
+
+
 def trace_entity_blit(source):
     signature = "void fn_0056afb0(X86 *RECOMP_CTX c) {\n"
     start = source.index(signature)
@@ -484,7 +502,9 @@ def main(gen_dir, output_dir):
                 source = source.replace(row_entry, row_entry +
                     "    if (vita_copy_keyed_sprite_rows(c)) goto vita_keyed_rows_done;\n")
                 source = source.replace(row_branch, "vita_keyed_rows_done: ;\n" + row_branch)
+                source = trace_projection_raster(source)
                 headers.add("keyed_sprite_rows.h")
+                headers.add("entity_projection_trace.h")
         if "static void body_0053f8a0(X86 *RECOMP_CTX c, uint32_t entry_) {" in source:
             if "0053f8a0" in files:
                 raise ValueError("duplicate translated search routine")
