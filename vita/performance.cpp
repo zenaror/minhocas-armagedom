@@ -126,7 +126,8 @@ constexpr std::array phase_names{"blit", "lock", "unlock", "flip", "recorder", "
     "surface_diff", "surface_baseline",
     "peek", "message_dispatch", "message_input", "window_timers", "host_timers", "gdi_present",
     "message_tail", "message_call",
-    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm"};
+    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm",
+    "mmio_read", "mmio_seek", "dsound_stream"};
 std::array<PhaseStats, static_cast<unsigned>(VitaPerfPhase::count)> phases;
 uint64_t audio_peak_bytes;
 static_assert(phases.size() == phase_names.size());
@@ -486,7 +487,7 @@ enum CpuGapPhase : unsigned {
     gap_scene_changes, gap_view_composition, gap_projection_tiles, gap_projection_entities,
     gap_projection_world_layer, gap_projection_tile_blit, gap_projection_sort,
     gap_timer_display, gap_timer_mixer, gap_timer_file_audio, gap_timer_input,
-    gap_timer_winmm, gap_phase_count,
+    gap_timer_winmm, gap_timer_stream, gap_mmio_read, gap_mmio_seek, gap_dsound_stream, gap_phase_count,
 };
 constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite", "surface", "file", "wait", "prepare",
     "frame_outer", "message_queue", "message_frame", "message_wrapper", "peek",
@@ -494,7 +495,8 @@ constexpr const char *gap_names[] = {"other", "draw", "sim", "palette", "sprite"
     "message_keyboard", "message_tail", "message_call", "world_draw", "world_projection",
     "world_effects", "world_overlays", "scene_changes", "view_composition", "projection_tiles",
     "projection_entities", "projection_world_layer", "projection_tile_blit", "projection_sort",
-    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm"};
+    "timer_display", "timer_mixer", "timer_file_audio", "timer_input", "timer_winmm",
+    "timer_stream", "mmio_read", "mmio_seek", "dsound_stream"};
 static_assert(std::size(gap_names) == gap_phase_count);
 using GapTimes = std::array<uint64_t, gap_phase_count>;
 bool trace_cpu_gap;
@@ -567,6 +569,9 @@ CpuGapPhase gap_phase(VitaPerfPhase phase)
     case VitaPerfPhase::probe_timer_file_audio: return gap_timer_file_audio;
     case VitaPerfPhase::probe_timer_input: return gap_timer_input;
     case VitaPerfPhase::probe_timer_winmm: return gap_timer_winmm;
+    case VitaPerfPhase::probe_mmio_read: return gap_mmio_read;
+    case VitaPerfPhase::probe_mmio_seek: return gap_mmio_seek;
+    case VitaPerfPhase::probe_dsound_stream: return gap_dsound_stream;
     default: return gap_other;
     }
 }
@@ -3439,6 +3444,9 @@ void vita_read_perf_options()
                 install_perf_hook(0x0057cba0, &trace_guest_frame_phase<gap_scene_changes, gap_message_call>);
                 install_perf_hook(0x0056cdb0, &trace_guest_frame_phase<gap_view_composition, gap_message_call>);
                 install_perf_hook(0x004ed590, &trace_guest_frame_phase<gap_message_wrapper>);
+                // The GOG WinMM callback refills the DirectSound stream via MMIO.
+                // Restrict its ledger scope to calls entered through WinMM.
+                install_perf_hook(0x005753a0, &trace_guest_frame_phase<gap_timer_stream, gap_timer_winmm>);
             }
         }
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-short-division", "r")) {

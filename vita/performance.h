@@ -47,7 +47,7 @@ enum class VitaPerfPhase : unsigned {
     probe_peek, probe_dispatch, probe_input, probe_window_timers, probe_host_timers, probe_gdi,
     probe_message_tail, probe_message_call,
     probe_timer_display, probe_timer_mixer, probe_timer_file_audio, probe_timer_input,
-    probe_timer_winmm, count
+    probe_timer_winmm, probe_mmio_read, probe_mmio_seek, probe_dsound_stream, count
 };
 
 extern thread_local bool vita_perf_main;
