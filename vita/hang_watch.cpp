@@ -1,5 +1,6 @@
 #include "hang_watch.h"
 
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <psp2/kernel/error.h>
@@ -9,6 +10,16 @@ namespace vita_hang {
 namespace {
 constexpr uint32_t report_after_us = 2000000;
 constexpr uint32_t sample_interval_us = 500000;
+constexpr uint32_t short_interval_us = 25000;
+constexpr uint32_t short_gap_us = 75000;
+constexpr uint32_t short_capture_end_us = 500000;
+bool record_short_gaps = false;
+struct GapSample {
+    uint64_t timestamp, run;
+    uint32_t last_present, age, phase, status, wait_type, wait_id;
+    int rc;
+};
+std::array<GapSample, 2048> gap_samples{};
 std::atomic<bool> watching{false};
 std::atomic<uint32_t> progress{0};
 std::atomic<Phase> phase{Phase::guest};
@@ -44,12 +55,14 @@ int observe(SceSize, void *)
     if (!log)
         return 0;
     setvbuf(log, nullptr, _IONBF, 0);
-    fprintf(log, "main=%d sample_interval_us=%u\n", main_thread, sample_interval_us);
+    const uint32_t interval = record_short_gaps ? short_interval_us : sample_interval_us;
+    fprintf(log, "main=%d sample_interval_us=%u\n", main_thread, interval);
     uint32_t previous = 0;
     unsigned reports = 0;
+    unsigned sample_count = 0, sample_overflow = 0;
     bool wrap_reported = false;
     for (;;) {
-        SceUInt timeout = sample_interval_us;
+        SceUInt timeout = interval;
         if (sceKernelWaitSema(wake, 1, &timeout) != static_cast<int>(SCE_KERNEL_ERROR_WAIT_TIMEOUT))
             break;
         if (!wrap_reported && scanout_wrapped_once.load(std::memory_order_acquire)) {
@@ -65,6 +78,22 @@ int observe(SceSize, void *)
         }
         const uint64_t now = sceKernelGetSystemTimeWide();
         const uint32_t elapsed = static_cast<uint32_t>(now) - last;
+        // Keep long loads and pauses from filling the short-gap capture.
+        if (record_short_gaps && last && elapsed >= short_gap_us && elapsed < short_capture_end_us) {
+            if (sample_count < gap_samples.size()) {
+                SceKernelThreadInfo info{};
+                info.size = sizeof info;
+                const int rc = sceKernelGetThreadInfo(main_thread, &info);
+                // Discard an observation that raced a new presentation.
+                if (progress.load(std::memory_order_acquire) == last)
+                    gap_samples[sample_count++] = {now, info.runClocks, last, elapsed,
+                        static_cast<uint32_t>(phase.load(std::memory_order_relaxed)),
+                        static_cast<uint32_t>(info.status), static_cast<uint32_t>(info.waitType),
+                        static_cast<uint32_t>(info.waitId), rc};
+            } else {
+                ++sample_overflow;
+            }
+        }
         if (last == 0 || elapsed < report_after_us || reports == 8)
             continue;
         SceKernelThreadInfo info{};
@@ -88,6 +117,15 @@ int observe(SceSize, void *)
         fputc('\n', log);
         ++reports;
     }
+    if (record_short_gaps) {
+        for (unsigned i = 0; i < sample_count; ++i) {
+            const auto &s = gap_samples[i];
+            fprintf(log, "gap_t_us=%llu present_low=%u age_us=%u phase=%u rc=%08x status=%08x wait_type=%08x wait_id=%08x run=%llu\n",
+                (unsigned long long)s.timestamp, s.last_present, s.age, s.phase,
+                (unsigned)s.rc, s.status, s.wait_type, s.wait_id, (unsigned long long)s.run);
+        }
+        fprintf(log, "gap_samples=%u gap_overflow=%u\n", sample_count, sample_overflow);
+    }
     fclose(log);
     return 0;
 }
@@ -98,10 +136,11 @@ void start()
     FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-hang-watch", "r");
     if (!option)
         return;
-    const bool enabled = fgetc(option) == '1';
+    const int mode = fgetc(option);
     fclose(option);
-    if (!enabled)
+    if (mode != '1' && mode != '2')
         return;
+    record_short_gaps = mode == '2';
     wake = sceKernelCreateSema("wa_hang_wake", 0, 0, 1, nullptr);
     if (wake < 0)
         return;
