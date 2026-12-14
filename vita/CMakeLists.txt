@@ -273,6 +273,11 @@ else()
   set(vita_title_id WAVT00003)
 endif()
 vita_create_self(eboot.bin wa-vita-startup.elf)
-configure_file(gxm_shaders/LICENSE.libvita2d "${config_dir}/LICENSE.libvita2d" COPYONLY)
-vita_create_vpk(wa-vita-startup.vpk ${vita_title_id} eboot.bin VERSION "00.01" NAME "WA Vita Startup"
-  FILE "${config_dir}/LICENSE.libvita2d" LICENSE.libvita2d)
+set(shader_license "generated/LICENSE.libvita2d")
+configure_file(gxm_shaders/LICENSE.libvita2d "${CMAKE_CURRENT_BINARY_DIR}/${shader_license}" COPYONLY)
+# VitaSDK splits its FILE arguments after converting them to absolute paths.
+# Pass the license relative to the packager's build directory to keep spaces intact.
+set(VITA_PACK_VPK_FLAGS "${VITA_PACK_VPK_FLAGS} -a ${shader_license}=LICENSE.libvita2d")
+vita_create_vpk(wa-vita-startup.vpk ${vita_title_id} eboot.bin VERSION "00.01" NAME "WA Vita Startup")
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/wa-vita-startup.vpk.out"
+  APPEND DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${shader_license}")
