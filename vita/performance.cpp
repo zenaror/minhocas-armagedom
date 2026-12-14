@@ -180,9 +180,11 @@ struct MatchCallFrame {
     bool worker_valid = false;
 };
 
-constexpr std::array<unsigned, 14> match_site_limits{
+constexpr unsigned tick_callback_first_slot = VITA_SIMULATION_FIRST_SITE + VITA_SIMULATION_SITE_COUNT;
+constexpr unsigned tick_callback_sites = 3;
+constexpr std::array<unsigned, 15> match_site_limits{
     0, VITA_MATCH_FRAME_SITES, VITA_MATCH_CALL_SITES, 133, 141, 144, 173, 185, 227, 339, 373, 376,
-    VITA_SIMULATION_FIRST_SITE, VITA_SIMULATION_FIRST_SITE + VITA_SIMULATION_SITE_COUNT,
+    VITA_SIMULATION_FIRST_SITE, tick_callback_first_slot, tick_callback_first_slot + tick_callback_sites,
 };
 constexpr unsigned projection_first_slot = match_site_limits[11];
 constexpr unsigned update_first_slot = match_site_limits[3];
@@ -453,6 +455,7 @@ struct FrameWork {
     unsigned tick_batch_count = 0;
     unsigned tick_batch_crossed = 0;
     std::array<MatchCallFrame, match_site_limits.size() - 1> calls;
+    std::array<DrawSiteFrame, tick_callback_sites> tick_callbacks;
     MatchUpdateTrace match_update;
     uint64_t surface_diff = 0, surface_baseline = 0, video_report = 0;
     unsigned draw_update_calls = 0, match_update_calls = 0;
@@ -2011,6 +2014,16 @@ extern "C" void vita_match_indirect_call_end(unsigned slot, uint32_t guest_pc, u
         if (vita_tick_tail_sites && guest_pc == 0x0055e44eu)
             measure_tick_worker(frame, start, end);
     }
+    if (slot >= tick_callback_first_slot) {
+        auto &site = frame_work.tick_callbacks[slot - tick_callback_first_slot];
+        site.pc = guest_pc;
+        site.total += elapsed;
+        ++site.count;
+        if (elapsed >= site.maximum) {
+            site.maximum = elapsed;
+            site.target = target;
+        }
+    }
     if (guest_pc == draw_update_call)
         ++frame_work.draw_update_calls;
     if (guest_pc == match_update_call) {
@@ -2761,13 +2774,14 @@ void vita_trace_report(FILE *log)
             }
         };
         constexpr std::array peak_names{"match_call", "match_child", "match_stage",
-            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child"};
+            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback"};
         constexpr std::array report_names{"match", "match_child", "match_stage",
-            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child"};
+            "match_update", "match_tick", "match_tick_child", "match_tick_work", "match_dispatch", "match_local", "match_local_work", "match_search", "projection_dispatch", "simulation_child", "tick_callback"};
         static_assert(peak_names.size() == match_site_limits.size() - 1);
         for (size_t group = 0; group < peak_names.size(); ++group) {
-            if (!report_match_sites && group != 2 && group != 5 && group != 7)
-                continue; // 00534910, 00531d00 and 0055dc00
+            if (!report_match_sites && group != 2 && group != 5 && group != 7 &&
+                    group != peak_names.size() - 1)
+                continue; // 00534910, 00531d00, 0055dc00 and 00546360
             const auto &peak = p.calls[group];
             const char *name = peak_names[group];
             fprintf(log, " peak_%s_total_us=%llu peak_%s_pc=%08x peak_%s_us=%llu",
@@ -2780,6 +2794,12 @@ void vita_trace_report(FILE *log)
                     (unsigned long long)peak.worker, peak.worker_valid);
             report(match_calls.begin() + match_site_limits[group],
                 match_calls.begin() + match_site_limits[group + 1], report_names[group]);
+        }
+        for (const auto &site : p.tick_callbacks) {
+            if (site.count)
+                fprintf(log, " peak_tick_callback_%08x=%llu,%llu,%u,%08x", site.pc,
+                    (unsigned long long)site.total, (unsigned long long)site.maximum,
+                    site.count, site.target);
         }
         const auto &update = p.match_update;
         if (update.invocation) {

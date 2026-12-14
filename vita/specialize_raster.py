@@ -32,6 +32,7 @@ MATCH_ROUTINES = (
     ("0053f630", 3, 373),
     ("00542350", 37, 376),
     ("00526500", 110, 413),
+    ("00546360", 3, 523),
 )
 DRAW_LEDGER_SITES = {
     "0052999f", "00529b57", "00529a81", "00529646",
@@ -129,7 +130,7 @@ def trace_match_calls(source, address, expected, first_slot):
         ledger = call[1] in DRAW_LEDGER_SITES
         simulation = address == "00526500"
         draw = address == "00529160"
-        tail = address in {"00534910", "00531d00", "0055dc00"}
+        tail = address in {"00534910", "00531d00", "0055dc00", "00546360"}
         enabled = {"00542350": "vita_projection_call_trace",
                    "00526500": "vita_simulation_call_trace"}.get(address, "vita_match_call_trace")
         begin = "vita_simulation_call_begin" if simulation else "vita_match_call_begin"
