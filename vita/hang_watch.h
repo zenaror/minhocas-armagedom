@@ -13,6 +13,7 @@ void present(uint64_t done, bool active_match);
 void present_attempt(PresentResult result);
 void scanout_failed(ScanoutStage stage, int wait_result, int get_result,
                     int submitted_vcount, int observed_vcount, bool descriptor_matches);
+void scanout_wrapped(int submitted_vcount, int observed_vcount);
 
 class Scope {
 public:

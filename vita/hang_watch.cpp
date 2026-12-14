@@ -26,6 +26,13 @@ struct ScanoutFailure {
 };
 ScanoutFailure scanout_failure{};
 std::atomic<bool> scanout_failed_once{false};
+struct ScanoutWrap {
+    int submitted_vcount;
+    int observed_vcount;
+    uint64_t confirmed_at;
+};
+ScanoutWrap scanout_wrap{};
+std::atomic<bool> scanout_wrapped_once{false};
 SceUID observer = -1;
 SceUID wake = -1;
 SceUID main_thread = -1;
@@ -40,10 +47,17 @@ int observe(SceSize, void *)
     fprintf(log, "main=%d sample_interval_us=%u\n", main_thread, sample_interval_us);
     uint32_t previous = 0;
     unsigned reports = 0;
+    bool wrap_reported = false;
     for (;;) {
         SceUInt timeout = sample_interval_us;
         if (sceKernelWaitSema(wake, 1, &timeout) != static_cast<int>(SCE_KERNEL_ERROR_WAIT_TIMEOUT))
             break;
+        if (!wrap_reported && scanout_wrapped_once.load(std::memory_order_acquire)) {
+            fprintf(log, "scanout_wrap_us=%llu submitted_vcount=%d observed_vcount=%d descriptor_matches=1\n",
+                (unsigned long long)scanout_wrap.confirmed_at,
+                scanout_wrap.submitted_vcount, scanout_wrap.observed_vcount);
+            wrap_reported = true;
+        }
         const uint32_t last = progress.load(std::memory_order_acquire);
         if (last != previous) {
             previous = last;
@@ -140,6 +154,16 @@ void scanout_failed(ScanoutStage stage, int wait_result, int get_result,
         return;
     scanout_failure = {stage, wait_result, get_result, submitted_vcount, observed_vcount, descriptor_matches};
     scanout_failed_once.store(true, std::memory_order_release);
+}
+
+void scanout_wrapped(int submitted_vcount, int observed_vcount)
+{
+    if (!watching.load(std::memory_order_acquire) || !owner ||
+            scanout_wrapped_once.load(std::memory_order_relaxed))
+        return;
+    const uint64_t now = sceKernelGetSystemTimeWide();
+    scanout_wrap = {submitted_vcount, observed_vcount, now};
+    scanout_wrapped_once.store(true, std::memory_order_release);
 }
 
 Scope::Scope(Phase value) : active_(watching.load(std::memory_order_acquire) && owner)

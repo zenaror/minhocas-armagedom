@@ -426,6 +426,26 @@ void lock_scanout(vita_hang::ScanoutStage stage, int wait_result, int get_result
     }
 }
 
+constexpr bool scanout_vcount_advanced(int submitted, int observed)
+{
+    if (submitted < 0 || observed < 0)
+        return false;
+    // Retail Vita wraps at 16 bits. A pending frame must be confirmed within
+    // half a counter cycle to distinguish progress from an older count.
+    const auto elapsed = static_cast<uint16_t>(observed - submitted);
+    return elapsed != 0 && elapsed < 0x8000u;
+}
+
+static_assert(scanout_vcount_advanced(65534, 0));
+static_assert(scanout_vcount_advanced(65535, 0));
+static_assert(scanout_vcount_advanced(42, 43));
+static_assert(!scanout_vcount_advanced(42, 42));
+static_assert(!scanout_vcount_advanced(0, 65534));
+static_assert(!scanout_vcount_advanced(42, 41));
+static_assert(!scanout_vcount_advanced(0, 32768));
+static_assert(!scanout_vcount_advanced(-1, 0));
+static_assert(!scanout_vcount_advanced(65534, -1));
+
 bool acquire_scanout_slot()
 {
     vita_hang::Scope hang(vita_hang::Phase::scanout);
@@ -456,13 +476,15 @@ bool acquire_scanout_slot()
     const bool descriptor_matches = get_result == 0 && current.base == pending.base &&
         current.pitch == screen_width && current.width == screen_width &&
         current.height == screen_height && current.pixelformat == SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
-    if (wait_result != 0 || !descriptor_matches || vcount <= pending.vcount) {
+    if (wait_result != 0 || !descriptor_matches || !scanout_vcount_advanced(pending.vcount, vcount)) {
         // The earlier request no longer establishes ownership. Keep both
         // allocations immutable for the rest of this process.
         lock_scanout(vita_hang::ScanoutStage::display_acquire, wait_result, get_result, vcount,
             descriptor_matches);
         return false;
     }
+    if (vcount < pending.vcount)
+        vita_hang::scanout_wrapped(pending.vcount, vcount);
     vita_controls_frame_presented(pending.x, pending.y, pending.width, pending.height,
         pending.source_width, pending.source_height, pending.paused_match);
     back_buffer ^= 1;
