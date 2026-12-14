@@ -23,6 +23,8 @@ extern "C" {
 int vita_terrain_phase_capture = 0;
 int vita_search_pick_bytes = 0;
 uint32_t vita_search_pick_skipped = 0;
+int vita_search_exclusion_bytes = 0;
+uint32_t vita_search_exclusion_skipped = 0;
 int vita_palette_spans = 0;
 int vita_palette_stm = 0;
 int vita_sprite_spans = 0;
@@ -357,6 +359,7 @@ struct TerrainCallSample {
     bool complete;
     std::array<uint64_t, 4> phase_us{};
     uint32_t pick_skipped = 0;
+    uint32_t exclusion_skipped = 0;
     std::array<uint64_t, 4> tail_us{};
     unsigned tail_cuts = 0;
 };
@@ -1352,6 +1355,7 @@ void trace_terrain_call(X86 *cpu, uint32_t index)
     const auto previous_column = __atomic_load_n(&vita_search_column_poll_slice, __ATOMIC_RELAXED);
     const auto previous_room = __atomic_load_n(&vita_search_room_span, __ATOMIC_RELAXED);
     const uint32_t pick_before = __atomic_load_n(&vita_search_pick_skipped, __ATOMIC_RELAXED);
+    const uint32_t exclusion_before = __atomic_load_n(&vita_search_exclusion_skipped, __ATOMIC_RELAXED);
     const int previous_pick = vita_search_pick_bytes;
     terrain_call_active = true;
     if (terrain_pick_ab)
@@ -1388,6 +1392,8 @@ void trace_terrain_call(X86 *cpu, uint32_t index)
     }
     if (sample.complete) {
         sample.pick_skipped = __atomic_load_n(&vita_search_pick_skipped, __ATOMIC_RELAXED) - pick_before;
+        sample.exclusion_skipped =
+            __atomic_load_n(&vita_search_exclusion_skipped, __ATOMIC_RELAXED) - exclusion_before;
         sample.column = __atomic_load_n(&vita_search_column_iterations, __ATOMIC_RELAXED) - column;
         sample.room = __atomic_load_n(&vita_search_room_iterations, __ATOMIC_RELAXED) - room;
         sample.merged = __atomic_load_n(&vita_search_column_poll_iterations, __ATOMIC_RELAXED) - merged;
@@ -2671,6 +2677,8 @@ void vita_trace_report(FILE *log)
                 sample.merged, sample.boundaries, sample.result, sample.complete);
             if (terrain_pick_ab)
                 fprintf(log, " terrain_pick_%u=%u", slot, sample.pick_skipped);
+            if (vita_search_exclusion_bytes)
+                fprintf(log, " terrain_exclusion_%u=%u", slot, sample.exclusion_skipped);
             if (vita_terrain_phase_capture)
                 fprintf(log, " terrain_split_%u=%llu,%llu,%llu,%llu", slot,
                     (unsigned long long)sample.phase_us[0], (unsigned long long)sample.phase_us[1],
@@ -2685,6 +2693,9 @@ void vita_trace_report(FILE *log)
     if (vita_search_pick_bytes || terrain_pick_ab)
         fprintf(log, " search_pick_skipped=%u",
             __atomic_exchange_n(&vita_search_pick_skipped, 0, __ATOMIC_RELAXED));
+    if (vita_search_exclusion_bytes)
+        fprintf(log, " search_exclusion_skipped=%u",
+            __atomic_exchange_n(&vita_search_exclusion_skipped, 0, __ATOMIC_RELAXED));
     if (column_strip || alternate_column_strip) {
         fprintf(log, " column_strip=%d column_strip_iterations=%u column_strip_count=%u",
             column_strip, __atomic_exchange_n(&vita_search_column_strip_iterations, 0, __ATOMIC_RELAXED),
@@ -3203,6 +3214,10 @@ void vita_read_perf_options()
     if (vita_update_clock_trace_enabled)
         record_update_clock_controls();
     if (vita_frame_trace_enabled) {
+        if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-terrain-exclusion-bytes", "r")) {
+            vita_search_exclusion_bytes = fgetc(option) == '1';
+            fclose(option);
+        }
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-terrain-pick-bytes", "r")) {
             vita_search_pick_bytes = fgetc(option) == '1';
             fclose(option);

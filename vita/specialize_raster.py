@@ -502,6 +502,13 @@ def main(gen_dir, output_dir):
             source = source.replace(pick_entry, pick_entry +
                 "    if (vita_skip_search_pick_bytes(c)) goto vita_search_pick_cmp;\n")
             source = source.replace(pick_compare, "vita_search_pick_cmp: ;\n" + pick_compare)
+            for entry, clearing in (("0053fd11", 0), ("0053fd44", 1)):
+                marker = f"L_{entry}: ;\n"
+                if source.count(marker) != 1:
+                    raise ValueError(f"unexpected translated exclusion loop at {entry}")
+                source = source.replace(marker, marker +
+                    "    if (vita_search_exclusion_bytes && !recomp_frame_watch)\n"
+                    f"        vita_terrain_exclusion_zeros(c, {clearing});\n")
             headers.add("search_room_pick.h")
         if "/* 0059edfc CALL 0x005a2020 */" in source:
             palette_call = (

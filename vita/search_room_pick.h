@@ -7,6 +7,8 @@ extern "C" {
 #endif
 extern int vita_search_pick_bytes;
 extern uint32_t vita_search_pick_skipped;
+extern int vita_search_exclusion_bytes;
+extern uint32_t vita_search_exclusion_skipped;
 #ifdef __cplusplus
 }
 #endif
@@ -64,4 +66,53 @@ static inline int vita_skip_search_pick_bytes(X86 *cpu)
     cpu->backedge_count += iterations - 1u;
     __atomic_fetch_add(&vita_search_pick_skipped, iterations, __ATOMIC_RELAXED);
     return 1;
+}
+
+// 0053fd11 and 0053fd44 walk the mask backward. Skip complete empty bytes
+// before the edge or next poll. The clearing loop must retain its saved EDX.
+static inline unsigned vita_terrain_exclusion_zeros(X86 *cpu, int clearing)
+{
+    const uint32_t x = cpu->r[R_EDI], left = cpu->r[R_EDX], cursor = cpu->r[R_ESI];
+    const uint32_t sp = cpu->r[R_ESP];
+    if ((uint8_t)cpu->r[R_EBX] != 0x80 || x < 8 || x > INT32_MAX ||
+            left < 8 || left > INT32_MAX || cpu->backedge_count >= 4088 ||
+            g_watch_len || g_dirty_count || !vita_raster_range(sp, 0x70))
+        return 0;
+    const uint32_t right = rd32(sp + 0x20);
+    if (right > INT32_MAX || x >= right)
+        return 0;
+
+    uint32_t cap = x;
+    if (cap > left)
+        cap = left;
+    // Keep one iteration in the original loop to deliver its backedge.
+    const uint32_t capacity = (vita_raster_span(cpu, cap + 1u) - 1u) / 8u;
+    if (!capacity || cursor < capacity - 1)
+        return 0;
+
+    const uint32_t first = cursor - (capacity - 1);
+    const uint32_t saved = sp + 0x6c;
+    if (!vita_raster_range(first, capacity) ||
+            (clearing && vita_raster_overlaps(first, capacity, saved, sizeof(uint32_t))))
+        return 0;
+
+    uint32_t bytes = 0;
+    while (bytes < capacity && rd8(cursor - bytes) == 0)
+        ++bytes;
+    if (!bytes)
+        return 0;
+
+    const uint32_t processed = bytes * 8;
+    cpu->r[R_EAX] &= 0xffffff00u;
+    if (!clearing)
+        cpu->r[R_ECX] &= 0xffffff00u;
+    cpu->r[R_EDX] = left - processed;
+    cpu->r[R_EDI] = x - processed;
+    cpu->r[R_ESI] = cursor - bytes;
+    (void)shr8_f(cpu, 1, 1);
+    if (clearing)
+        wr32(saved, cpu->r[R_EDX]);
+    cpu->backedge_count += processed;
+    __atomic_fetch_add(&vita_search_exclusion_skipped, processed, __ATOMIC_RELAXED);
+    return processed;
 }
