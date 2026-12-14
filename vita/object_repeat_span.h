@@ -25,15 +25,17 @@ static inline int vita_repeat_position(int32_t origin, int64_t product, uint32_t
 
 static inline int vita_repeat_same_tile(int32_t x, int32_t y, int32_t vx, int32_t vy,
                                        uint32_t t, uint32_t tile_x, uint32_t tile_y,
+                                       uint32_t x_mask,
                                        uint32_t *out_x, uint32_t *out_y)
 {
     return vita_repeat_position(x, (int64_t)vx * t, out_x) &&
            vita_repeat_position(y, (int64_t)vy * t, out_y) &&
-           (*out_x >> 16) == tile_x && (*out_y >> 16) == tile_y;
+           (*out_x & x_mask) == tile_x && (*out_y >> 16) == tile_y;
 }
 
 // Called at 00550042 after a guarded, clear mask read. Only advance through
-// points of the same integer tile. The original tail still writes the final
+// points of the same integer tile or, in mode 2, within one empty mask byte
+// on the same row. The original tail still writes the final
 // fixed-point coordinates, tests the endpoint and executes the next backedge.
 static unsigned vita_skip_clear_object_points(X86 *cpu, uint32_t point_object)
 {
@@ -83,26 +85,41 @@ static unsigned vita_skip_clear_object_points(X86 *cpu, uint32_t point_object)
             first_x != cpu->r[R_EBP] || first_y != cpu->r[R_EDI])
         return 0;
 
-    const uint32_t tile_x = first_x >> 16, tile_y = first_y >> 16;
+    uint32_t x_mask = 0xffff0000u;
+    if (vita_object_repeat_span == 2 && !rd8(address)) {
+        // All coordinates in this byte must pass the inner rectangle check.
+        const int32_t byte_left = (int32_t)(first_x & 0xfff80000u) >> 16;
+        if (byte_left >= (int32_t)rd32(mask + 0x1c) &&
+                byte_left + 7 < (int32_t)rd32(mask + 0x24))
+            x_mask = 0xfff80000u;
+    }
+    const uint32_t tile_x = first_x & x_mask, tile_y = first_y >> 16;
     uint32_t last_x, last_y;
     uint32_t run = cap;
-    if (!vita_repeat_same_tile(x, y, vx, vy, t + cap * step, tile_x, tile_y, &last_x, &last_y)) {
+    if (!vita_repeat_same_tile(x, y, vx, vy, t + cap * step, tile_x, tile_y, x_mask, &last_x, &last_y)) {
         uint32_t low = 0, high = cap - 1;
         while (low < high) {
             const uint32_t mid = low + (high - low + 1) / 2;
-            if (vita_repeat_same_tile(x, y, vx, vy, t + mid * step, tile_x, tile_y, &last_x, &last_y))
+            if (vita_repeat_same_tile(x, y, vx, vy, t + mid * step, tile_x, tile_y, x_mask, &last_x, &last_y))
                 low = mid;
             else
                 high = mid - 1;
         }
         run = low;
         if (!run ||
-                !vita_repeat_same_tile(x, y, vx, vy, t + run * step, tile_x, tile_y, &last_x, &last_y))
+                !vita_repeat_same_tile(x, y, vx, vy, t + run * step, tile_x, tile_y, x_mask, &last_x, &last_y))
             return 0;
     }
 
-    // Every omitted query would push the same integer arguments and leave
-    // the same scratch, result, mask address, SF and OF. CF and PF still
+    // Y, byte address, result, SF and OF stay the same. If the final X
+    // differs, reconstruct the outer and inner arguments and the bit index.
+    const uint32_t last_arg_x = sar32(last_x, 16);
+    if ((first_x >> 16) != (last_x >> 16)) {
+        wr32(sp - 8, last_arg_x);
+        wr32(sp - 24, last_arg_x);
+        cpu->r[R_ECX] = last_arg_x & 7u;
+    }
+    // CF and PF still
     // reflect the last fixed-point product; the following TEST replaces ZF.
     const uint32_t last_t = t + run * step;
     const uint64_t y_product = (uint64_t)((int64_t)vy * last_t);

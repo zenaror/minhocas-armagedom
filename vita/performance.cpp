@@ -3007,8 +3007,9 @@ void vita_read_perf_options()
         alternate_ai_mask_points = mode == '2';
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-object-repeat-span", "r")) {
-        vita_object_repeat_span = fgetc(option) == '1';
+        const int mode = fgetc(option);
         fclose(option);
+        vita_object_repeat_span = mode == '2' ? 2 : mode == '1';
     }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-object-mask-points", "r")) {
         const int mode = fgetc(option);
