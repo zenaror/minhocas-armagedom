@@ -554,6 +554,7 @@ static_assert(std::size(gap_names) == gap_phase_count);
 using GapTimes = std::array<uint64_t, gap_phase_count>;
 bool trace_cpu_gap;
 bool trace_projection_repeat;
+bool trace_tile_reuse;
 bool mmio_buffer_selected;
 bool alternate_match_sites;
 bool alternate_simulation_sites;
@@ -595,6 +596,63 @@ struct ProjectionRepeatCounts {
     unsigned rectangles = 0;
     uint64_t rows = 0;
     uint64_t pixels = 0;
+};
+
+struct TileDraw {
+    uint32_t renderer;
+    uint32_t source;
+    uint32_t backing;
+    uint32_t x, y, source_x, source_y, width, height, flags;
+
+    bool same_source(const TileDraw &old) const
+    {
+        return source == old.source && backing == old.backing && source_x == old.source_x &&
+            source_y == old.source_y && width == old.width && height == old.height && flags == old.flags;
+    }
+};
+
+struct TileDrawList {
+    std::array<TileDraw, 512> draws;
+    unsigned count = 0;
+    bool complete = true;
+    void reset() { count = 0; complete = true; }
+};
+std::array<TileDrawList, 2> tile_draw_lists;
+unsigned current_tile_list;
+bool previous_tile_list_valid;
+
+struct TileReuse {
+    unsigned frames = 0, same_sequence = 0, rejected = 0;
+    uint64_t draws = 0, pixels = 0, keyed_pixels = 0;
+    uint64_t same_source_pixels = 0, same_position_pixels = 0, same_sequence_pixels = 0;
+
+    void record(const TileDrawList &current, const TileDrawList &previous)
+    {
+        ++frames;
+        draws += current.count;
+        uint64_t frame_pixels = 0;
+        bool identical = current.count == previous.count;
+        for (unsigned i = 0; i < current.count; ++i) {
+            const auto &draw = current.draws[i];
+            const uint64_t area = uint64_t(draw.width) * draw.height;
+            frame_pixels += area;
+            if (draw.flags & 2u)
+                keyed_pixels += area;
+            const bool same_source = i < previous.count && draw.same_source(previous.draws[i]);
+            const bool same_position = same_source && draw.renderer == previous.draws[i].renderer &&
+                draw.x == previous.draws[i].x && draw.y == previous.draws[i].y;
+            if (same_source)
+                same_source_pixels += area;
+            if (same_position)
+                same_position_pixels += area;
+            identical &= same_position;
+        }
+        pixels += frame_pixels;
+        if (identical) {
+            ++same_sequence;
+            same_sequence_pixels += frame_pixels;
+        }
+    }
 };
 
 struct CpuGap {
@@ -683,6 +741,7 @@ struct TraceWindow {
     uint64_t sim = 0, draw = 0, gap = 0;
     GapTimes gap_exclusive{}, peak_gap_exclusive{};
     ProjectionRepeatCounts projection_repeat;
+    TileReuse tile_reuse;
     bool peak_gap_exclusive_valid = false;
     uint64_t gap_exclusive_us = 0;
     unsigned gap_exclusive_frames = 0;
@@ -1755,6 +1814,31 @@ void trace_tick_batch(X86 *cpu, uint32_t index)
         frame_work.tick_batch[slot] = sample;
 }
 
+void record_tile_draw(const X86 *cpu)
+{
+    auto &list = tile_draw_lists[current_tile_list];
+    if (!list.complete)
+        return;
+    const uint32_t sp = cpu->r[R_ESP];
+    const uint32_t source = cpu->r[R_ESI];
+    if (list.count == list.draws.size() || sp < GUEST_NULL_LIMIT || !gm_valid(sp, 32) ||
+            rd32(sp) != 0x0056a7c4u || source < GUEST_NULL_LIMIT || !gm_valid(source, 8)) {
+        list.complete = false;
+        return;
+    }
+    const TileDraw draw{
+        rd32(0x0079d6d4u), source, rd32(source + 4u),
+        rd32(sp + 4u), rd32(sp + 8u), rd32(sp + 12u), rd32(sp + 16u),
+        rd32(sp + 20u), rd32(sp + 24u), rd32(sp + 28u)
+    };
+    if (!draw.renderer || !draw.backing || !draw.width || !draw.height ||
+            uint64_t(draw.width) * draw.height > GUEST_SIZE) {
+        list.complete = false;
+        return;
+    }
+    list.draws[list.count++] = draw;
+}
+
 template<CpuGapPhase phase, CpuGapPhase parent_phase = gap_phase_count>
 void trace_guest_frame_phase(X86 *cpu, uint32_t index)
 {
@@ -1771,6 +1855,10 @@ void trace_guest_frame_phase(X86 *cpu, uint32_t index)
     if constexpr (phase == gap_entity_repeat_blit) {
         ++cpu_gap.repeat.blits;
         projection_repeat_renderer.observe();
+    }
+    if constexpr (phase == gap_projection_tile_blit) {
+        if (trace_tile_reuse)
+            record_tile_draw(cpu);
     }
     recomp_base_ptrs[index](cpu);
     cpu_gap.advance(sceKernelGetSystemTimeWide(), parent);
@@ -2810,6 +2898,18 @@ void vita_trace_gap_present(uint64_t entry, uint64_t done, bool accepted)
         if (window.peak_gap_exclusive_valid)
             window.peak_gap_exclusive = cpu_gap.elapsed;
     }
+    if (trace_tile_reuse) {
+        auto &current = tile_draw_lists[current_tile_list];
+        const auto &previous = tile_draw_lists[current_tile_list ^ 1u];
+        const bool valid = accepted && cpu_gap.valid && current.complete && current.count;
+        if (valid && previous_tile_list_valid)
+            window.tile_reuse.record(current, previous);
+        else if ((current.count || !current.complete) && accepted)
+            ++window.tile_reuse.rejected;
+        previous_tile_list_valid = valid;
+        current_tile_list ^= 1u;
+        tile_draw_lists[current_tile_list].reset();
+    }
     cpu_gap.elapsed = {};
     cpu_gap.repeat = {};
     cpu_gap.last = cpu_gap.begin = done;
@@ -3322,6 +3422,16 @@ void vita_trace_report(FILE *log)
             if (projection_repeat_renderer.seen)
                 fprintf(log, " projection_repeat_renderer=%08x projection_repeat_renderer_mixed=%d",
                     projection_repeat_renderer.target, projection_repeat_renderer.mixed);
+        }
+        if (trace_tile_reuse) {
+            const auto &tiles = w.tile_reuse;
+            fprintf(log, " tile_reuse_frames=%u tile_reuse_exact_frames=%u tile_reuse_rejected=%u"
+                " tile_reuse_draws=%llu tile_reuse_pixels=%llu tile_reuse_keyed_pixels=%llu"
+                " tile_reuse_source_pixels=%llu tile_reuse_position_pixels=%llu tile_reuse_exact_pixels=%llu",
+                tiles.frames, tiles.same_sequence, tiles.rejected,
+                (unsigned long long)tiles.draws, (unsigned long long)tiles.pixels,
+                (unsigned long long)tiles.keyed_pixels, (unsigned long long)tiles.same_source_pixels,
+                (unsigned long long)tiles.same_position_pixels, (unsigned long long)tiles.same_sequence_pixels);
         }
         projection_tile_renderer = {};
         projection_repeat_renderer = {};
@@ -3850,8 +3960,9 @@ void vita_read_perf_options()
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-cpu-gap", "r")) {
             const int mode = fgetc(option);
             fclose(option);
-            trace_cpu_gap = mode == '1' || mode == '2';
-            bool repeat_breakdown = mode == '2';
+            trace_tile_reuse = mode == '4';
+            trace_cpu_gap = mode == '1' || mode == '2' || trace_tile_reuse;
+            bool repeat_breakdown = mode == '2' || trace_tile_reuse;
 #ifdef VITA_PROJECTION_RASTER_PROBE
             trace_cpu_gap |= mode == '3';
             repeat_breakdown |= mode == '3';
