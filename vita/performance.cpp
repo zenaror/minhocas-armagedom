@@ -2831,7 +2831,7 @@ void vita_trace_report(FILE *log)
         fprintf(log, " search_pick_skipped=%u",
             __atomic_exchange_n(&vita_search_pick_skipped, 0, __ATOMIC_RELAXED));
     if (vita_search_exclusion_bytes)
-        fprintf(log, " search_exclusion_skipped=%u",
+        fprintf(log, " search_exclusion_mode=%d search_exclusion_skipped=%u", vita_search_exclusion_bytes,
             __atomic_exchange_n(&vita_search_exclusion_skipped, 0, __ATOMIC_RELAXED));
     if (column_strip || alternate_column_strip) {
         fprintf(log, " column_strip=%d column_strip_iterations=%u column_strip_count=%u",
@@ -3382,7 +3382,9 @@ void vita_read_perf_options()
         record_update_clock_controls();
     if (vita_frame_trace_enabled) {
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-terrain-exclusion-bytes", "r")) {
-            vita_search_exclusion_bytes = fgetc(option) == '1';
+            const int mode = fgetc(option);
+            if (mode == '1' || mode == '2')
+                vita_search_exclusion_bytes = mode - '0';
             fclose(option);
         }
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-terrain-pick-bytes", "r")) {

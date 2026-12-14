@@ -550,7 +550,7 @@ def main(gen_dir, output_dir):
                     raise ValueError(f"unexpected translated exclusion loop at {entry}")
                 source = source.replace(marker, marker +
                     "    if (vita_search_exclusion_bytes && !recomp_frame_watch)\n"
-                    f"        vita_terrain_exclusion_zeros(c, {clearing});\n")
+                    f"        vita_skip_search_exclusion_bytes(c, {clearing}, vita_search_exclusion_bytes);\n")
             headers.add("search_room_pick.h")
         if "/* 0059edfc CALL 0x005a2020 */" in source:
             palette_call = (

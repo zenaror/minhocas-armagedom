@@ -68,10 +68,11 @@ static inline int vita_skip_search_pick_bytes(X86 *cpu)
     return 1;
 }
 
-// 0053fd11 and 0053fd44 walk the mask backward. Skip complete empty bytes
+// 0053fd11 and 0053fd44 walk the mask backward. Stay within complete bytes
 // before the edge or next poll. The clearing loop must retain its saved EDX.
-static inline unsigned vita_terrain_exclusion_zeros(X86 *cpu, int clearing)
+static inline unsigned vita_skip_search_exclusion_bytes(X86 *cpu, int clearing, int mode)
 {
+    const int clear_occupied = clearing && mode == 2;
     const uint32_t x = cpu->r[R_EDI], left = cpu->r[R_EDX], cursor = cpu->r[R_ESI];
     const uint32_t sp = cpu->r[R_ESP];
     if ((uint8_t)cpu->r[R_EBX] != 0x80 || x < 8 || x > INT32_MAX ||
@@ -95,16 +96,33 @@ static inline unsigned vita_terrain_exclusion_zeros(X86 *cpu, int clearing)
     if (!vita_raster_range(first, capacity) ||
             (clearing && vita_raster_overlaps(first, capacity, saved, sizeof(uint32_t))))
         return 0;
+    if (clear_occupied && (vita_raster_overlaps(first, capacity, sp, 0x70) || rd32(saved) != left))
+        return 0;
 
     uint32_t bytes = 0;
-    while (bytes < capacity && rd8(cursor - bytes) == 0)
-        ++bytes;
+    uint32_t cleared = 0;
+    uint8_t last = 0;
+    if (clear_occupied) {
+        // EDX stays nonnegative throughout these bytes, so an empty bit cannot exit early.
+        // Each occupied bit is cleared before the next load in the guest loop.
+        for (; bytes < capacity; ++bytes) {
+            last = rd8(cursor - bytes);
+            cleared += vita_search_pick_bit_count(last);
+            if (last)
+                wr8(cursor - bytes, 0);
+        }
+    } else {
+        while (bytes < capacity && rd8(cursor - bytes) == 0)
+            ++bytes;
+    }
     if (!bytes)
         return 0;
 
-    const uint32_t processed = bytes * 8;
-    cpu->r[R_EAX] &= 0xffffff00u;
-    if (!clearing)
+    const uint32_t processed = bytes * 8u;
+    cpu->r[R_EAX] = (cpu->r[R_EAX] & 0xffffff00u) | (last & 1u);
+    if (clearing)
+        cpu->r[R_ECX] -= cleared;
+    else
         cpu->r[R_ECX] &= 0xffffff00u;
     cpu->r[R_EDX] = left - processed;
     cpu->r[R_EDI] = x - processed;
