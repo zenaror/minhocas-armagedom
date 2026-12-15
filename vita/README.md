@@ -11,7 +11,13 @@ O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com 
 Para testar a gravação em segundo plano, crie `ux0:data/WormsArmageddon/replay-queue`
 com o valor `1` e reinicie o jogo. Remova o arquivo para voltar à escrita
 síncrona. A opção usa o perfil atual e funciona sem os logs de desempenho.
-Ela só se aplica às escritas periódicas do replay. O fechamento e as outras
+O valor `2` combina essa fila com o agrupamento das escritas periódicas
+do replay. Uma janela de 250 ms agrupa as chamadas periódicas elegíveis
+para evitar várias escritas de poucos bytes seguidas.
+Uma interrupção antes da descarga pode perder os dados que ainda estão
+na memória.
+
+A fila só se aplica às escritas periódicas do replay. O fechamento e as outras
 operações que dependem da gravação esperam sua conclusão. Se o jogo for
 interrompido à força, a última escrita em trânsito pode ser perdida.
 

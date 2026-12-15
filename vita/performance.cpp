@@ -3558,13 +3558,14 @@ static void configure_replay_flush(const char *writable_profile, bool use_legacy
         return;
     }
 
-    bool queue_requested = false;
+    int queue_mode = 0;
     if (FILE *option = fopen("ux0:data/WormsArmageddon/replay-queue", "r")) {
-        queue_requested = fgetc(option) == '1';
+        queue_mode = fgetc(option);
         fclose(option);
     }
+    const bool queue_requested = queue_mode == '1' || queue_mode == '2';
     int batch_mode = 0;
-    if (use_legacy_batch) {
+    if (use_legacy_batch && queue_mode != '2') {
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-replay-batch", "r")) {
             batch_mode = fgetc(option);
             fclose(option);
@@ -3576,7 +3577,8 @@ static void configure_replay_flush(const char *writable_profile, bool use_legacy
 
     if (queue_requested && !vita_replay_enable_normal_queue(writable_profile))
         fprintf(stderr, "replay queue unavailable; using synchronous writes\n");
-    replay_batch_enabled = batch_mode == '1';
+    replay_batch_enabled = batch_mode == '1' ||
+        (queue_mode == '2' && vita_replay_queue_active());
     alternate_replay_batch = batch_mode == '2';
     replay_flush_owner = vita_replay_queue_active() || replay_batch_enabled || alternate_replay_batch;
 }
