@@ -27,9 +27,8 @@ As partidas renderizam em **720×408** e ocupam os **960×544** da tela do Vita.
 O seletor de gráficos oferece esse modo. Perfis com resolução anterior
 mantêm as outras preferências.
 
-Os menus aproveitam a altura da tela do Vita com escala proporcional.
-O fundo se estende até as laterais. Toque nas opções dentro da área do menu
-ou use os botões e o cursor como antes.
+Os menus usam os 640×480 originais em 4:3, centralizados com margens pretas.
+Toque nas opções dentro da área do menu ou use os botões e o cursor.
 
 Para testar a apresentação acelerada em partida, crie
 `ux0:data/WormsArmageddon/render-p8` com o valor `1` e reinicie o jogo.

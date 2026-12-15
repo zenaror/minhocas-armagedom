@@ -34,8 +34,6 @@ constexpr int screen_height = 544;
 constexpr unsigned frame_bytes = 2 * 1024 * 1024;
 constexpr uint32_t black = 0xff000000;
 constexpr int menu_width = 640, menu_height = 480;
-constexpr int menu_output_height = screen_height / 3 * 3;
-constexpr int menu_output_width = menu_output_height / 3 * 4;
 static_assert(frame_bytes >= screen_width * screen_height * sizeof(uint32_t));
 
 uint8_t *display_memory;
@@ -534,46 +532,6 @@ uint32_t display_pixel(const uint8_t *source, int bpp, const uint32_t *palette)
     return black | ((rgb & 0xff0000) >> 16) | (rgb & 0x00ff00) | ((rgb & 0xff) << 16);
 }
 
-// The GOG frontend lays out widgets on a fixed 4:3 canvas. Enlarge that
-// canvas uniformly and extend the background into the side margins.
-void draw_widescreen_menu(const uint8_t *source, int pitch, int bpp, const uint32_t *palette,
-                          uint32_t *target)
-{
-    constexpr int left = (screen_width - menu_output_width) / 2;
-    constexpr int top = (screen_height - menu_output_height) / 2;
-    static constexpr auto columns = [] {
-        std::array<int, menu_output_width> result{};
-        for (int x = 0; x < menu_output_width; ++x)
-            result[x] = x * menu_width / menu_output_width;
-        return result;
-    }();
-    const int bytes = bpp / 8;
-    std::fill_n(target, top * screen_width, black);
-    for (int y = 0; y < menu_output_height; ++y) {
-        const int source_y = y * menu_height / menu_output_height;
-        const auto *in = source + source_y * pitch;
-        auto *row = target + (top + y) * screen_width;
-        auto *out = row + left;
-        for (int x = 0; x < menu_output_width; ++x)
-            out[x] = display_pixel(in + columns[x] * bytes, bpp, palette);
-
-        // Use the median of nearby edge colours so a small moving star does
-        // not leave a horizontal streak across the entire margin.
-        const auto *above = source + std::max(0, source_y - 8) * pitch;
-        const auto *below = source + std::min(menu_height - 1, source_y + 8) * pitch;
-        const auto background_at = [&](int x, uint32_t centre) {
-            const auto a = display_pixel(above + x * bytes, bpp, palette);
-            const auto b = display_pixel(below + x * bytes, bpp, palette);
-            return std::clamp(centre, std::min(a, b), std::max(a, b));
-        };
-        std::fill_n(row, left, background_at(0, out[0]));
-        std::fill_n(out + menu_output_width, screen_width - left - menu_output_width,
-                    background_at(menu_width - 1, out[menu_output_width - 1]));
-    }
-    constexpr int bottom = top + menu_output_height;
-    std::fill_n(target + bottom * screen_width, (screen_height - bottom) * screen_width, black);
-}
-
 inline uint32x4_t display_pixels(uint8x16_t pixels, uint32x4_t alpha)
 {
     const uint32x4_t swapped = vreinterpretq_u32_u8(vrev32q_u8(pixels));
@@ -900,7 +858,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             vita_controls_match_frame(probe_paused) && !probe_paused)
         validate_indexed_input(source, pitch);
 
-    const bool widescreen_menu = width == menu_width && height == menu_height &&
+    const bool fixed_menu_canvas = width == menu_width && height == menu_height &&
         vita_frontend_visible();
     const bool gameplay_size = width == indexed_width && height == indexed_height;
     bool paused_gxm = false;
@@ -910,9 +868,6 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     if (VITA_ASPECT_PROBE && gameplay) {
         output_width = screen_width;
         output_height = screen_height;
-    } else if (widescreen_menu) {
-        output_width = menu_output_width;
-        output_height = menu_output_height;
     } else if (width > screen_width || height > screen_height) {
         if (width * screen_height > height * screen_width) {
             output_width = screen_width;
@@ -924,9 +879,11 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     }
     auto &area = previous_area[back_buffer];
     const bool fast_present = normal_indexed_present || vita_perf.fast_present;
-    if (!fast_present || area.width != output_width || area.height != output_height) {
-        if (!widescreen_menu)
-            std::fill_n(target, screen_width * screen_height, black);
+    // The original menus use a centered 640×480 canvas. Each scanout slot
+    // retains its black margins until the geometry or the keyboard changes.
+    const bool use_native_copy = fast_present || fixed_menu_canvas;
+    if (!use_native_copy || area.width != output_width || area.height != output_height) {
+        std::fill_n(target, screen_width * screen_height, black);
         area = {output_width, output_height};
     }
     const int x_offset = (screen_width - output_width) / 2;
@@ -934,7 +891,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     const int pixel_bytes = bpp / 8;
     const int step_x = (width << 16) / output_width;
     const int step_y = (height << 16) / output_height;
-    const bool fast_copy = fast_present && bpp == 32 &&
+    const bool fast_copy = use_native_copy && bpp == 32 &&
         output_width == width && output_height == height;
     bool gxm_copied = false;
     if (gxm_available && gxm_selected && fast_present && bpp == 32 &&
@@ -1009,9 +966,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             std::fill_n(target, screen_width * screen_height, black);
         }
     }
-    if (widescreen_menu) {
-        draw_widescreen_menu(source, pitch, bpp, palette, target);
-    } else if (fast_copy && !gxm_copied) {
+    if (fast_copy && !gxm_copied) {
         const int offset = y_offset * screen_width + x_offset;
         bool paused = false;
         if (memory_probe.cached && memory_probe.contiguous && vita_controls_match_frame(paused) &&
