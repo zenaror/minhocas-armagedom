@@ -53,14 +53,14 @@ vita_direct_surface_replace([=[
 ]=])
 
 
-set(source "#include <indexed_present.h>\n${source}")
+set(source "#include <display_mode.h>\n#include <indexed_present.h>\n${source}")
 vita_direct_surface_replace([=[
     if (!s->lock_count) {
         surface_pixels_changed(s);
         // The diff published]=] [=[
     if (!s->lock_count) {
         const int32_t full[] = {0, 0, (int32_t)s->width, (int32_t)s->height};
-        const bool indexed = wrote && s->is_primary && s->width == 640 && s->height == 480 &&
+        const bool indexed = wrote && s->is_primary && s->width == VITA_GAME_WIDTH && s->height == VITA_GAME_HEIGHT &&
             vita_direct_surface(s, full) && !host_d3d_legacy_writeback() &&
             vita_p8_begin_present(c, s->pixels, s->pitch);
         surface_pixels_changed(s);

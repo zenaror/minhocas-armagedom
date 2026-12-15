@@ -572,6 +572,39 @@ def main(gen_dir, output_dir):
                     "    if (vita_search_exclusion_bytes && !recomp_frame_watch)\n"
                     f"        vita_skip_search_exclusion_bytes(c, {clearing}, vita_search_exclusion_bytes);\n")
             headers.add("search_room_pick.h")
+        # Keep the original frontend modes for boot. Only the gameplay mode
+        # appears in the resolution picker, including on a fresh profile.
+        if "void fn_004c8440(" in source:
+            for offset, address, axis in (("30", "004c8551", "WIDTH"),
+                                          ("34", "004c857b", "HEIGHT")):
+                original = (f"    wr32((c->r[6] + 0x{offset}u), (uint32_t)(c->r[0]));"
+                            f"  /* {address} MOV dword ptr [ESI + 0x{offset}],EAX */")
+                if source.count(original) != 1:
+                    raise ValueError(f"unexpected translated display default at {address}")
+                source = source.replace(original, original.replace(
+                    "(uint32_t)(c->r[0])", f"VITA_ASPECT_PROBE ? VITA_GAME_{axis} : c->r[0]"))
+            headers.add("display_mode.h")
+        resolution_limits = (
+            ("004c85ab CMP ECX,0x1e0", 1, 0),
+            ("004cb94c CMP ESI,0x1e0", 6, 3),
+        )
+        for instruction, height, width in resolution_limits:
+            site = f"    {{   /* {instruction} */\n"
+            if site not in source:
+                continue
+            original = site + f"        uint32_t a_ = c->r[{height}], b_ = 0x1e0u;\n"
+            if source.count(original) != 1:
+                raise ValueError(f"unexpected translated display check at {instruction}")
+            replacement = f"        uint32_t a_ = c->r[{height}], b_ = 0x1e0u;\n"
+            if instruction.startswith("004cb94c"):
+                replacement += (
+                    f"        if (VITA_ASPECT_PROBE && (c->r[{width}] != VITA_GAME_WIDTH || a_ != VITA_GAME_HEIGHT))\n"
+                    "            goto L_004cb993;\n")
+            replacement += (
+                f"        if (VITA_ASPECT_PROBE && c->r[{width}] == VITA_GAME_WIDTH && a_ == VITA_GAME_HEIGHT)\n"
+                "            b_ = VITA_GAME_HEIGHT;\n")
+            source = source.replace(original, site + replacement)
+            headers.add("display_mode.h")
         if "/* 0059edfc CALL 0x005a2020 */" in source:
             palette_call = (
                 "    {   /* 0059edfc CALL 0x005a2020 */\n"

@@ -1,4 +1,5 @@
 #include "controls.h"
+#include "display_mode.h"
 #include "hang_watch.h"
 #include "perf_log_export.h"
 #include "performance.h"
@@ -158,8 +159,8 @@ int main()
     const bool export_perf = vita_perf.enabled &&
         os_stat("ux0:data/PluginDevVita/WormsArmageddon/perf-export-mcp", &export_flag) == 0;
     dx_register_shims();
-    // The frontend boots in 8- and 16-bit modes; gameplay uses the same size in 32-bit.
-    ddraw_set_modes("640x480x8,640x480x16,640x480x32");
+    // The frontend still requests the two original startup modes.
+    ddraw_set_modes(VITA_GAME_MODES);
     // This presenter copies finished pixels synchronously. Release the
     // completed frame records as soon as DirectDraw seals them.
     ddraw_set_present_callbacks(nullptr, [] { host_frame_release(host_frame_current()); });

@@ -1,4 +1,5 @@
 #include "present_gxm.h"
+#include "display_mode.h"
 #include "gxm_shaders/texture.h"
 
 #include <array>
@@ -12,9 +13,12 @@
 #include <psp2/kernel/threadmgr.h>
 
 namespace {
-constexpr unsigned width = 640, height = 480, row_bytes = width * 4;
+constexpr unsigned width = VITA_GAME_WIDTH, height = VITA_GAME_HEIGHT, row_bytes = width * 4;
 constexpr unsigned screen_width = 960, screen_height = 544;
-constexpr unsigned left = (screen_width - width) / 2, top = (screen_height - height) / 2;
+constexpr unsigned output_width = VITA_ASPECT_PROBE ? screen_width : width;
+constexpr unsigned output_height = VITA_ASPECT_PROBE ? screen_height : height;
+constexpr unsigned left = (screen_width - output_width) / 2, top = (screen_height - output_height) / 2;
+static_assert(!VITA_ASPECT_PROBE || width * screen_height == height * screen_width);
 constexpr unsigned page = 4096;
 constexpr unsigned texture_bytes = row_bytes * height;
 constexpr unsigned patch_bytes = 64 * 1024;
@@ -81,8 +85,8 @@ struct Geometry {
 constexpr std::array<float, 16> identity{
     1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
 };
-constexpr float x_edge = float(width) / screen_width;
-constexpr float y_edge = float(height) / screen_height;
+constexpr float x_edge = float(output_width) / screen_width;
+constexpr float y_edge = float(output_height) / screen_height;
 constexpr Geometry geometry_data{
     {{-1, 1, .5f, 0, 0}, {1, 1, .5f, 1, 0}, {-1, -1, .5f, 0, 1}, {1, -1, .5f, 1, 1}},
     {{-x_edge, y_edge, .5f, 0, 0}, {x_edge, y_edge, .5f, 1, 0},
@@ -118,15 +122,24 @@ using Readback = std::array<ReadbackPixel, 11>;
 Readback readback_expected(const uint8_t *source, int pitch)
 {
     Readback pixels{};
-    pixels[0] = {0, 0xff000000};
-    pixels[1] = {screen_width * screen_height - 1, 0xff000000};
+    auto sample = [&](unsigned x, unsigned y) {
+        const unsigned source_x = (2 * x + 1) * width / (2 * output_width);
+        const unsigned source_y = (2 * y + 1) * height / (2 * output_height);
+        const uint8_t *pixel = source + source_y * pitch + source_x * 4;
+        return ReadbackPixel{(top + y) * screen_width + left + x,
+            0xff000000u | (uint32_t(pixel[0]) << 16) | (uint32_t(pixel[1]) << 8) | pixel[2]};
+    };
+    if (VITA_ASPECT_PROBE) {
+        pixels[0] = sample(screen_width - 1, 0);
+        pixels[1] = sample(0, screen_height - 1);
+    } else {
+        pixels[0] = {0, 0xff000000};
+        pixels[1] = {screen_width * screen_height - 1, 0xff000000};
+    }
     size_t i = 2;
-    for (unsigned y : {0u, 91u, height - 1}) {
-        for (unsigned x : {0u, 187u, width - 1}) {
-            const uint8_t *pixel = source + y * pitch + x * 4;
-            pixels[i++] = {(top + y) * screen_width + left + x,
-                0xff000000u | (uint32_t(pixel[0]) << 16) | (uint32_t(pixel[1]) << 8) | pixel[2]};
-        }
+    for (unsigned y : {0u, 91u, output_height - 1}) {
+        for (unsigned x : {0u, 187u, output_width - 1})
+            pixels[i++] = sample(x, y);
     }
     return pixels;
 }
@@ -270,6 +283,7 @@ int initialize(void *framebuffers, unsigned slot_bytes, bool allow_indexed, bool
     memset(black, 0, 64);
     if ((rc = sceGxmTextureInitLinearStrided(&image_texture, staging.data,
                SCE_GXM_TEXTURE_FORMAT_X8U8U8U8_1RGB, width, height, row_bytes)) < 0 ||
+        (rc = sceGxmTextureSetMagFilter(&image_texture, SCE_GXM_TEXTURE_FILTER_POINT)) < 0 ||
         (rc = sceGxmTextureInitLinear(&black_texture, black,
                SCE_GXM_TEXTURE_FORMAT_X8U8U8U8_1RGB, 8, 1, 0)) < 0)
         return rc;
@@ -279,6 +293,7 @@ int initialize(void *framebuffers, unsigned slot_bytes, bool allow_indexed, bool
         indexed_palette = reinterpret_cast<uint32_t *>(black + SCE_GXM_PALETTE_ALIGNMENT);
         if ((rc = sceGxmTextureInitLinearStrided(&indexed_texture, staging.data,
                     SCE_GXM_TEXTURE_FORMAT_P8_ABGR, width, height, width)) < 0 ||
+            (rc = sceGxmTextureSetMagFilter(&indexed_texture, SCE_GXM_TEXTURE_FILTER_POINT)) < 0 ||
             (rc = sceGxmTextureSetPalette(&indexed_texture, indexed_palette)) < 0)
             indexed_palette = nullptr;
     }

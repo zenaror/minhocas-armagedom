@@ -14,11 +14,13 @@ set(POP_BUILD_ROOT "${RECOMP_GAME_DIR}/build" CACHE PATH "Directory containing r
 set(POP_ARCHIVE_DIR "${CMAKE_BINARY_DIR}/lib")
 set(POP_TRANSLATE ON CACHE STRING "ON for local game code, STUB for SDK and runtime smoke")
 option(VITA_PROJECTION_RASTER_PROBE "Include the offline projection raster timing boundaries" OFF)
+option(VITA_ASPECT_PROBE "Use the 720x408 fullscreen Vita gameplay viewport" ON)
 set_property(CACHE POP_TRANSLATE PROPERTY STRINGS ON STUB)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 include("${POP_ROOT}/cmake/Warnings.cmake")
 
 set(config_dir "${CMAKE_BINARY_DIR}/generated")
+configure_file(display_config.h.in "${config_dir}/vita_display_config.h" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${RECOMP_GAME_DIR}/game.toml" "${RECOMP_GAME_DIR}/globals.toml"
   "${POP_ROOT}/tools/gen_game_config.py" "${POP_ROOT}/tools/game_config.py")
@@ -193,6 +195,7 @@ function(vita_probe_shims target original)
   elseif(unit STREQUAL "kernel32_wide.cpp")
     string(APPEND source "\n#include <ansi_profile.inc>\n")
   elseif(unit STREQUAL "misc.cpp")
+    set(source "#include <display_mode.h>\n${source}")
     set(registry_value [=[            values[val.first] = rv;]=])
     string(FIND "${source}" "${registry_value}" registry_value_at)
     if(registry_value_at LESS 0)
@@ -203,7 +206,7 @@ function(vita_probe_shims target original)
             if (key.first.ends_with(R"(\Software\Team17SoftwareLTD\WormsArmageddon\Options)")) {
                 if (val.first == "DisplayXSize" || val.first == "DisplayYSize") {
                     rv.type = 4;
-                    rv.dword = val.first == "DisplayXSize" ? 640 : 480;
+                    rv.dword = val.first == "DisplayXSize" ? VITA_GAME_WIDTH : VITA_GAME_HEIGHT;
                 }
             }
             values[val.first] = rv;]=])

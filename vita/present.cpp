@@ -1,6 +1,7 @@
 #include "hang_watch.h"
 #include "audio_lanczos_cache.h"
 #include "controls.h"
+#include "display_mode.h"
 #include "menu_keyboard.h"
 #include "frame_trace.h"
 #include "indexed_present.h"
@@ -67,8 +68,8 @@ struct GxmWindow {
     unsigned p8_frames = 0, p8_retries = 0, p8_failures = 0, p8_ineligible = 0;
     unsigned queued = 0, completed = 0, queue_failures = 0;
 } gxm_window;
-constexpr int indexed_width = 640;
-constexpr int indexed_height = 480;
+constexpr int indexed_width = VITA_GAME_WIDTH;
+constexpr int indexed_height = VITA_GAME_HEIGHT;
 struct P8Frame {
     enum class Stage { empty, palette_call, unlock_call, present };
     Stage stage = Stage::empty;
@@ -869,9 +870,15 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
 
     const bool widescreen_menu = width == menu_width && height == menu_height &&
         vita_frontend_visible();
+    const bool gameplay_size = width == indexed_width && height == indexed_height;
+    bool paused_gxm = false;
+    const bool gameplay = gameplay_size && vita_controls_match_frame(paused_gxm);
     int output_width = width;
     int output_height = height;
-    if (widescreen_menu) {
+    if (VITA_ASPECT_PROBE && gameplay) {
+        output_width = screen_width;
+        output_height = screen_height;
+    } else if (widescreen_menu) {
         output_width = menu_output_width;
         output_height = menu_output_height;
     } else if (width > screen_width || height > screen_height) {
@@ -896,10 +903,9 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     const int step_y = (height << 16) / output_height;
     const bool fast_copy = vita_perf.fast_present && bpp == 32 &&
         output_width == width && output_height == height;
-    bool paused_gxm = false;
     bool gxm_copied = false;
-    if (gxm_available && gxm_selected && fast_copy &&
-            width == 640 && height == 480 && vita_controls_match_frame(paused_gxm) && !paused_gxm) {
+    if (gxm_available && gxm_selected && vita_perf.fast_present && bpp == 32 &&
+            gameplay && !paused_gxm) {
         VitaGxmTiming timing;
         bool indexed = p8_selected && !p8_failed && vita_perf_main &&
             p8_same_turn(p8_frame.owner, P8Frame::Stage::present) &&
