@@ -104,6 +104,7 @@ private:
 };
 
 ReplayWriterProbe queued_writer;
+const char *queue_profile;
 std::mutex replay_io_mutex;
 thread_local bool flush_scope;
 bool async_selected, continuous_queue, alternate_report_drain, drain_on_report = true, outstanding, ambiguous;
@@ -333,7 +334,10 @@ VitaReplayProbe vita_prepare_replay_probe()
             queue_case = QueueCase::partial_error;
         else if (scenario == 'i')
             queue_case = QueueCase::interrupt;
-        return mode = queued_writer.start() ? VitaReplayProbe::queued : VitaReplayProbe::failed;
+        if (!queued_writer.start())
+            return mode = VitaReplayProbe::failed;
+        queue_profile = profile;
+        return mode = VitaReplayProbe::queued;
     }
     return mode = command == 'a' ? VitaReplayProbe::baseline : VitaReplayProbe::batched;
 }
@@ -342,7 +346,21 @@ VitaReplayProbe vita_replay_probe_mode() { return mode; }
 const char *vita_replay_probe_profile() { return profile[0] ? profile : nullptr; }
 const char *vita_replay_probe_registry() { return registry[0] ? registry : nullptr; }
 
-VitaReplayIoGuard::VitaReplayIoGuard() : locked(mode == VitaReplayProbe::queued)
+bool vita_replay_enable_normal_queue(const char *writable_profile)
+{
+    if (mode != VitaReplayProbe::normal || !writable_profile || !*writable_profile)
+        return false;
+    if (!queued_writer.start())
+        return false;
+    queue_profile = writable_profile;
+    continuous_queue = async_selected = true;
+    drain_on_report = false;
+    return true;
+}
+
+bool vita_replay_queue_active() { return queue_profile != nullptr; }
+
+VitaReplayIoGuard::VitaReplayIoGuard() : locked(vita_replay_queue_active())
 {
     if (locked) {
         replay_io_mutex.lock();
@@ -360,13 +378,13 @@ void vita_replay_set_flush_scope(bool eligible) { flush_scope = eligible; }
 
 void vita_replay_register_fd(const char *path, int fd)
 {
-    if (mode != VitaReplayProbe::queued || fd < 0)
+    if (!queue_profile || fd < 0)
         return;
-    const size_t prefix = strlen(profile);
+    const size_t prefix = strlen(queue_profile);
     constexpr auto folder = "/User/Games/";
     const size_t name_start = prefix + strlen(folder);
     const size_t length = strlen(path);
-    if (length <= name_start + 7 || strncasecmp(path, profile, prefix) ||
+    if (length <= name_start + 7 || strncasecmp(path, queue_profile, prefix) ||
             strncasecmp(path + prefix, folder, strlen(folder)) ||
             strcasecmp(path + length - 7, ".WAgame") ||
             strchr(path + name_start, '/') || strchr(path + name_start, '\\'))
@@ -399,7 +417,7 @@ void vita_replay_unregister_fd(int fd, int close_error)
 
 bool vita_replay_try_queue(int fd, const void *data, size_t bytes)
 {
-    if (mode != VitaReplayProbe::queued || !async_selected || !flush_scope ||
+    if (!queue_profile || !async_selected || !flush_scope ||
             fd != replay_fd || ambiguous || outstanding || final_error)
         return false;
     const bool exercise_case = queue_case != QueueCase::normal && !case_started &&
@@ -430,7 +448,7 @@ void vita_replay_drain()
     if (elapsed > barrier_max_us)
         barrier_max_us = elapsed;
     // Losing the semaphore contract leaves FD ownership unproven. End this
-    // isolated diagnostic instead of allowing close/reuse with live I/O.
+    // process instead of allowing close or reuse with live I/O.
     if (!confirmed) {
         sceKernelExitProcess(35);
         std::abort();
@@ -470,7 +488,7 @@ int vita_replay_fd_error(int fd)
 
 void vita_replay_report_queue(FILE *log)
 {
-    if (mode != VitaReplayProbe::queued)
+    if (!queue_profile)
         return;
     // Counters and the pending bit are owned by the main-side queue protocol.
     // Reporting never needs to read the worker's slot before a real barrier.
@@ -499,11 +517,15 @@ void vita_replay_report_queue(FILE *log)
 
 bool vita_replay_finish_queued()
 {
-    if (mode != VitaReplayProbe::queued)
+    if (!queue_profile)
         return true;
     {
         VitaReplayIoGuard guard;
-        if (opened == 0 || closed != opened || ambiguous || final_error)
+        if (closed != opened || final_error)
+            return false;
+        if (mode == VitaReplayProbe::normal)
+            return true;
+        if (opened == 0 || ambiguous)
             return false;
     }
     return export_prefix('q');

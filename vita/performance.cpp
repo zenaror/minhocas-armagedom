@@ -153,6 +153,7 @@ uint64_t previous_run_clocks = 0;
 bool have_thread_info = false;
 unsigned replay_flush_deferred, replay_flush_forwarded;
 bool replay_batch_enabled, alternate_replay_batch;
+thread_local bool replay_flush_owner;
 bool alternate_sprite_neon;
 bool alternate_opaque_batch;
 bool alternate_opaque_copy64;
@@ -2037,8 +2038,8 @@ void install_ai_trace(std::index_sequence<slots...>)
     ((ai_hooks |= uint64_t(install_perf_hook(ai_sites[slots].target, &trace_ai_call<slots>)) << slots), ...);
 }
 
-// Experimental A/B for WA 3.8.1's per-record replay flush. Keep all other
-// callers and streams with a durability request on the original CRT path.
+// WA 3.8.1's per-record replay flush. Other callers and streams with a
+// durability request stay on the original CRT path.
 void batch_replay_flush(X86 *cpu, uint32_t index)
 {
     constexpr uint32_t replay_return = 0x005703d6;
@@ -2047,7 +2048,7 @@ void batch_replay_flush(X86 *cpu, uint32_t index)
     static uint64_t last_flush;
 
     const uint32_t sp = cpu->r[R_ESP];
-    if (vita_perf_main && gm_valid(sp, 8) && rd32(sp) == replay_return) {
+    if (replay_flush_owner && gm_valid(sp, 8) && rd32(sp) == replay_return) {
         const uint32_t stream = rd32(sp + 4);
         if (stream && gm_valid(stream, 0x20)) {
             const uint32_t flags = rd32(stream + 0x0c);
@@ -2076,14 +2077,14 @@ void batch_replay_flush(X86 *cpu, uint32_t index)
             const uint32_t previous_stream = active_replay_stream;
             if (vita_write_trace_enabled)
                 active_replay_stream = stream;
-            const bool queued_probe = vita_replay_probe_mode() == VitaReplayProbe::queued;
-            if (queued_probe)
+            const bool queue_active = vita_replay_queue_active();
+            if (queue_active)
                 vita_replay_set_flush_scope(can_defer);
             recomp_base_ptrs[index](cpu);
-            if (queued_probe) {
+            if (queue_active)
                 vita_replay_set_flush_scope(false);
+            if (vita_replay_probe_mode() == VitaReplayProbe::queued)
                 vita_replay_queue_case_flush(cpu->r[R_EAX]);
-            }
             active_replay_stream = previous_stream;
             if (probing) {
                 const uint32_t end = rd32(stream);
@@ -3545,10 +3546,47 @@ void vita_trace_report(FILE *log)
         __atomic_fetch_xor(&vita_keyed_pair_mode, 1, __ATOMIC_RELAXED);
 }
 
-void vita_read_perf_options()
+static void configure_replay_flush(const char *writable_profile)
+{
+    const auto probe = vita_replay_probe_mode();
+    if (probe != VitaReplayProbe::normal) {
+        if (!vita_perf.enabled)
+            return;
+        replay_flush_owner = install_perf_hook(0x005d3792, &batch_replay_flush);
+        replay_batch_enabled = replay_flush_owner &&
+            (probe == VitaReplayProbe::batched || probe == VitaReplayProbe::queued);
+        fprintf(stderr, "replay probe hook=%d batch=%d\n", replay_flush_owner, replay_batch_enabled);
+        return;
+    }
+
+    bool queue_requested = false;
+    if (FILE *option = fopen("ux0:data/WormsArmageddon/replay-queue", "r")) {
+        queue_requested = fgetc(option) == '1';
+        fclose(option);
+    }
+    int batch_mode = 0;
+    if (vita_perf.enabled) {
+        if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-replay-batch", "r")) {
+            batch_mode = fgetc(option);
+            fclose(option);
+        }
+    }
+    if ((!queue_requested && batch_mode != '1' && batch_mode != '2') ||
+            !install_perf_hook(0x005d3792, &batch_replay_flush))
+        return;
+
+    if (queue_requested && !vita_replay_enable_normal_queue(writable_profile))
+        fprintf(stderr, "replay queue unavailable; using synchronous writes\n");
+    replay_batch_enabled = batch_mode == '1';
+    alternate_replay_batch = batch_mode == '2';
+    replay_flush_owner = vita_replay_queue_active() || replay_batch_enabled || alternate_replay_batch;
+}
+
+void vita_read_perf_options(const char *writable_profile)
 {
     OsStat flag{};
     vita_perf.enabled = os_stat("ux0:data/WormsArmageddon/perf-log", &flag) == 0;
+    configure_replay_flush(writable_profile);
     if (!vita_perf.enabled)
         return;
     vita_perf_main = true;
@@ -3753,20 +3791,6 @@ void vita_read_perf_options()
                 vita_opaque_copy64_mode = opaque_copy64_parity_cases && mode == '1';
                 alternate_opaque_copy64 = opaque_copy64_parity_cases && mode == '2';
             }
-        }
-    }
-    const auto replay_probe = vita_replay_probe_mode();
-    if (replay_probe != VitaReplayProbe::normal) {
-        const bool installed = install_perf_hook(0x005d3792, &batch_replay_flush);
-        replay_batch_enabled = installed &&
-            (replay_probe == VitaReplayProbe::batched || replay_probe == VitaReplayProbe::queued);
-        fprintf(stderr, "replay probe hook=%d batch=%d\n", installed, replay_batch_enabled);
-    } else if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-replay-batch", "r")) {
-        const int mode = fgetc(option);
-        fclose(option);
-        if ((mode == '1' || mode == '2') && install_perf_hook(0x005d3792, &batch_replay_flush)) {
-            replay_batch_enabled = mode == '1';
-            alternate_replay_batch = mode == '2';
         }
     }
     // Entry points for palette expansion and the indexed sprite blitter in the pinned GOG executable.

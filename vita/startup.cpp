@@ -154,7 +154,8 @@ int main()
         fclose(log);
         return 4;
     }
-    vita_read_perf_options();
+    vita_read_perf_options(profile_dir);
+    fprintf(log, "replay_queue_active=%d\n", vita_replay_queue_active());
     OsStat export_flag = {};
     const bool export_perf = vita_perf.enabled &&
         os_stat("ux0:data/PluginDevVita/WormsArmageddon/perf-export-mcp", &export_flag) == 0;
@@ -177,6 +178,8 @@ int main()
     const bool replay_ok = vita_replay_finish_queued();
     if (probe == VitaReplayProbe::queued)
         fprintf(log, "replay_queue_export=%d\n", replay_ok);
+    else if (vita_replay_queue_active())
+        fprintf(log, "replay_queue_finish=%d\n", replay_ok);
     host_audio_shutdown();
     vita_close_video_perf_log();
     if (capture_audio)

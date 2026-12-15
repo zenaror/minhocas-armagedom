@@ -12,13 +12,15 @@ const char *vita_replay_probe_registry();
 bool vita_export_interrupted_replays();
 bool vita_export_queued_replay();
 int vita_run_replay_worker_probe();
+bool vita_replay_enable_normal_queue(const char *writable_profile);
+bool vita_replay_queue_active();
 bool vita_replay_finish_queued();
 void vita_replay_set_flush_scope(bool eligible);
 void vita_replay_queue_case_flush(unsigned status);
 void vita_replay_report_queue(FILE *log);
 
-// Holds the experiment's API lock across a barrier and the subsequent file
-// operation. These calls are inert outside the isolated queued profile.
+// Holds the queue lock across the completion barrier and the following
+// file operation. It is inert when replay queueing is disabled.
 class VitaReplayIoGuard {
 public:
     VitaReplayIoGuard();

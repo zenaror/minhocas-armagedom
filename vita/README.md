@@ -6,6 +6,15 @@ Este alvo de desenvolvimento carrega a edição GOG 3.8.1 local pelo VitaSDK. O 
 
 O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com `WA.exe` na raiz e os subdiretórios originais ao lado dele. A build gera `wa-vita-startup.vpk`. Instale o VPK no Vita preparado para homebrew e use os arquivos da sua própria instalação GOG. O perfil gravável fica em `ux0:data/WormsArmageddon/profile`.
 
+## Fila de gravação dos replays
+
+Para testar a gravação em segundo plano, crie `ux0:data/WormsArmageddon/replay-queue`
+com o valor `1` e reinicie o jogo. Remova o arquivo para voltar à escrita
+síncrona. A opção usa o perfil atual e funciona sem os logs de desempenho.
+Ela só se aplica às escritas periódicas do replay. O fechamento e as outras
+operações que dependem da gravação esperam sua conclusão. Se o jogo for
+interrompido à força, a última escrita em trânsito pode ser perdida.
+
 ## Resolução no Vita
 
 As partidas usam **640×480**, a resolução de referência para os 30 FPS.
