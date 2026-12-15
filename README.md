@@ -4,7 +4,7 @@ Port nativo de Worms Armageddon para PS Vita em desenvolvimento. O port traduz o
 
 ## Instalação
 
-1. Gere o VPK conforme o [guia de build](CONTRIBUTING.md) e instale-o em um Vita preparado para homebrew.
+1. Gere o VPK conforme o [guia de build](CONTRIBUTING.md) e instale-o em um Vita preparado para homebrew. O VPK inclui a arte da LiveArea.
 2. Copie os arquivos da sua instalação GOG 3.8.1 para `ux0:data/WormsArmageddon/game/`. Mantenha `WA.exe` e os diretórios originais nesse caminho.
 3. Abra a bolha do jogo. O perfil gravável fica em `ux0:data/WormsArmageddon/profile/`.
 
