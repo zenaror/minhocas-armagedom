@@ -341,8 +341,6 @@ constexpr size_t ai_scope_count = ai_indirect_first + ai_indirect_sites.size();
 static_assert(ai_scope_count <= 64);
 uint64_t ai_hooks;
 bool ai_trace_requested;
-bool sparse_ai_trace;
-bool residual_ai_trace;
 bool alternate_ai_scratch_bulk;
 bool alternate_short_division;
 bool alternate_reciprocal_division;
@@ -4021,14 +4019,13 @@ void vita_read_perf_options()
                 alternate_short_division = mode == '2';
             }
         }
+        int ai_trace_mode = 0;
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-targets", "r")) {
-            const int mode = fgetc(option);
+            ai_trace_mode = fgetc(option);
             fclose(option);
-            ai_trace_requested = mode >= '1' && mode <= '4';
-            sparse_ai_trace = mode == '2';
-            residual_ai_trace = mode == '3';
-            vita_ai_drop_trace = mode == '4';
         }
+        ai_trace_requested = ai_trace_mode >= '1' && ai_trace_mode <= '5';
+        vita_ai_drop_trace = ai_trace_mode == '4';
         if (ai_trace_requested) {
             if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-indirect", "r")) {
                 vita_ai_indirect_trace = fgetc(option) == '1';
@@ -4037,9 +4034,12 @@ void vita_read_perf_options()
         }
         if (vita_ai_drop_trace)
             install_ai_trace(std::index_sequence<0, 12, 38, 39, 47>{});
-        else if (residual_ai_trace)
+        else if (ai_trace_mode == '5')
+            // Use the parent scopes without timing each neighborhood or score evaluation.
+            install_ai_trace(std::index_sequence<0, 7, 20, 38, 41, 43>{});
+        else if (ai_trace_mode == '3')
             install_ai_trace(std::index_sequence<0, 7, 11, 20, 36, 38, 39, 41, 43, 44>{});
-        else if (sparse_ai_trace)
+        else if (ai_trace_mode == '2')
             install_ai_trace(std::index_sequence<0, 11, 20, 38, 41, 43, 44>{});
         else if (ai_trace_requested)
             install_ai_trace(std::make_index_sequence<ai_sites.size()>{});
