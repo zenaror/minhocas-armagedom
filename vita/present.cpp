@@ -155,6 +155,7 @@ struct PendingFrame {
     int x, y, width, height, source_width, source_height;
     uint32_t paused_match;
     bool queued_gxm = false;
+    bool active_match = false;
 } pending{};
 bool scanout_locked;
 
@@ -506,6 +507,7 @@ bool acquire_scanout_slot()
         vita_hang::scanout_wrapped(pending.vcount, vcount);
     vita_controls_frame_presented(pending.x, pending.y, pending.width, pending.height,
         pending.source_width, pending.source_height, pending.paused_match);
+    vita_hang::frame_confirmed(pending.active_match && !pending.paused_match);
     back_buffer ^= 1;
     pending = {};
     return true;
@@ -964,7 +966,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
                 if (vita_perf.enabled)
                     display_perf.record(entry, acquired, queued, queued, queued, 0, 0, true);
                 pending = {target, -1, x_offset, y_offset, output_width, output_height,
-                    width, height, vita_controls_take_pause_draw(), true};
+                    width, height, vita_controls_take_pause_draw(), true, gameplay};
                 vita_hang::present_attempt(PresentResult::queued);
                 return;
             }
@@ -1061,12 +1063,13 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
         const uint32_t paused_match = vita_controls_take_pause_draw();
         if (deferred || wait_result != 0) {
             pending = {target, submission_vcount, x_offset, y_offset, output_width, output_height,
-                width, height, paused_match};
+                width, height, paused_match, false, gameplay};
             if (wait_result != 0)
                 lock_scanout(ScanoutStage::display_vblank, wait_result, 0, -1, false);
         } else {
             vita_controls_frame_presented(x_offset, y_offset, output_width, output_height, width, height,
                 paused_match);
+            vita_hang::frame_confirmed(gameplay && !paused_match);
             back_buffer ^= 1;
             record_first_frame(width, height, bpp);
         }

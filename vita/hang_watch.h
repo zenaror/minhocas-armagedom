@@ -9,7 +9,7 @@ enum class ScanoutStage : uint32_t { display_acquire, display_vblank, queue_subm
 
 void start();
 void stop();
-void present(uint64_t done, bool active_match);
+void frame_confirmed(bool active_match);
 void present_attempt(PresentResult result);
 void scanout_failed(ScanoutStage stage, int wait_result, int get_result,
                     int submitted_vcount, int observed_vcount, bool descriptor_matches);

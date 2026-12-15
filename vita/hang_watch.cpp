@@ -170,10 +170,12 @@ void stop()
     observer = wake = -1;
 }
 
-void present(uint64_t done, bool active_match)
+void frame_confirmed(bool active_match)
 {
-    if (watching.load(std::memory_order_acquire) && owner)
-        progress.store(active_match ? static_cast<uint32_t>(done) : 0, std::memory_order_release);
+    if (!watching.load(std::memory_order_acquire) || !owner)
+        return;
+    const uint32_t done = active_match ? static_cast<uint32_t>(sceKernelGetSystemTimeWide()) : 0;
+    progress.store(done, std::memory_order_release);
 }
 
 void present_attempt(PresentResult result)

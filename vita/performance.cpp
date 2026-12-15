@@ -2920,7 +2920,6 @@ void vita_trace_present(uint64_t entry, uint64_t done, bool paused, bool in_matc
 {
     if (!vita_perf_main)
         return;
-    vita_hang::present(done, in_match && !paused);
     if (trace_previous_done) {
         auto &window = trace_window;
         const uint64_t interval = entry - trace_previous_entry;
