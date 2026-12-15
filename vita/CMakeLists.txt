@@ -313,18 +313,23 @@ file(CONFIGURE OUTPUT "${vita_segment_gap}"
 target_link_options(wa-vita-startup.elf PRIVATE "LINKER:-T,${vita_segment_gap}")
 set_property(TARGET wa-vita-startup.elf APPEND PROPERTY LINK_DEPENDS "${vita_segment_gap}")
 
-if(POP_TRANSLATE STREQUAL "STUB")
-  target_compile_definitions(wa-vita-startup.elf PRIVATE WA_VITA_STUB)
-  set(vita_title_id WAVT00004)
-else()
-  set(vita_title_id WAVT00003)
-endif()
 vita_create_self(eboot.bin wa-vita-startup.elf)
 set(shader_license "generated/LICENSE.libvita2d")
 configure_file(gxm_shaders/LICENSE.libvita2d "${CMAKE_CURRENT_BINARY_DIR}/${shader_license}" COPYONLY)
-# VitaSDK splits its FILE arguments after converting them to absolute paths.
-# Pass the license relative to the packager's build directory to keep spaces intact.
-set(VITA_PACK_VPK_FLAGS "${VITA_PACK_VPK_FLAGS} -a ${shader_license}=LICENSE.libvita2d")
-vita_create_vpk(wa-vita-startup.vpk ${vita_title_id} eboot.bin VERSION "00.01" NAME "WA Vita Startup")
+# Relative paths avoid the VitaSDK packager splitting a workspace path on spaces.
+set(VITA_PACK_VPK_FLAGS "" CACHE STRING "vita-pack-vpk flags")
+string(FIND " ${VITA_PACK_VPK_FLAGS} " " -a ${shader_license}=LICENSE.libvita2d " shader_license_flag)
+if(shader_license_flag EQUAL -1)
+  string(APPEND VITA_PACK_VPK_FLAGS " -a ${shader_license}=LICENSE.libvita2d")
+endif()
+
+if(POP_TRANSLATE STREQUAL "STUB")
+  target_compile_definitions(wa-vita-startup.elf PRIVATE WA_VITA_STUB)
+  vita_create_vpk(wa-vita-startup.vpk WAVT00004 eboot.bin VERSION "00.01" NAME "WA Vita Startup")
+else()
+  include(livearea/Package.cmake)
+  wa_create_livearea_vpk(wa-vita-startup.vpk eboot.bin)
+endif()
+
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/wa-vita-startup.vpk.out"
   APPEND DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${shader_license}")
