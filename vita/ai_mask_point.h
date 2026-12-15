@@ -297,6 +297,43 @@ static int vita_try_ai_collision_edges(X86 *cpu, uint32_t sp, uint32_t mask,
     return found ? 2 : 1;
 }
 
+static inline void vita_finish_ai_neighborhood(X86 *cpu, uint32_t sp, uint32_t mask_slot,
+                                               uint32_t vtable, uint32_t x, uint32_t y,
+                                               uint32_t point_x, uint32_t point_y, unsigned point,
+                                               unsigned found, uint32_t pitch, uint32_t bottom)
+{
+    if (point >= 2)
+        wr32(sp + 0x3c, x + 4);
+    if (vita_ai_scratch_bulk && !(sp & 3u)) {
+        const uint32_t scratch[] = {
+            vtable, 0x4f9046u, point_x, point_y,
+            mask_slot, vita_collision_point_returns[point], point_x, point_y,
+        };
+        memcpy(__builtin_assume_aligned(RECOMP_GUEST_BASE + sp - sizeof scratch, 4),
+               scratch, sizeof scratch);
+    } else {
+        wr32(sp - 4, point_y);
+        wr32(sp - 8, point_x);
+        wr32(sp - 12, vita_collision_point_returns[point]);
+        wr32(sp - 16, mask_slot);
+        wr32(sp - 20, point_y);
+        wr32(sp - 24, point_x);
+        wr32(sp - 28, 0x4f9046);
+        wr32(sp - 32, vtable);
+    }
+
+    const uint32_t difference = point_y - bottom;
+    cpu->eflags_sf = difference >> 31;
+    cpu->eflags_of = ((point_y ^ bottom) & (point_y ^ difference)) >> 31;
+    cpu->eflags_zf = !found;
+    cpu->r[R_EAX] = found;
+    cpu->r[R_ECX] = point_x & 7u;
+    cpu->r[R_EDX] = point_y * pitch + (point_x >> 3);
+    cpu->r[R_EBP] = point < 3 ? y - 4 : x - 4;
+    cpu->r[R_EDI] = point < 6 ? y : y + 4;
+    cpu->eip = vita_collision_point_returns[point];
+}
+
 // Replace the nine reads at 0054bed9 with at most two bytes per row.
 // Return 1 for clear, 2 for collision, 0 to run the translation.
 static int vita_try_ai_collision_neighborhood(X86 *cpu)
@@ -353,35 +390,7 @@ static int vita_try_ai_collision_neighborhood(X86 *cpu)
         break;
     }
 
-    if (point >= 2)
-        wr32(sp + 0x3c, x + 4);
-    if (vita_ai_scratch_bulk && !(sp & 3u)) {
-        const uint32_t scratch[] = {
-            vtable, 0x4f9046u, point_x, point_y,
-            mask_slot, vita_collision_point_returns[point], point_x, point_y,
-        };
-        memcpy(__builtin_assume_aligned(RECOMP_GUEST_BASE + sp - sizeof scratch, 4),
-               scratch, sizeof scratch);
-    } else {
-        wr32(sp - 4, point_y);
-        wr32(sp - 8, point_x);
-        wr32(sp - 12, vita_collision_point_returns[point]);
-        wr32(sp - 16, mask_slot);
-        wr32(sp - 20, point_y);
-        wr32(sp - 24, point_x);
-        wr32(sp - 28, 0x4f9046);
-        wr32(sp - 32, vtable);
-    }
-
-    const uint32_t difference = point_y - bottom;
-    cpu->eflags_sf = difference >> 31;
-    cpu->eflags_of = ((point_y ^ bottom) & (point_y ^ difference)) >> 31;
-    cpu->eflags_zf = !found;
-    cpu->r[R_EAX] = found;
-    cpu->r[R_ECX] = point_x & 7u;
-    cpu->r[R_EDX] = point_y * pitch + (point_x >> 3);
-    cpu->r[R_EBP] = point < 3 ? y - 4 : x - 4;
-    cpu->r[R_EDI] = point < 6 ? y : y + 4;
-    cpu->eip = vita_collision_point_returns[point];
+    vita_finish_ai_neighborhood(cpu, sp, mask_slot, vtable, x, y, point_x, point_y,
+                                point, found, pitch, bottom);
     return found ? 2 : 1;
 }

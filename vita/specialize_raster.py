@@ -584,6 +584,20 @@ def main(gen_dir, output_dir):
                 source = source.replace(original, original.replace(
                     "(uint32_t)(c->r[0])", f"VITA_ASPECT_PROBE ? VITA_GAME_{axis} : c->r[0]"))
             headers.add("display_mode.h")
+        if "void fn_0054bfd0(" in source:
+            trajectory_call = (
+                "    {   /* 0054c0ed CALL 0x0054be20 */\n"
+                "        c->r[4] -= 4; wr32(c->r[4], 0x54c0f2u);\n"
+                "        CALL_FN(0054be20);\n"
+                "    }\n"
+            )
+            if source.count(trajectory_call) != 1:
+                raise ValueError("unexpected translated trajectory call at 0054c0ed")
+            source = source.replace(trajectory_call, trajectory_call.replace(
+                "        CALL_FN(0054be20);",
+                "        if (!vita_try_ai_native_trajectory(c)) CALL_FN(0054be20);"))
+            headers.add("ai_native_trajectory.h")
+
         resolution_limits = (
             ("004c85ab CMP ECX,0x1e0", 1, 0),
             ("004cb94c CMP ESI,0x1e0", 6, 3),

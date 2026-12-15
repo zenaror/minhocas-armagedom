@@ -36,6 +36,7 @@ int vita_opaque_batch = 0;
 int vita_opaque_copy64_mode = 0;
 int vita_opaque_copy64_probe = 0;
 int vita_short_division = vita_division_original;
+int vita_ai_native_trajectory = 0;
 uint32_t vita_division_reciprocals[vita_division_reciprocal_count];
 int vita_search_column_span = 0;
 int vita_search_column_groups = 0;
@@ -3624,6 +3625,10 @@ void vita_read_perf_options(const char *writable_profile)
     vita_perf_main = vita_perf.enabled;
     if (play_profile) {
         configure_play_profile();
+        if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-native-trajectory", "r")) {
+            vita_ai_native_trajectory = fgetc(option) == '1';
+            fclose(option);
+        }
         vita_frame_trace_enabled = vita_perf.enabled;
         return;
     }
