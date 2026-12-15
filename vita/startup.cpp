@@ -1,6 +1,7 @@
 #include "controls.h"
 #include "display_mode.h"
 #include "hang_watch.h"
+#include "indexed_present.h"
 #include "perf_log_export.h"
 #include "performance.h"
 #include "replay_probe.h"
@@ -155,6 +156,7 @@ int main()
         return 4;
     }
     vita_read_perf_options(profile_dir);
+    vita_configure_indexed_present();
     fprintf(log, "replay_queue_active=%d\n", vita_replay_queue_active());
     OsStat export_flag = {};
     const bool export_perf = vita_perf.enabled &&

@@ -17,13 +17,18 @@ interrompido à força, a última escrita em trânsito pode ser perdida.
 
 ## Resolução no Vita
 
-As partidas usam **640×480**, a resolução de referência para os 30 FPS.
-O seletor de gráficos oferece somente esse modo. Perfis que guardaram uma
-resolução anterior passam a usar 640×480 e mantêm as outras preferências.
+As partidas renderizam em **720×408** e ocupam os **960×544** da tela do Vita.
+O seletor de gráficos oferece esse modo. Perfis com resolução anterior
+mantêm as outras preferências.
 
 Os menus aproveitam a altura da tela do Vita com escala proporcional.
 O fundo se estende até as laterais. Toque nas opções dentro da área do menu
 ou use os botões e o cursor como antes.
+
+Para testar a apresentação acelerada em partida, crie
+`ux0:data/WormsArmageddon/render-p8` com o valor `1` e reinicie o jogo.
+Essa opção usa o GXM em modo síncrono e funciona com os logs de desempenho
+desligados. Remova o arquivo e reinicie para voltar à apresentação padrão.
 
 ## Build de diagnóstico e ensaio opcional no Vita3K
 

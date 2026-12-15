@@ -11,6 +11,8 @@ void vita_p8_end_unlock_call(void);
 
 #ifdef __cplusplus
 }
+void vita_configure_indexed_present();
+bool vita_normal_indexed_present();
 void vita_p8_handoff();
 bool vita_p8_begin_present(const X86 *cpu, unsigned target, unsigned pitch);
 void vita_p8_end_present();

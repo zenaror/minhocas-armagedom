@@ -46,6 +46,8 @@ bool alternate_display_wait;
 bool gxm_requested, gxm_alternate, gxm_available, gxm_selected;
 bool gxm_queue_selected, gxm_queue_alternate;
 bool gxm_audio_factorial;
+bool normal_indexed_present;
+thread_local bool indexed_present_owner;
 unsigned factorial_window;
 // Each four-window block covers all conditions. Within a full cycle,
 // every condition occupies every position and precedes every other one.
@@ -224,7 +226,8 @@ struct DisplayPerf {
             return;
         fprintf(log, "t_us=%llu frames=%u window_us=%llu fast=%d direct=%d errors=%u video_buffered=%d video_async=%d",
             (unsigned long long)done, samples, (unsigned long long)(done - window_start),
-            vita_perf.fast_present, vita_perf.direct_surface, errors, bool(log_buffer), vita_perf_log_is_async(VitaPerfLog::video, log));
+            normal_indexed_present || vita_perf.fast_present, vita_perf.direct_surface, errors,
+            bool(log_buffer), vita_perf_log_is_async(VitaPerfLog::video, log));
         if (report_end) {
             fprintf(log, " previous_video_report_end_us=%llu previous_video_report_us=%llu"
                 " previous_video_flush_us=%llu",
@@ -380,12 +383,14 @@ bool prepare_buffers()
             audit_p8_surface = fgetc(option) == '1';
             fclose(option);
         }
-        if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-gxm-present", "r")) {
-            const int mode = fgetc(option);
-            fclose(option);
-            gxm_requested = mode == '1' || mode == '2';
-            gxm_alternate = mode == '2';
-            gxm_selected = mode == '1';
+        if (!normal_indexed_present) {
+            if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-gxm-present", "r")) {
+                const int mode = fgetc(option);
+                fclose(option);
+                gxm_requested = mode == '1' || mode == '2';
+                gxm_alternate = mode == '2';
+                gxm_selected = mode == '1';
+            }
             if (gxm_requested) {
                 if (FILE *indexed = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-gxm-p8", "r")) {
                     const int p8_mode = fgetc(indexed);
@@ -403,17 +408,24 @@ bool prepare_buffers()
                     if (gxm_audio_factorial)
                         vita_audio_lanczos_select(false);
                 }
-                gxm_init_rc = vita_gxm_init(display_memory, frame_bytes, p8_requested,
-                    gxm_queue_selected || gxm_queue_alternate || gxm_audio_factorial);
-                gxm_available = gxm_init_rc == 0;
             }
         }
-        if (probe_display_memory) {
-            memory_probe.cached = prepare_probe_buffer("wa_probe_ram",
-                SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, memory_probe.cached_result);
-            memory_probe.contiguous = prepare_probe_buffer("wa_probe_phy",
-                SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW, memory_probe.contiguous_result);
-        }
+    }
+    if (normal_indexed_present) {
+        gxm_requested = gxm_selected = true;
+        p8_requested = p8_selected = true;
+        defer_display_wait = alternate_display_wait = false;
+    }
+    if (gxm_requested) {
+        gxm_init_rc = vita_gxm_init(display_memory, frame_bytes, p8_requested,
+            gxm_queue_selected || gxm_queue_alternate || gxm_audio_factorial);
+        gxm_available = gxm_init_rc == 0;
+    }
+    if (probe_display_memory) {
+        memory_probe.cached = prepare_probe_buffer("wa_probe_ram",
+            SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, memory_probe.cached_result);
+        memory_probe.contiguous = prepare_probe_buffer("wa_probe_phy",
+            SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW, memory_probe.contiguous_result);
     }
     return true;
 }
@@ -694,6 +706,20 @@ bool p8_overlap(uint32_t a, uint32_t a_size, uint32_t b, uint32_t b_size)
 }
 } // namespace
 
+void vita_configure_indexed_present()
+{
+    indexed_present_owner = true;
+    if (FILE *option = fopen("ux0:data/WormsArmageddon/render-p8", "r")) {
+        normal_indexed_present = fgetc(option) == '1';
+        fclose(option);
+    }
+}
+
+bool vita_normal_indexed_present()
+{
+    return normal_indexed_present;
+}
+
 void vita_p8_handoff()
 {
     if (p8_requested.load(std::memory_order_relaxed))
@@ -728,7 +754,7 @@ extern "C" void vita_p8_capture(X86 *cpu)
 {
     if (vita_perf_main && audit_p8_surface)
         audit_p8_target = 0;
-    if (!vita_perf_main || !p8_selected || p8_failed || !gxm_available ||
+    if (!p8_selected || !indexed_present_owner || p8_failed || !gxm_available ||
             !gxm_selected)
         return;
     p8_frame.stage = P8Frame::Stage::empty;
@@ -773,7 +799,7 @@ extern "C" void vita_p8_capture(X86 *cpu)
 
 extern "C" void vita_p8_begin_unlock_call(X86 *cpu, unsigned target)
 {
-    if (!vita_perf_main)
+    if (!p8_requested || !indexed_present_owner)
         return;
     p8_frame.stage = target == indexed_unlock_target && p8_same_turn(cpu, P8Frame::Stage::palette_call)
         ? P8Frame::Stage::unlock_call : P8Frame::Stage::empty;
@@ -781,13 +807,13 @@ extern "C" void vita_p8_begin_unlock_call(X86 *cpu, unsigned target)
 
 extern "C" void vita_p8_end_unlock_call()
 {
-    if (vita_perf_main)
+    if (p8_requested && indexed_present_owner)
         p8_frame.stage = P8Frame::Stage::empty;
 }
 
 bool vita_p8_begin_present(const X86 *cpu, unsigned target, unsigned pitch)
 {
-    if (!p8_requested || !vita_perf_main || !p8_same_turn(cpu, P8Frame::Stage::unlock_call) ||
+    if (!p8_requested || !indexed_present_owner || !p8_same_turn(cpu, P8Frame::Stage::unlock_call) ||
             target != p8_frame.target || pitch != p8_frame.target_pitch)
         return false;
     const uint32_t sp = cpu->r[R_ESP];
@@ -891,7 +917,8 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
         }
     }
     auto &area = previous_area[back_buffer];
-    if (!vita_perf.fast_present || area.width != output_width || area.height != output_height) {
+    const bool fast_present = normal_indexed_present || vita_perf.fast_present;
+    if (!fast_present || area.width != output_width || area.height != output_height) {
         if (!widescreen_menu)
             std::fill_n(target, screen_width * screen_height, black);
         area = {output_width, output_height};
@@ -901,13 +928,13 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     const int pixel_bytes = bpp / 8;
     const int step_x = (width << 16) / output_width;
     const int step_y = (height << 16) / output_height;
-    const bool fast_copy = vita_perf.fast_present && bpp == 32 &&
+    const bool fast_copy = fast_present && bpp == 32 &&
         output_width == width && output_height == height;
     bool gxm_copied = false;
-    if (gxm_available && gxm_selected && vita_perf.fast_present && bpp == 32 &&
+    if (gxm_available && gxm_selected && fast_present && bpp == 32 &&
             gameplay && !paused_gxm) {
         VitaGxmTiming timing;
-        bool indexed = p8_selected && !p8_failed && vita_perf_main &&
+        bool indexed = p8_selected && !p8_failed && indexed_present_owner &&
             p8_same_turn(p8_frame.owner, P8Frame::Stage::present) &&
             source == RECOMP_GUEST_BASE + p8_frame.target && pitch == p8_frame.target_pitch;
         if (indexed) {

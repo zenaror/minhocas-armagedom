@@ -16,7 +16,9 @@ vita_direct_surface_replace([=[
 struct LockShadow {
 ]=] [=[
 bool vita_direct_surface(const ComObj *s, const int32_t r[4]) {
-    return vita_perf.direct_surface && s->bpp == 32 && !s->texture_handle &&
+    const bool direct = vita_perf.direct_surface || (s->is_primary && s->width == VITA_GAME_WIDTH &&
+        s->height == VITA_GAME_HEIGHT && vita_normal_indexed_present());
+    return direct && s->bpp == 32 && !s->texture_handle &&
         !s->lock_count && !s->retained_pointer && r[0] == 0 && r[1] == 0 &&
         r[2] == (int32_t)s->width && r[3] == (int32_t)s->height &&
         !(s->caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE)) &&
