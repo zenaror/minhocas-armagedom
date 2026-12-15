@@ -30,6 +30,13 @@ Para testar a apresentação acelerada em partida, crie
 Essa opção usa o GXM em modo síncrono e funciona com os logs de desempenho
 desligados. Remova o arquivo e reinicie para voltar à apresentação padrão.
 
+`ux0:data/WormsArmageddon/performance-profile` com o valor `1` seleciona as
+rotinas aceleradas de sprites, paleta, áudio e simulação mesmo com
+`perf-log` desligado. Reinicie após mudar o arquivo.
+
+O valor `2` em `render-p8` seleciona a fila experimental de apresentação
+P8 durante a partida.
+
 ## Build de diagnóstico e ensaio opcional no Vita3K
 
 Use VitaSDK no ambiente e CMake 3.24 ou superior. Os comandos partem da raiz do repositório.

@@ -3546,7 +3546,7 @@ void vita_trace_report(FILE *log)
         __atomic_fetch_xor(&vita_keyed_pair_mode, 1, __ATOMIC_RELAXED);
 }
 
-static void configure_replay_flush(const char *writable_profile)
+static void configure_replay_flush(const char *writable_profile, bool use_legacy_batch)
 {
     const auto probe = vita_replay_probe_mode();
     if (probe != VitaReplayProbe::normal) {
@@ -3565,7 +3565,7 @@ static void configure_replay_flush(const char *writable_profile)
         fclose(option);
     }
     int batch_mode = 0;
-    if (vita_perf.enabled) {
+    if (use_legacy_batch) {
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-replay-batch", "r")) {
             batch_mode = fgetc(option);
             fclose(option);
@@ -3582,14 +3582,52 @@ static void configure_replay_flush(const char *writable_profile)
     replay_flush_owner = vita_replay_queue_active() || replay_batch_enabled || alternate_replay_batch;
 }
 
+static void prepare_division_reciprocals()
+{
+    for (uint32_t index = 0; index < vita_division_reciprocal_count; ++index)
+        vita_division_reciprocals[index] = (uint32_t)((UINT64_C(1) << 32) / (index + 2u));
+}
+
+static void configure_play_profile()
+{
+    vita_palette_spans = vita_palette_stm = 1;
+    vita_sprite_spans = vita_sprite_neon = vita_keyed_row_batch = 1;
+    vita_opaque_rows = vita_opaque_batch = vita_entity_keyed_span = 1;
+    vita_projection_sort_fast = 1;
+
+    vita_object_mask_points = vita_object_repeat_span = 1;
+    vita_ai_mask_footprints = vita_ai_score_points = vita_ai_drop_mask = 1;
+    vita_ai_collision_neighborhood = vita_ai_collision_edges = 1;
+    vita_search_column_span = vita_search_room_span = vita_search_pick_bytes = 1;
+    prepare_division_reciprocals();
+    __atomic_store_n(&vita_short_division, vita_division_reciprocal, __ATOMIC_RELAXED);
+
+    mmio_buffer_selected = true;
+    vita_audio_play_peak_mode = vita_audio_decode_pan = vita_audio_render_spans = 1;
+    __atomic_store_n(&vita_audio_gain_elision, 1, __ATOMIC_RELAXED);
+    vita_audio_lanczos_select(true);
+}
+
 void vita_read_perf_options(const char *writable_profile)
 {
     OsStat flag{};
     vita_perf.enabled = os_stat("ux0:data/WormsArmageddon/perf-log", &flag) == 0;
-    configure_replay_flush(writable_profile);
+    bool play_profile = false;
+    if (vita_replay_probe_mode() == VitaReplayProbe::normal) {
+        if (FILE *option = fopen("ux0:data/WormsArmageddon/performance-profile", "r")) {
+            play_profile = fgetc(option) == '1';
+            fclose(option);
+        }
+    }
+    configure_replay_flush(writable_profile, vita_perf.enabled && !play_profile);
+    vita_perf_main = vita_perf.enabled;
+    if (play_profile) {
+        configure_play_profile();
+        vita_frame_trace_enabled = vita_perf.enabled;
+        return;
+    }
     if (!vita_perf.enabled)
         return;
-    vita_perf_main = true;
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-audio-play-peak", "r")) {
         const int mode = fgetc(option);
         if (mode == '1' || mode == '2')
@@ -4032,8 +4070,7 @@ void vita_read_perf_options(const char *writable_profile)
             const int mode = fgetc(option);
             fclose(option);
             if (mode == '3' || mode == '4') {
-                for (uint32_t index = 0; index < vita_division_reciprocal_count; ++index)
-                    vita_division_reciprocals[index] = (uint32_t)((UINT64_C(1) << 32) / (index + 2u));
+                prepare_division_reciprocals();
                 alternate_reciprocal_division = mode == '4';
                 __atomic_store_n(&vita_short_division,
                     mode == '3' ? vita_division_reciprocal : vita_division_short, __ATOMIC_RELAXED);

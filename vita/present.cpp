@@ -47,6 +47,7 @@ bool gxm_requested, gxm_alternate, gxm_available, gxm_selected;
 bool gxm_queue_selected, gxm_queue_alternate;
 bool gxm_audio_factorial;
 bool normal_indexed_present;
+bool normal_queue_requested;
 thread_local bool indexed_present_owner;
 unsigned factorial_window;
 // Each four-window block covers all conditions. Within a full cycle,
@@ -414,6 +415,7 @@ bool prepare_buffers()
     if (normal_indexed_present) {
         gxm_requested = gxm_selected = true;
         p8_requested = p8_selected = true;
+        gxm_queue_selected = normal_queue_requested;
         defer_display_wait = alternate_display_wait = false;
     }
     if (gxm_requested) {
@@ -710,8 +712,10 @@ void vita_configure_indexed_present()
 {
     indexed_present_owner = true;
     if (FILE *option = fopen("ux0:data/WormsArmageddon/render-p8", "r")) {
-        normal_indexed_present = fgetc(option) == '1';
+        const int mode = fgetc(option);
         fclose(option);
+        normal_indexed_present = mode == '1' || mode == '2';
+        normal_queue_requested = mode == '2';
     }
 }
 
@@ -940,7 +944,8 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
         if (indexed) {
             p8_frame.stage = P8Frame::Stage::empty;
             int32_t cursor_x, cursor_y;
-            const bool enqueue = gxm_queue_selected && defer_display_wait && reported_frame &&
+            const bool enqueue = gxm_queue_selected &&
+                (defer_display_wait || normal_queue_requested) && reported_frame &&
                 !vita_menu_keyboard_active() && !vita_menu_cursor(&cursor_x, &cursor_y);
             gxm_copy_rc = vita_gxm_copy(back_buffer, source, pitch, timing, &p8_frame.input, enqueue);
             if (audit_p8_surface && (gxm_copy_rc == 0 || gxm_copy_rc == vita_gxm_queued)) {
