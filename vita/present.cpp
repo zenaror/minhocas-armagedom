@@ -33,7 +33,6 @@ constexpr int screen_width = 960;
 constexpr int screen_height = 544;
 constexpr unsigned frame_bytes = 2 * 1024 * 1024;
 constexpr uint32_t black = 0xff000000;
-constexpr int menu_width = 640, menu_height = 480;
 static_assert(frame_bytes >= screen_width * screen_height * sizeof(uint32_t));
 
 uint8_t *display_memory;
@@ -858,7 +857,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             vita_controls_match_frame(probe_paused) && !probe_paused)
         validate_indexed_input(source, pitch);
 
-    const bool fixed_menu_canvas = width == menu_width && height == menu_height &&
+    const bool fixed_menu_canvas = width == VITA_MENU_WIDTH && height == VITA_MENU_HEIGHT &&
         vita_frontend_visible();
     const bool gameplay_size = width == indexed_width && height == indexed_height;
     bool paused_gxm = false;

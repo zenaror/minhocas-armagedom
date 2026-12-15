@@ -15,8 +15,14 @@ endfunction()
 vita_direct_surface_replace([=[
 struct LockShadow {
 ]=] [=[
+bool vita_menu_primary(const ComObj *s) {
+    return VITA_ASPECT_PROBE && s->is_primary && s->bpp == 32 &&
+        s->width == VITA_MENU_WIDTH && s->height == VITA_MENU_HEIGHT;
+}
+
 bool vita_direct_surface(const ComObj *s, const int32_t r[4]) {
-    const bool direct = vita_perf.direct_surface || (s->is_primary && s->width == VITA_GAME_WIDTH &&
+    const bool menu = vita_menu_primary(s) && !s->dc_handle && !host_d3d_legacy_writeback();
+    const bool direct = menu || vita_perf.direct_surface || (s->is_primary && s->width == VITA_GAME_WIDTH &&
         s->height == VITA_GAME_HEIGHT && vita_normal_indexed_present());
     return direct && s->bpp == 32 && !s->texture_handle &&
         !s->lock_count && !s->retained_pointer && r[0] == 0 && r[1] == 0 &&
@@ -41,8 +47,13 @@ vita_direct_surface_replace([=[
     if (!sh.armed)
         return false;
 ]=] [=[
-    if (sh.direct_write)
-        return s->pixels && s->pixels == sh.lock_ptr && s->bpp == sh.bpp;
+    if (sh.direct_write) {
+        const bool wrote = s->pixels && s->pixels == sh.lock_ptr && s->bpp == sh.bpp;
+        // A later partial/GDI lock must snapshot the current pixels.
+        if (wrote && vita_menu_primary(s))
+            baselines().erase(s->id);
+        return wrote;
+    }
     if (!sh.armed)
         return false;
 ]=])

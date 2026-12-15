@@ -2,6 +2,9 @@
 
 #include "vita_display_config.h"
 
+#define VITA_MENU_WIDTH 640
+#define VITA_MENU_HEIGHT 480
+
 #if VITA_ASPECT_PROBE
 #define VITA_GAME_WIDTH 720
 #define VITA_GAME_HEIGHT 408
