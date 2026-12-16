@@ -39,6 +39,10 @@ desligados. Remova o arquivo e reinicie para voltar à apresentação padrão.
 rotinas aceleradas de sprites, paleta, áudio e simulação mesmo com
 `perf-log` desligado. Reinicie após mudar o arquivo.
 
+Com esse perfil ativo, `ux0:data/WormsArmageddon/ai-short-score` com o valor
+`1` habilita o caminho experimental de pontuação na busca da IA. Remova o
+arquivo e reinicie para desativar a opção.
+
 O valor `2` em `render-p8` seleciona a fila experimental de apresentação
 P8 durante a partida.
 

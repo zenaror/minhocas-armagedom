@@ -94,6 +94,8 @@ uint32_t vita_object_repeat_steps = 0;
 int vita_object_mask_points = 0;
 uint32_t vita_object_mask_hits = 0;
 int vita_ai_score_points = 0;
+int vita_ai_short_score = 0;
+uint32_t vita_ai_short_score_hits = 0;
 uint32_t vita_ai_score_point_hits = 0;
 int vita_ai_mask_footprints = 0;
 uint32_t vita_ai_mask_footprint_hits = 0;
@@ -3513,6 +3515,10 @@ void vita_trace_report(FILE *log)
         vita_object_mask_points ^= 1;
     if (alternate_ai_score_points)
         vita_ai_score_points ^= 1;
+    if (vita_ai_short_score) {
+        fprintf(log, " ai_short_score_hits=%u", vita_ai_short_score_hits);
+        vita_ai_short_score_hits = 0;
+    }
     if (alternate_ai_scratch_bulk || vita_ai_scratch_bulk)
         fprintf(log, " ai_scratch_bulk=%d", vita_ai_scratch_bulk);
     if (alternate_ai_scratch_bulk)
@@ -3627,6 +3633,10 @@ void vita_read_perf_options(const char *writable_profile)
         configure_play_profile();
         if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-native-trajectory", "r")) {
             vita_ai_native_trajectory = fgetc(option) == '1';
+            fclose(option);
+        }
+        if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-short-score", "r")) {
+            vita_ai_short_score = fgetc(option) == '1';
             fclose(option);
         }
         vita_frame_trace_enabled = vita_perf.enabled;

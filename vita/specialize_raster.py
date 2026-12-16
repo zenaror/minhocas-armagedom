@@ -332,6 +332,34 @@ def trace_ai_indirect(source):
     return source
 
 
+def specialize_ai_short_score(body, entry):
+    body = body.replace(entry, entry + "    VitaAiScoreShape score_shape = {0};\n", 1)
+    sites = (
+        (0x549eb7, 0x549ec2, "0"),
+        (0x549ee1, 0x549eec, "0"),
+        (0x549f41, 0x549f4f, "R_EBP"),
+        (0x549f91, 0x549f9f, "R_EDI"),
+    )
+    for point, footprint, y_register in sites:
+        point_guard = f"        if (!vita_ai_score_points || !vita_try_ai_score_point(c, t_, 0x{point:x}u)) {{"
+        continuation = f"    {{   /* {footprint:08x} TEST EAX,EAX */"
+        if body.count(point_guard) != 1 or body.count(continuation) != 1:
+            raise ValueError(f"unexpected short-score control flow at {point:08x}")
+        # Successful fusion executes both original calls and supplies the
+        # complete state seen at the TEST after the footprint call.
+        label = f"vita_score_after_{footprint:08x}"
+        body = body.replace(point_guard,
+            "        if (vita_ai_short_score && vita_ai_score_points && vita_ai_mask_footprints &&\n"
+            f"            vita_try_ai_short_score(&score_shape, c, t_, 0x{point:x}u, 0x{footprint:x}u, {y_register}))\n"
+            f"            goto {label};\n"
+            "        score_shape.valid = 0;\n" + point_guard)
+        body = body.replace(continuation, f"{label}: ;\n" + continuation)
+    if body.count("RECOMP_BACKEDGE(c);") != 5:
+        raise ValueError("unexpected number of short-score backedges")
+    return body.replace("RECOMP_BACKEDGE(c);",
+        "if (c->backedge_count >= 4095u) score_shape.valid = 0; RECOMP_BACKEDGE(c);")
+
+
 def specialize_ai_mask_points(source):
     pattern = re.compile(
         r"(    \{   /\* 00549[def][0-9a-f]{2} CALL E[AD]X \*/\n"
@@ -356,6 +384,8 @@ def specialize_ai_mask_points(source):
         if address == "00549d30":
             body = body.replace(entry, entry +
                 "    if (vita_ai_mask_footprints && vita_try_ai_mask_footprint(c)) return;\n", 1)
+        else:
+            body = specialize_ai_short_score(body, entry)
         source = source[:start] + body + source[end:]
     return source
 
