@@ -3580,7 +3580,7 @@ static void configure_replay_flush(const char *writable_profile, bool use_legacy
         return;
     }
 
-    int queue_mode = 0;
+    int queue_mode = use_legacy_batch ? 0 : '2';
     if (FILE *option = fopen("ux0:data/WormsArmageddon/replay-queue", "r")) {
         queue_mode = fgetc(option);
         fclose(option);
@@ -3635,8 +3635,8 @@ void vita_read_perf_options(const char *writable_profile)
 {
     OsStat flag{};
     vita_perf.enabled = os_stat("ux0:data/WormsArmageddon/perf-log", &flag) == 0;
-    bool play_profile = false;
-    if (vita_replay_probe_mode() == VitaReplayProbe::normal) {
+    bool play_profile = vita_replay_probe_mode() == VitaReplayProbe::normal;
+    if (play_profile) {
         if (FILE *option = fopen("ux0:data/WormsArmageddon/performance-profile", "r")) {
             play_profile = fgetc(option) == '1';
             fclose(option);
@@ -3646,6 +3646,8 @@ void vita_read_perf_options(const char *writable_profile)
     vita_perf_main = vita_perf.enabled;
     if (play_profile) {
         configure_play_profile();
+        vita_ai_native_trajectory = vita_ai_short_score = 1;
+        vita_ai_drop_path_mask = vita_crate_landing_search = 1;
         if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-native-trajectory", "r")) {
             vita_ai_native_trajectory = fgetc(option) == '1';
             fclose(option);
@@ -3662,6 +3664,9 @@ void vita_read_perf_options(const char *writable_profile)
             vita_crate_landing_search = fgetc(option) == '1';
             fclose(option);
         }
+        fprintf(stderr, "play-profile enabled=1 trajectory=%d score=%d crate=%d drop_path=%d replay_queue=%d\n",
+            vita_ai_native_trajectory, vita_ai_short_score, vita_crate_landing_search,
+            vita_ai_drop_path_mask, vita_replay_queue_active());
         vita_frame_trace_enabled = vita_perf.enabled;
         return;
     }

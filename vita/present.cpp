@@ -670,12 +670,14 @@ bool p8_overlap(uint32_t a, uint32_t a_size, uint32_t b, uint32_t b_size)
 void vita_configure_indexed_present()
 {
     indexed_present_owner = true;
+    int mode = '2';
     if (FILE *option = fopen("ux0:data/WormsArmageddon/render-p8", "r")) {
-        const int mode = fgetc(option);
+        mode = fgetc(option);
         fclose(option);
-        normal_indexed_present = mode == '1' || mode == '2';
-        normal_queue_requested = mode == '2';
     }
+    normal_indexed_present = mode == '1' || mode == '2';
+    normal_queue_requested = mode == '2';
+    fprintf(stderr, "play-present indexed=%d queue=%d\n", normal_indexed_present, normal_queue_requested);
 }
 
 bool vita_normal_indexed_present()
