@@ -10,6 +10,9 @@ extern uint32_t vita_ai_short_score_hits;
 extern uint32_t vita_ai_score_point_hits;
 extern int vita_ai_mask_footprints;
 extern uint32_t vita_ai_mask_footprint_hits;
+extern int vita_ai_mask_footprint_edges;
+extern uint32_t vita_ai_mask_footprint_edge_candidates;
+extern uint32_t vita_ai_mask_footprint_edge_hits;
 extern int vita_ai_collision_neighborhood;
 extern int vita_ai_collision_neighborhood_probe;
 extern int vita_ai_scratch_bulk;
@@ -100,6 +103,84 @@ static inline int vita_try_ai_score_point(X86 *cpu, uint32_t target, uint32_t co
     const int hit = vita_read_ai_mask_point(cpu, target, continuation);
     vita_ai_score_point_hits += hit;
     return hit;
+}
+
+// The caller has verified the dispatch targets and excluded observers and aliases
+// from the writable stack. The slow path remains responsible for signed
+// coordinates whose additions wrap and for bitmap layouts outside this range.
+static int vita_try_ai_mask_footprint_edges(X86 *cpu, uint32_t sp, uint32_t object,
+    uint32_t mask, uint32_t inner_vtable, uint32_t x, uint32_t y, const uint32_t point_returns[15])
+{
+    static const int8_t dx[] = {-1, 0, 1, 2, -2, 2, -2, 2, -2, 2, -2, -1, 0, 1, 2};
+    static const int8_t dy[] = {-2,-2,-2,-2, -1,-1,  0, 0,  1, 1,  2,  2, 2, 2, 2};
+    const int32_t cx = (int32_t)x, cy = (int32_t)y;
+    if (recomp_frame_watch || cx < INT32_MIN + 2 || cx > INT32_MAX - 2 ||
+            cy < INT32_MIN + 2 || cy > INT32_MAX - 2)
+        return 0;
+
+    const int32_t left = (int32_t)rd32(mask + 0x1c), right = (int32_t)rd32(mask + 0x24);
+    const int32_t top = (int32_t)rd32(mask + 0x20), bottom = (int32_t)rd32(mask + 0x28);
+    const uint32_t pitch = rd32(mask + 0x10), bitmap = rd32(mask + 8);
+    const int disjoint = cx + 2 < left || cx - 2 >= right || cy + 2 < top || cy - 2 >= bottom;
+    unsigned point = disjoint ? 14 : 0;
+    int32_t px, py, compare_a, compare_b;
+    uint32_t x_read = 0, y_read = 0, offset = 0;
+    unsigned hit = 0, read = 0, inside;
+    for (;;) {
+        px = cx + dx[point];
+        py = cy + dy[point];
+        const int out_x = px < left || px >= right;
+        compare_a = out_x ? px : py;
+        compare_b = out_x ? (px < left ? left : right) : (py < top ? top : bottom);
+        inside = !out_x && py >= top && py < bottom;
+        if (inside) {
+            if (px < 0 || py < 0)
+                return 0;
+            const uint64_t row = (uint64_t)(uint32_t)py * pitch + ((uint32_t)px >> 3);
+            const uint64_t address = bitmap + row;
+            if (address < GUEST_NULL_LIMIT || address >= GUEST_SIZE ||
+                    (address >= sp - 48 && address < sp + 12))
+                return 0;
+            x_read = (uint32_t)px;
+            y_read = (uint32_t)py;
+            offset = (uint32_t)row;
+            read = 1;
+            hit = (rd8((uint32_t)address) >> (x_read & 7u)) & 1u;
+        }
+        if (hit || point == 14)
+            break;
+        ++point;
+    }
+    if (point >= 2)
+        cpu->r[R_ECX] = x + 1;
+    if (point >= 3)
+        wr32(sp + 8, x + 2);
+    wr32(sp - 4, cpu->r[R_ECX]);
+    wr32(sp - 8, cpu->r[R_EBX]);
+    wr32(sp - 12, cpu->r[R_EBP]);
+    wr32(sp - 16, cpu->r[R_EDI]);
+    wr32(sp - 20, (uint32_t)py);
+    wr32(sp - 24, (uint32_t)px);
+    wr32(sp - 28, point_returns[point]);
+    if (read) {
+        wr32(sp - 32, object);
+        wr32(sp - 36, y_read);
+        wr32(sp - 40, x_read);
+        wr32(sp - 44, 0x4f9046u);
+        wr32(sp - 48, inner_vtable);
+    }
+    const uint32_t a = (uint32_t)compare_a, b = (uint32_t)compare_b, difference = a - b;
+    cpu->eflags_sf = difference >> 31;
+    cpu->eflags_of = ((a ^ b) & (a ^ difference)) >> 31;
+    cpu->eflags_zf = !hit;
+    cpu->r[R_EAX] = hit;
+    cpu->r[R_EDX] = inside ? offset : (uint32_t)px;
+    cpu->eip = rd32(sp);
+    cpu->r[R_ESP] = sp + 12;
+    ++vita_ai_mask_footprint_hits;
+    ++vita_ai_mask_footprint_edge_hits;
+    recomp_return(cpu);
+    return 1;
 }
 
 static const uint32_t vita_ai_footprint_returns[] = {
@@ -212,8 +293,13 @@ static int vita_try_ai_mask_footprint(X86 *cpu)
     if (x < 2 || y < 2 || x > INT32_MAX - 2u || y > INT32_MAX - 2u ||
             (int32_t)(x - 2) < (int32_t)rd32(mask + 0x1c) ||
             (int32_t)(y - 2) < (int32_t)rd32(mask + 0x20) ||
-            (int32_t)(x + 2) >= (int32_t)rd32(mask + 0x24) || (int32_t)(y + 2) >= (int32_t)bottom)
-        return 0;
+            (int32_t)(x + 2) >= (int32_t)rd32(mask + 0x24) || (int32_t)(y + 2) >= (int32_t)bottom) {
+        if (vita_ai_mask_footprint_edges)
+            ++vita_ai_mask_footprint_edge_candidates;
+        return vita_ai_mask_footprint_edges == 1
+            ? vita_try_ai_mask_footprint_edges(cpu, sp, object, mask, inner_vtable, x, y, vita_ai_footprint_returns)
+            : 0;
+    }
 
     const uint32_t pitch = rd32(mask + 0x10);
     const uint32_t shift = (x - 2) & 7u;

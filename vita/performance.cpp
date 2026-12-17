@@ -101,6 +101,9 @@ uint32_t vita_ai_short_score_hits = 0;
 uint32_t vita_ai_score_point_hits = 0;
 int vita_ai_mask_footprints = 0;
 uint32_t vita_ai_mask_footprint_hits = 0;
+int vita_ai_mask_footprint_edges = 0;
+uint32_t vita_ai_mask_footprint_edge_candidates = 0;
+uint32_t vita_ai_mask_footprint_edge_hits = 0;
 int vita_ai_collision_neighborhood = 0;
 int vita_ai_collision_neighborhood_probe = 0;
 int vita_ai_collision_edges = 0;
@@ -375,7 +378,9 @@ bool alternate_column_poll_slice;
 bool alternate_column_poll_boundaries;
 bool trace_tick_search_enabled;
 bool terrain_call_ab;
+// Modes A and B both measure grouped masks; B keeps rank fast for every search.
 bool terrain_pick_ab;
+bool terrain_pick_fixed;
 bool terrain_call_active;
 unsigned terrain_call_sequence;
 struct TerrainTailCall {
@@ -1679,7 +1684,7 @@ void trace_terrain_call(X86 *cpu, uint32_t index)
     vita_hang::Scope hang(vita_hang::Phase::terrain);
     terrain_call_active = true;
     if (terrain_pick_ab)
-        vita_search_pick_bytes = optimized;
+        vita_search_pick_bytes = terrain_pick_fixed || optimized;
     const bool grouped_masks = terrain_pick_ab || optimized;
     __atomic_store_n(&vita_search_column_poll_slice, grouped_masks ? 2 : 0, __ATOMIC_RELAXED);
     __atomic_store_n(&vita_search_room_span, grouped_masks ? 3 : 1, __ATOMIC_RELAXED);
@@ -3133,6 +3138,12 @@ void vita_trace_report(FILE *log)
             vita_ai_mask_footprints, vita_ai_mask_footprint_hits);
         vita_ai_mask_footprint_hits = 0;
     }
+    if (vita_ai_mask_footprint_edges) {
+        fprintf(log, " ai_mask_footprint_edges=%d ai_mask_footprint_edge_candidates=%u"
+            " ai_mask_footprint_edge_hits=%u", vita_ai_mask_footprint_edges,
+            vita_ai_mask_footprint_edge_candidates, vita_ai_mask_footprint_edge_hits);
+        vita_ai_mask_footprint_edge_candidates = vita_ai_mask_footprint_edge_hits = 0;
+    }
     if (vita_ai_collision_neighborhood_probe) {
         fprintf(log, " ai_collision_neighborhood=%d ai_collision_iterations=%u ai_collision_hits=%u",
             vita_ai_collision_neighborhood, vita_ai_collision_neighborhood_iterations,
@@ -3219,6 +3230,8 @@ void vita_trace_report(FILE *log)
             column_poll_slice, __atomic_exchange_n(&vita_search_column_poll_iterations, 0, __ATOMIC_RELAXED));
     if (terrain_call_ab) {
         fprintf(log, " terrain_calls=%u", terrain_call_count);
+        if (terrain_pick_fixed)
+            fprintf(log, " terrain_pick_fixed=1");
         for (unsigned slot = 0; slot < std::min<unsigned>(terrain_call_count, terrain_calls.size()); ++slot) {
             const auto &sample = terrain_calls[slot];
             fprintf(log, " terrain_call_%u=%u,%llu,%u,%u,%u,%u,%08x,%d",
@@ -3745,6 +3758,11 @@ void vita_read_perf_options(const char *writable_profile)
         vita_ai_scratch_bulk = mode == '1';
         alternate_ai_scratch_bulk = mode == '2';
     }
+    if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-mask-footprint-edges", "r")) {
+        const int mode = fgetc(option);
+        fclose(option);
+        vita_ai_mask_footprint_edges = mode == '1' ? 1 : mode == '2' ? 2 : 0;
+    }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-ai-mask-footprints", "r")) {
         const int mode = fgetc(option);
         fclose(option);
@@ -3918,11 +3936,12 @@ void vita_read_perf_options(const char *writable_profile)
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-column-strip", "r")) {
             const int mode = fgetc(option);
             fclose(option);
-            if ((mode == '7' || mode == '8' || mode == '9' || mode == 'A') &&
+            if ((mode == '7' || mode == '8' || mode == '9' || mode == 'A' || mode == 'B') &&
                     vita_search_column_span && vita_search_room_span == 1) {
                 terrain_call_ab = install_perf_hook(0x0053f8a0, &trace_terrain_call);
                 terrain_call_sequence = mode == '7' ? 0 : 1;
-                terrain_pick_ab = terrain_call_ab && mode == 'A';
+                terrain_pick_ab = terrain_call_ab && (mode == 'A' || mode == 'B');
+                terrain_pick_fixed = terrain_pick_ab && mode == 'B';
                 vita_terrain_phase_capture = terrain_call_ab && (mode == '9' || terrain_pick_ab);
             } else if (mode >= '1' && mode <= '6' && vita_search_column_span) {
                 vita_search_column_strip = mode == '1' || mode == '3';
