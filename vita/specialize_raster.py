@@ -535,9 +535,12 @@ def main(gen_dir, output_dir):
                 source = trace_projection_raster(source)
                 headers.add("keyed_sprite_rows.h")
                 headers.add("entity_projection_trace.h")
-        if "static void body_0053f8a0(X86 *RECOMP_CTX c, uint32_t entry_) {" in source:
-            if "0053f8a0" in files:
+        search_body = "static void body_0053f8a0(X86 *RECOMP_CTX c, uint32_t entry_) {"
+        if search_body in source:
+            if "0053f8a0" in files or source.count(search_body) != 1:
                 raise ValueError("duplicate translated search routine")
+            source = source.replace(search_body, search_body +
+                "\n    const int crate_landing = entry_ == 0 && vita_use_crate_landing_search(c);")
             outer_entry = "L_0053fa50: ;\n"
             entry = "L_0053fa80: ;\n"
             compare = "    {   /* 0053fabd CMP EDX,ECX */\n"
@@ -546,7 +549,7 @@ def main(gen_dir, output_dir):
             source = source.replace(outer_entry, outer_entry +
                 "    if (vita_copy_search_column_strip(c)) goto vita_search_column_cmp;\n")
             source = source.replace(entry, entry +
-                "    if (vita_copy_search_column_poll_slice(c) || vita_copy_search_column(c))\n"
+                "    if (vita_copy_search_column_poll_slice(c, crate_landing) || vita_copy_search_column(c))\n"
                 "        goto vita_search_column_cmp;\n")
             source = source.replace(compare, "vita_search_column_cmp: ;\n" + compare)
             files["0053f8a0"] = chunk
@@ -556,7 +559,7 @@ def main(gen_dir, output_dir):
             if source.count(room_entry) != 1 or source.count(room_compare) != 1:
                 raise ValueError("unexpected translated room mask loop at 0053fb20")
             source = source.replace(room_entry, room_entry +
-                "    if (vita_build_search_room_bits(c)) goto vita_search_room_cmp;\n")
+                "    if (vita_build_search_room_bits(c, crate_landing)) goto vita_search_room_cmp;\n")
             source = source.replace(room_compare, "vita_search_room_cmp: ;\n" + room_compare)
             headers.add("search_room_span.h")
             terrain_cuts = (

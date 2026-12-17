@@ -43,6 +43,10 @@ Com esse perfil ativo, `ux0:data/WormsArmageddon/ai-short-score` com o valor
 `1` habilita o caminho experimental de pontuação na busca da IA. Remova o
 arquivo e reinicie para desativar a opção.
 
+Com o mesmo perfil ativo, `ux0:data/WormsArmageddon/crate-landing-search`
+com o valor `1` habilita a busca acelerada do ponto de pouso das caixas
+em mapas de 1920×696. Remova o arquivo e reinicie para desativar a opção.
+
 O valor `2` em `render-p8` seleciona a fila experimental de apresentação
 P8 durante a partida.
 

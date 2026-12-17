@@ -28,9 +28,10 @@ static inline uint32_t vita_search_room_open_29(uint32_t word, uint8_t tail, uin
 
 // Advance 0053fb20 to the final CMP. Carry the byte in guest order when
 // a partial group or an unqualified width takes the per-bit path.
-static inline int vita_build_search_room_bits(X86 *cpu)
+static inline int vita_build_search_room_bits(X86 *cpu, int crate_landing)
 {
-    const int mode = __atomic_load_n(&vita_search_room_span, __ATOMIC_RELAXED);
+    const int mode = crate_landing ? 3 :
+        __atomic_load_n(&vita_search_room_span, __ATOMIC_RELAXED);
     if (!mode || g_watch_len || g_dirty_count)
         return 0;
 

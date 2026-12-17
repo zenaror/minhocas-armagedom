@@ -9,16 +9,36 @@ extern int vita_terrain_phase_capture;
 void vita_trace_terrain_phase(X86 *cpu, unsigned cut);
 void vita_trace_terrain_tail_call(X86 *cpu, uint32_t target, uint32_t return_pc, unsigned slot);
 extern int vita_search_column_poll_slice;
+extern int vita_crate_landing_search;
 extern uint32_t vita_search_column_poll_iterations;
 #ifdef __cplusplus
 }
 #endif
 
+// At the entry to 0053f8a0 the return at +0x48 belongs to 0053f630,
+// which has already reserved 0x1c bytes and pushed ten arguments.
+static inline int vita_use_crate_landing_search(const X86 *cpu)
+{
+    if (!__atomic_load_n(&vita_crate_landing_search, __ATOMIC_RELAXED))
+        return 0;
+
+    const uint32_t sp = cpu->r[R_ESP];
+    if (!vita_raster_range(sp, 0x4cu) || rd32(sp) != 0x0053f66cu ||
+            rd32(sp + 0x48u) != 0x0056158eu ||
+            rd32(sp + 0x10u) != 24u || rd32(sp + 0x14u) != 29u)
+        return 0;
+
+    const uint32_t state = rd32(sp + 4u);
+    return vita_raster_range(state, 0x77c4u) &&
+        rd32(state + 0x5e0u) == 696u && rd32(state + 0x77c0u) == 1920u;
+}
+
 // Combine the overlapping rows of columns that share a destination byte.
 // The first and last columns may be partial at the guest poll boundaries.
-static inline int vita_copy_search_column_poll_slice(X86 *cpu)
+static inline int vita_copy_search_column_poll_slice(X86 *cpu, int crate_landing)
 {
-    const int mode = __atomic_load_n(&vita_search_column_poll_slice, __ATOMIC_RELAXED);
+    const int mode = crate_landing ? 2 :
+        __atomic_load_n(&vita_search_column_poll_slice, __ATOMIC_RELAXED);
     if (!mode ||
             !__atomic_load_n(&vita_search_column_span, __ATOMIC_RELAXED) ||
             g_watch_len || g_dirty_count)

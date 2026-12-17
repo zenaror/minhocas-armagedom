@@ -43,6 +43,7 @@ int vita_search_column_groups = 0;
 int vita_search_column_strip = 0;
 int vita_search_column_strip_diagnostic = 0;
 int vita_search_column_poll_slice = 0;
+int vita_crate_landing_search = 0;
 uint32_t vita_search_column_strip_iterations = 0;
 uint32_t vita_search_column_strip_count = 0;
 uint32_t vita_search_column_poll_iterations = 0;
@@ -3637,6 +3638,10 @@ void vita_read_perf_options(const char *writable_profile)
         }
         if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-short-score", "r")) {
             vita_ai_short_score = fgetc(option) == '1';
+            fclose(option);
+        }
+        if (FILE *option = fopen("ux0:data/WormsArmageddon/crate-landing-search", "r")) {
+            vita_crate_landing_search = fgetc(option) == '1';
             fclose(option);
         }
         vita_frame_trace_enabled = vita_perf.enabled;
