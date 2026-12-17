@@ -6,20 +6,24 @@ Este alvo de desenvolvimento carrega a edição GOG 3.8.1 local pelo VitaSDK. O 
 
 O port procura a instalação GOG 3.8.1 em `ux0:data/WormsArmageddon/game`, com `WA.exe` na raiz e os subdiretórios originais ao lado dele. A build gera `wa-vita-startup.vpk`. Instale o VPK no Vita preparado para homebrew e use os arquivos da sua própria instalação GOG. O perfil gravável fica em `ux0:data/WormsArmageddon/profile`.
 
-## Fila de gravação dos replays
+## Padrões de desempenho
 
-Para testar a gravação em segundo plano, crie `ux0:data/WormsArmageddon/replay-queue`
-com o valor `1` e reinicie o jogo. Remova o arquivo para voltar à escrita
-síncrona. A opção usa o perfil atual e funciona sem os logs de desempenho.
-O valor `2` combina essa fila com o agrupamento das escritas periódicas
-do replay. Uma janela de 250 ms agrupa as chamadas periódicas elegíveis
-para evitar várias escritas de poucos bytes seguidas.
-Uma interrupção antes da descarga pode perder os dados que ainda estão
-na memória.
+A instalação limpa inicia com o perfil rápido, apresentação P8 em fila e
+gravação de replays em segundo plano com agrupamento de 250 ms. O jogo preenche
+as opções de vídeo ausentes com os padrões do port. Os menus usam 4:3 e as
+partidas usam 720×408 em tela cheia.
 
-A fila só se aplica às escritas periódicas do replay. O fechamento e as outras
-operações que dependem da gravação esperam sua conclusão. Se o jogo for
-interrompido à força, a última escrita em trânsito pode ser perdida.
+Para diagnóstico, use arquivos de texto em `ux0:data/WormsArmageddon/`.
+`performance-profile=0` desativa o perfil rápido. Em `render-p8`, use
+`0` para a apresentação de referência, `1` para P8 síncrono ou `2`
+para P8 em fila. Em `replay-queue`, use `0` para gravação síncrona,
+`1` para fila sem agrupamento ou `2` para fila com agrupamento.
+Cada nome é um arquivo separado que contém apenas o valor. Reinicie o jogo
+após mudar uma opção.
+
+A fila só se aplica às escritas periódicas do replay. O fechamento e as operações
+que dependem da gravação esperam sua conclusão. Se o jogo for interrompido à
+força, a última escrita em trânsito pode ser perdida.
 
 ## Resolução no Vita
 
@@ -30,30 +34,12 @@ mantêm as outras preferências.
 Os menus usam os 640×480 originais em 4:3, centralizados com margens pretas.
 Toque nas opções dentro da área do menu ou use os botões e o cursor.
 
-Para testar a apresentação acelerada em partida, crie
-`ux0:data/WormsArmageddon/render-p8` com o valor `1` e reinicie o jogo.
-Essa opção usa o GXM em modo síncrono e funciona com os logs de desempenho
-desligados. Remova o arquivo e reinicie para voltar à apresentação padrão.
-
-`ux0:data/WormsArmageddon/performance-profile` com o valor `1` seleciona as
-rotinas aceleradas de sprites, paleta, áudio e simulação mesmo com
-`perf-log` desligado. Reinicie após mudar o arquivo.
-
-Com esse perfil ativo, `ux0:data/WormsArmageddon/ai-short-score` com o valor
-`1` habilita o caminho experimental de pontuação na busca da IA. Remova o
-arquivo e reinicie para desativar a opção.
-
-Com o mesmo perfil ativo, `ux0:data/WormsArmageddon/crate-landing-search`
-com o valor `1` habilita a busca acelerada do ponto de pouso das caixas
-em mapas de 1920×696. Remova o arquivo e reinicie para desativar a opção.
-
-Com o perfil de desempenho ativo, `ux0:data/WormsArmageddon/ai-drop-path-mask`
-com o valor `1` habilita o agrupamento de consultas de colisão na busca da IA.
-O jogo usa a rotina traduzida quando as verificações de terreno ou memória
-recusam o caminho acelerado. Remova o arquivo e reinicie para desativar a opção.
-
-O valor `2` em `render-p8` seleciona a fila experimental de apresentação
-P8 durante a partida.
+Com o perfil rápido ativo, as rotas aceleradas de trajetória, pontuação,
+pouso de caixas e consultas de terreno da IA ficam ativas. Para comparar com
+as rotas de referência, grave `0` no arquivo correspondente
+(`ai-native-trajectory`, `ai-short-score`, `crate-landing-search`
+ou `ai-drop-path-mask`) e reinicie. As rotas aceleradas recorrem ao código
+traduzido quando as verificações de segurança de memória ou terreno recusam o atalho.
 
 ## Build de diagnóstico e ensaio opcional no Vita3K
 

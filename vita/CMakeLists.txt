@@ -211,6 +211,29 @@ function(vita_probe_shims target original)
             }
             values[val.first] = rv;]=])
     string(REPLACE "${registry_value}" "${vita_game_resolution}" source "${source}")
+    set(registry_reset [=[    g_registry_dirty = false;
+
+    std::string path = registry_path();]=])
+    string(FIND "${source}" "${registry_reset}" registry_reset_at)
+    if(registry_reset_at LESS 0)
+      message(FATAL_ERROR "Vita registry reset marker missing")
+    endif()
+    set(vita_registry_defaults [=[    g_registry_dirty = false;
+    for (const char *key : {
+            R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD\WormsArmageddon\Options)",
+            R"(HKEY_LOCAL_MACHINE\Software\Team17SoftwareLTD\WormsArmageddon\Options)"}) {
+        auto &options = regstore()[key];
+        options.try_emplace("DisplayXSize", RegValue{4, {}, VITA_GAME_WIDTH, {}});
+        options.try_emplace("DisplayYSize", RegValue{4, {}, VITA_GAME_HEIGHT, {}});
+    }
+    auto &options = regstore()[R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD\WormsArmageddon\Options)"];
+    options.try_emplace("Renderer", RegValue{4, {}, 1, {}});
+    options.try_emplace("HardwareRendering", RegValue{4, {}, 0, {}});
+    options.try_emplace("WindowedMode", RegValue{4, {}, 0, {}});
+    options.try_emplace("UseVRAM", RegValue{4, {}, 1, {}});
+
+    std::string path = registry_path();]=])
+    string(REPLACE "${registry_reset}" "${vita_registry_defaults}" source "${source}")
     set(mmio_open_record "    mmios()[h] = MmioFile{fp, host, write || readwrite || create};")
     string(FIND "${source}" "${mmio_open_record}" mmio_open_at)
     if(mmio_open_at LESS 0)
