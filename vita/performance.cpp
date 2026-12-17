@@ -83,6 +83,7 @@ extern "C" { int vita_projection_call_trace = 0; }
 int vita_ai_indirect_trace = 0;
 int vita_ai_drop_trace = 0;
 int vita_ai_drop_mask = 0;
+int vita_ai_drop_path_mask = 0;
 uint32_t vita_ai_drop_mask_groups = 0;
 uint32_t vita_ai_drop_mask_hits = 0;
 int vita_focus_object_calls = 0;
@@ -3638,6 +3639,10 @@ void vita_read_perf_options(const char *writable_profile)
         }
         if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-short-score", "r")) {
             vita_ai_short_score = fgetc(option) == '1';
+            fclose(option);
+        }
+        if (FILE *option = fopen("ux0:data/WormsArmageddon/ai-drop-path-mask", "r")) {
+            vita_ai_drop_path_mask = fgetc(option) == '1';
             fclose(option);
         }
         if (FILE *option = fopen("ux0:data/WormsArmageddon/crate-landing-search", "r")) {

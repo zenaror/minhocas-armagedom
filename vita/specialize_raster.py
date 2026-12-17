@@ -409,6 +409,27 @@ def specialize_ai_drop_mask(source):
     return source.replace(begin, fast + begin).replace(no_hit, "vita_ai_drop_clear: ;\n" + no_hit)
 
 
+def specialize_ai_drop_path_mask(source):
+    begin = "void fn_0054dc40(X86 *RECOMP_CTX c) {"
+    group = "L_0054dd80: ;"
+    clear = "    c->r[1] = rd32((c->r[4] + 0x14u));  /* 0054de6b MOV ECX,dword ptr [ESP + 0x14] */"
+    if any(source.count(marker) != 1 for marker in (begin, group, clear)):
+        raise ValueError("unexpected translated drop path collision checks")
+    source = source.replace(begin, begin + """
+    const int use_path_mask = vita_ai_drop_path_mask && !vita_ai_drop_trace &&
+        !vita_ai_indirect_trace && vita_ai_mask_range(c->r[R_ESP], 4) &&
+        rd32(c->r[R_ESP]) == 0x0054e26du;""")
+    source = source.replace(group, group + """
+    if (use_path_mask) {
+        const int result = vita_try_ai_drop_path_mask(c);
+        if (result == 2)
+            goto L_0054dec3;
+        if (result == 1)
+            goto vita_ai_drop_path_clear;
+    }""")
+    return source.replace(clear, "vita_ai_drop_path_clear: ;\n" + clear)
+
+
 def specialize_ai_collision_neighborhood(source):
     beginning = "    c->r[5] = (c->r[7] + 0xfffffffcu);  /* 0054bed9 LEA EBP,[EDI + -0x4] */"
     clear = "    c->r[0] = rd32((c->r[4] + 0x18u));  /* 0054bf83 MOV EAX,dword ptr [ESP + 0x18] */"
@@ -742,6 +763,12 @@ def main(gen_dir, output_dir):
             headers.add("guest_division.h")
             headers.add("ai_mask_point.h")
             headers.add("ai_drop_mask.h")
+        if "void fn_0054dc40(X86 *RECOMP_CTX c) {" in source:
+            if "0054dc40" in files:
+                raise ValueError("duplicate AI drop path routine")
+            source = specialize_ai_drop_path_mask(source)
+            headers.add("ai_drop_path_mask.h")
+            files["0054dc40"] = chunk
         if "void fn_005b2b5d(X86 *RECOMP_CTX c) {" in source:
             source = specialize_entity_keyed_span(source)
             headers.add("entity_keyed_span.h")
@@ -769,7 +796,7 @@ def main(gen_dir, output_dir):
         if not output.exists() or output.read_text() != source:
             output.write_text(source)
         print(f"{chunk}|{output}")
-    if len(files) != len(PATCHES) + len(MATCH_ROUTINES) + 7:
+    if len(files) != len(PATCHES) + len(MATCH_ROUTINES) + 8:
         raise ValueError("the pinned translation is missing a Vita probe routine")
 
 
