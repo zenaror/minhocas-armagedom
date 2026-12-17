@@ -219,6 +219,15 @@ function(vita_probe_shims target original)
       message(FATAL_ERROR "Vita registry reset marker missing")
     endif()
     set(vita_registry_defaults [=[    g_registry_dirty = false;
+    regstore().try_emplace(R"(HKEY_CURRENT_USER\Software)");
+    regstore().try_emplace(R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD)");
+    regstore().try_emplace(R"(HKEY_LOCAL_MACHINE\Software)");
+    regstore().try_emplace(R"(HKEY_LOCAL_MACHINE\Software\Team17SoftwareLTD)");
+    regstore().try_emplace(R"(HKEY_LOCAL_MACHINE\Software\Team17SoftwareLTD\WormsArmageddon)");
+    auto &installation = regstore()[R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD\WormsArmageddon)"];
+    installation.try_emplace("PATH", RegValue{1, R"(C:\WormsArmageddon)", 0, {}});
+    auto &setup = regstore()[R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD\WormsArmageddon\Data)"];
+    setup.try_emplace("FirstRun", RegValue{4, {}, 1, {}});
     for (const char *key : {
             R"(HKEY_CURRENT_USER\Software\Team17SoftwareLTD\WormsArmageddon\Options)",
             R"(HKEY_LOCAL_MACHINE\Software\Team17SoftwareLTD\WormsArmageddon\Options)"}) {
@@ -231,6 +240,11 @@ function(vita_probe_shims target original)
     options.try_emplace("HardwareRendering", RegValue{4, {}, 0, {}});
     options.try_emplace("WindowedMode", RegValue{4, {}, 0, {}});
     options.try_emplace("UseVRAM", RegValue{4, {}, 1, {}});
+    options.try_emplace("AssistedVsync", RegValue{4, {}, 0, {}});
+    options.try_emplace("FrontendPaletteFix", RegValue{4, {}, 15, {}});
+    options.try_emplace("SlowFrontendWorkaround", RegValue{4, {}, 2, {}});
+    options.try_emplace("UseHardwareCursors", RegValue{4, {}, 1, {}});
+    options.try_emplace("Vsync", RegValue{4, {}, 0, {}});
 
     std::string path = registry_path();]=])
     string(REPLACE "${registry_reset}" "${vita_registry_defaults}" source "${source}")
