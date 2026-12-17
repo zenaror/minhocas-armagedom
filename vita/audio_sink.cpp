@@ -82,6 +82,9 @@ private:
     static constexpr int audio_thread_priority = 0x10000100;
     static constexpr int sample_rate = 48000;
     static constexpr unsigned block_frames = 512;
+    static constexpr unsigned output_block_count = 4;
+    using OutputBlock = std::array<int16_t, block_frames * 2>;
+    static_assert(sizeof(OutputBlock) % 64 == 0);
 
     static int16_t to_pcm(float sample)
     {
@@ -109,7 +112,8 @@ private:
     void process()
     {
         std::array<float, block_frames> left{}, right{};
-        alignas(64) std::array<int16_t, block_frames * 2> pcm{};
+        unsigned output_slot = 0;
+        unsigned queued_slots = 0;
         bool first = true;
         FILE *perf = vita_perf.enabled ? vita_open_perf_log(VitaPerfLog::audio, async_perf_) : nullptr;
         const bool log_async = vita_perf_log_is_async(VitaPerfLog::audio, perf);
@@ -127,6 +131,20 @@ private:
         while (running()) {
             cached_audio_block = false;
             const uint64_t entry = perf ? sceKernelGetSystemTimeWide() : 0;
+            // A successful submit can leave AudioOut reading from the submitted block.
+            if (queued_slots == output_block_count) {
+                const int remaining = sceAudioOutGetRestSample(port_);
+                constexpr int newer_frames = (output_block_count - 1) * block_frames;
+                if (remaining < 0 || remaining > newer_frames) {
+                    const int drained = sceAudioOutOutput(port_, nullptr);
+                    if (drained < 0) {
+                        report("drain_before_reuse_failed", drained);
+                        break;
+                    }
+                    queued_slots = 0;
+                }
+            }
+            auto &pcm = output_blocks_[output_slot];
             uint64_t mixed = entry;
             if (paused_) {
                 pcm.fill(0);
@@ -211,13 +229,22 @@ private:
                 report(first ? "first_submit" : "submit_failed", rc);
             if (rc < 0)
                 break;
+            output_slot = (output_slot + 1) % output_block_count;
+            if (queued_slots < output_block_count)
+                ++queued_slots;
             first = false;
+        }
+        if (queued_slots != 0) {
+            const int drained = sceAudioOutOutput(port_, nullptr);
+            if (drained < 0)
+                report("shutdown_drain_failed", drained);
         }
         if (perf)
             vita_close_perf_log(VitaPerfLog::audio, perf);
         running_ = false;
     }
 
+    alignas(64) std::array<OutputBlock, output_block_count> output_blocks_{};
     std::function<void(float *, float *, uint32_t)> render_;
     SceUID thread_ = -1;
     bool async_perf_ = false;
