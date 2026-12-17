@@ -11,3 +11,9 @@ Port nativo de Worms Armageddon para PS Vita em desenvolvimento. O port traduz o
 Veja [o guia do Vita](vita/README.md) para controles e diagnóstico e [o guia de arte da LiveArea](vita/livearea/README.md) para personalizar a bolha. O VPK distribui o port. Cada jogador fornece os arquivos do jogo da sua própria instalação.
 
 O trabalho parte do [wa-web](https://github.com/dogukanduran/wa-web) e usa o [recomp-kit](https://github.com/veritr1x/recomp-kit) como dependência de tradução e de compatibilidade Win32. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
+
+## Licença do port
+
+Os arquivos próprios do port em `vita/` são distribuídos sob a
+[MPL 2.0](vita/LICENSE). O [aviso de licença do port](vita/NOTICE) descreve
+as exceções, incluindo os shaders e a arte da LiveArea.
