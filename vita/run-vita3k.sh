@@ -22,6 +22,44 @@ fi
 if [[ ${WA_VITA_TRACE_RUNTIME:-0} == 1 ]]; then
   touch "$guest_dir/trace-runtime"
 fi
+if [[ ${WA_VITA_PERF:-0} == 1 ]]; then
+  touch "$guest_dir/perf-log"
+  if [[ ${WA_VITA_PERF_EXPORT_MCP:-0} == 1 ]]; then
+    export_dir="$guest_dir/../PluginDevVita/WormsArmageddon"
+    mkdir -p "$export_dir"
+    touch "$export_dir/perf-export-mcp"
+  fi
+  if [[ ${WA_VITA_PERF_PALETTE_SPANS:-0} == 1 ]]; then
+    touch "$guest_dir/perf-palette-spans"
+  fi
+  if [[ ${WA_VITA_PERF_FRAME_TRACE:-0} == 1 ]]; then
+    touch "$guest_dir/perf-frame-trace"
+    if [[ ${WA_VITA_PERF_MATCH_CALLS:-0} == 1 ]]; then
+      touch "$guest_dir/perf-match-calls"
+      if [[ ${WA_VITA_PERF_UPDATE_CLOCKS:-0} == 1 ]]; then
+        touch "$guest_dir/perf-update-clocks"
+      fi
+    fi
+  fi
+  if [[ ${WA_VITA_PERF_SPRITE_SPANS:-0} == 1 ]]; then
+    touch "$guest_dir/perf-sprite-spans"
+  fi
+  if [[ ${WA_VITA_PERF_OPAQUE_ROWS:-0} == 1 ]]; then
+    touch "$guest_dir/perf-opaque-rows"
+  fi
+  if [[ ${WA_VITA_PERF_SPRITE_LAYOUT:-0} == 1 ]]; then
+    touch "$guest_dir/perf-sprite-layout"
+  fi
+  if [[ ${WA_VITA_PERF_FAST_PRESENT:-0} == 1 ]]; then
+    touch "$guest_dir/perf-fast-present"
+  fi
+  if [[ ${WA_VITA_PERF_DIRECT_SURFACE:-0} == 1 ]]; then
+    touch "$guest_dir/perf-direct-surface"
+  fi
+  if [[ ${WA_VITA_PERF_SILENT:-0} == 1 ]]; then
+    touch "$guest_dir/perf-silent-output"
+  fi
+fi
 if (( $# == 2 )); then
   game_dir=$(realpath "$2")
   test -f "$game_dir/WA.exe"
