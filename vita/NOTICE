@@ -1,0 +1,13 @@
+PS Vita port licensing
+
+The original PS Vita port files in this directory are subject to the terms of
+the Mozilla Public License, v. 2.0. A copy of the MPL is included as LICENSE.
+You can also obtain one at https://mozilla.org/MPL/2.0/.
+
+The MPL covers the original port source, build scripts, configuration and
+documentation in vita/. It excludes vita/gxm_shaders/, which retains its
+libvita2d license, and the LiveArea artwork under vita/livearea/art/ and
+vita/livearea/modelos/. The MPL does not change any third-party notices or
+terms that apply to material incorporated in these files.
+
+See ../LICENSE and ../NOTICE for upstream code and game data.

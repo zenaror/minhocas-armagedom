@@ -13,6 +13,8 @@
 #include "memory.h"
 #include "imports.h"
 #ifdef __vita__
+#include "../vita/frame_trace.h"
+#include "../vita/indexed_present.h"
 #include "platform/os.h"
 #include <psp2/kernel/threadmgr.h>
 #endif
@@ -42,6 +44,12 @@ struct WaCoro {
 #ifdef __vita__
     SceUID caller_ready = sceKernelCreateSema("wa_coro_caller", 0, 0, 1, nullptr);
     SceUID worker_ready = sceKernelCreateSema("wa_coro_worker", 0, 0, 1, nullptr);
+    std::atomic<bool> trace_ready{false};
+    uint64_t trace_worker_start = 0;
+    uint64_t trace_worker_end = 0;
+    SceUID trace_worker_uid = -1;
+    uint32_t trace_worker_yield = 0;
+    VitaRunClockInterval trace_worker_clock;
 
     ~WaCoro() {
         if (caller_ready >= 0)
@@ -58,9 +66,32 @@ struct WaCoro {
             LOGW("wa_coro: failed to wait for turn %d, error %08x", next, (unsigned)rc);
             std::abort();
         }
+        if (vita_frame_trace_enabled && next == WORKER) {
+            // The caller consumes the previous sample before resuming us.
+            trace_ready.load(std::memory_order_acquire);
+            if (vita_update_clock_trace_enabled) {
+                const uint64_t query_start = sceKernelGetSystemTimeWide();
+                trace_worker_clock.begin = vita_trace_run_clock(trace_worker_uid);
+                trace_worker_start = sceKernelGetSystemTimeWide();
+                trace_worker_clock.query_us = trace_worker_start - query_start;
+            } else {
+                trace_worker_start = sceKernelGetSystemTimeWide();
+            }
+            vita_trace_ai_worker_turn(trace_worker_start);
+            trace_worker_yield = 0;
+        }
     }
 
     void pass_turn(Turn next) {
+        if (vita_frame_trace_enabled && next == CALLER) {
+            trace_worker_end = sceKernelGetSystemTimeWide();
+            vita_trace_ai_worker_yield(trace_worker_end);
+            if (vita_update_clock_trace_enabled) {
+                trace_worker_clock.end = vita_trace_run_clock(trace_worker_uid);
+                trace_worker_clock.query_us += sceKernelGetSystemTimeWide() - trace_worker_end;
+            }
+            trace_ready.store(true, std::memory_order_release);
+        }
         const int rc = sceKernelSignalSema(next == CALLER ? caller_ready : worker_ready, 1);
         if (rc < 0) {
             LOGW("wa_coro: failed to pass turn %d, error %08x", next, (unsigned)rc);
@@ -105,6 +136,10 @@ std::shared_ptr<WaCoro> find_coro(uint32_t addr) {
 }
 
 void coro_worker_main(std::shared_ptr<WaCoro> co, uint32_t run_fn) {
+#ifdef __vita__
+    if (vita_frame_trace_enabled)
+        co->trace_worker_uid = sceKernelGetThreadId();
+#endif
     co->wait_for_turn(WaCoro::WORKER);
 
     LOGV("wa_coro: start coro=%08x fn=%08x", co->coro_addr, run_fn);
@@ -257,8 +292,34 @@ void hook_coro_resume(X86 *c, uint32_t /*index*/) {
         wr32(coro + 0xb8u, 1u);
     }
 
+#ifdef __vita__
+    vita_p8_handoff();
+    const bool trace = vita_frame_trace_enabled;
+    const uint64_t sent = trace ? sceKernelGetSystemTimeWide() : 0;
+#endif
     co->pass_turn(WaCoro::WORKER);
+#ifdef __vita__
+    const uint64_t wait_start = trace ? sceKernelGetSystemTimeWide() : 0;
+#endif
     co->wait_for_turn(WaCoro::CALLER);
+#ifdef __vita__
+    if (trace) {
+        const uint64_t resumed = sceKernelGetSystemTimeWide();
+        const bool ready = co->trace_ready.load(std::memory_order_acquire);
+        if (ready && sent <= co->trace_worker_start && co->trace_worker_start <= co->trace_worker_end &&
+                co->trace_worker_end <= resumed) {
+            vita_trace_coro_exchange({co->trace_worker_start - sent,
+                co->trace_worker_end - co->trace_worker_start,
+                resumed - co->trace_worker_end, resumed - wait_start,
+                co->trace_worker_uid, co->trace_worker_yield, co->trace_worker_start, co->trace_worker_end,
+                co->trace_worker_clock});
+        } else {
+            vita_trace_coro_unmeasured(sent, resumed);
+        }
+        if (ready)
+            co->trace_ready.store(false, std::memory_order_release);
+    }
+#endif
 
     wr32(coro + 0xb8u, 0u);
     if (co->finished) {
@@ -294,6 +355,10 @@ void hook_coro_yield(X86 *c, uint32_t /*index*/) {
         return;
     }
 
+#ifdef __vita__
+    if (vita_frame_trace_enabled)
+        co->trace_worker_yield = ret_eip;
+#endif
     co->pass_turn(WaCoro::CALLER);
     co->wait_for_turn(WaCoro::WORKER);
     recomp_return(c);

@@ -7,6 +7,7 @@
 #include "../../../kit/platform/os.h"
 #include "../../../kit/runtime/x86.h"
 #include "pop_mod_api.h"
+#include "wa_palette_pixels.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,12 +16,6 @@ POP_MOD_DECLARE_ABI();
 static int verify;
 static int failed;
 
-static uint32_t load32(const void *p) {
-  uint32_t v;
-  memcpy(&v, p, sizeof v);
-  return v;
-}
-static void store32(void *p, uint32_t v) { memcpy(p, &v, sizeof v); }
 static int overlaps(uint32_t a, uint32_t n, uint32_t b, uint32_t m) {
   return (uint64_t)a < (uint64_t)b + m && (uint64_t)b < (uint64_t)a + n;
 }
@@ -70,11 +65,11 @@ static void expand(const PopModApi *api, pop_cpu_v1 *cpu,
       api->guest_ptr(api, cpu->esp - 16, 40, &stack_ptr) != POP_OK)
     goto original;
   uint8_t *stack = (uint8_t *)stack_ptr + 16;
-  w = load32(stack + 4);
-  sp = load32(stack + 8);
-  dst = load32(stack + 12);
-  dp = load32(stack + 16);
-  pal = load32(stack + 20);
+  w = wa_palette_load32(stack + 4);
+  sp = wa_palette_load32(stack + 8);
+  dst = wa_palette_load32(stack + 12);
+  dp = wa_palette_load32(stack + 16);
+  pal = wa_palette_load32(stack + 20);
   if (!w || w > 16384 || sp < w || dp < w * 4 || sp > INT32_MAX ||
       dp > INT32_MAX)
     goto original;
@@ -120,8 +115,7 @@ static void expand(const PopModApi *api, pop_cpu_v1 *cpu,
   for (uint32_t y = 0; y < h; ++y) {
     const uint8_t *source = (const uint8_t *)src_ptr + (size_t)y * sp;
     uint8_t *destination = (uint8_t *)dst_ptr + (size_t)y * dp;
-    for (uint32_t x = 0; x < w; ++x)
-      store32(destination + x * 4, load32((uint8_t *)pal_ptr + source[x] * 4));
+    wa_palette_pixels(source, destination, (const uint8_t *)pal_ptr, w);
     /* Raw palette stores must publish the same dirty spans as guest wr32.
      * DirectDraw Unlock uses these spans to discover and upload changed pixels.
      * An armed watchpoint takes the original path for per-store diagnostics.
@@ -147,7 +141,7 @@ static void expand(const PopModApi *api, pop_cpu_v1 *cpu,
      * exclusive in one invocation. Then restore the entry and delegate.
      * The original overwrites every output pixel, leaving its result live.
      */
-    cpu->eip = load32(stack);
+    cpu->eip = wa_palette_load32(stack);
     cpu->esp += 24;
     reference = *cpu;
     memcpy(reference_pixels, dst_ptr, dn);

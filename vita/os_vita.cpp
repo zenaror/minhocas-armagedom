@@ -1,4 +1,6 @@
 #include "platform/os.h"
+#include "performance.h"
+#include "replay_probe.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -32,7 +34,10 @@ OsThread *os_thread_create(void *(*fn)(void *), void *arg, size_t stack_bytes)
         free(thread);
         return nullptr;
     }
-    int rc = stack_bytes ? pthread_attr_setstacksize(&attributes, stack_bytes) : 0;
+    // With an initialized attribute and no explicit size, Vita pthreads can
+    // get a 4 KiB stack. The file-resolution path alone can exceed that.
+    constexpr size_t default_stack_bytes = 64 * 1024;
+    int rc = pthread_attr_setstacksize(&attributes, stack_bytes ? stack_bytes : default_stack_bytes);
     if (rc == 0)
         rc = pthread_create(&thread->handle, &attributes, fn, arg);
     pthread_attr_destroy(&attributes);
@@ -114,6 +119,7 @@ static void fill_stat(const struct stat &st, OsStat *out)
 
 int os_stat(const char *path, OsStat *out)
 {
+    VitaReplayIoGuard guard;
     struct stat st;
     if (stat(path, &st) < 0)
         return -1;
@@ -123,8 +129,16 @@ int os_stat(const char *path, OsStat *out)
 
 int os_lstat(const char *path, OsStat *out) { return os_stat(path, out); }
 int os_mkdir(const char *path) { return mkdir(path, 0755); }
-int os_rename(const char *from, const char *to) { return rename(from, to); }
-int os_unlink(const char *path) { return unlink(path); }
+int os_rename(const char *from, const char *to)
+{
+    VitaReplayIoGuard guard;
+    return rename(from, to);
+}
+int os_unlink(const char *path)
+{
+    VitaReplayIoGuard guard;
+    return unlink(path);
+}
 int os_rmdir(const char *path) { return rmdir(path); }
 int os_getcwd(char *buf, size_t cap) { return getcwd(buf, cap) ? 0 : -1; }
 int os_chdir(const char *path) { return chdir(path); }
@@ -219,18 +233,55 @@ int os_wait(int64_t, int *) { return -1; }
 
 int os_fd_open(const char *path, int flags)
 {
+    VitaReplayIoGuard guard;
     int native = flags & 3;
     if (flags & OS_O_CREAT) native |= O_CREAT;
     if (flags & OS_O_EXCL) native |= O_EXCL;
     if (flags & OS_O_TRUNC) native |= O_TRUNC;
-    return open(path, native, 0644);
+    const int fd = open(path, native, 0644);
+    if ((flags & 3) != OS_O_RDONLY)
+        vita_replay_register_fd(path, fd);
+    return fd;
 }
 
-int64_t os_fd_read(int fd, void *buf, size_t n) { return read(fd, buf, n); }
+static bool replay_file_failed(int fd)
+{
+    const int error = vita_replay_fd_error(fd);
+    if (!error)
+        return false;
+    errno = error;
+    return true;
+}
+
+int64_t os_fd_read(int fd, void *buf, size_t n)
+{
+    VitaReplayIoGuard guard;
+    return replay_file_failed(fd) ? -1 : read(fd, buf, n);
+}
 int os_fd_reads_may_block() { return 1; }
-int64_t os_fd_write(int fd, const void *buf, size_t n) { return write(fd, buf, n); }
+int64_t os_fd_write(int fd, const void *buf, size_t n)
+{
+    VitaPerfScope measurement(VitaPerfPhase::file_write);
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return -1;
+    if (vita_replay_try_queue(fd, buf, n))
+        return n;
+    if (!vita_write_trace_enabled || !vita_perf_main)
+        return write(fd, buf, n);
+    const uint64_t begin = sceKernelGetSystemTimeWide();
+    const int64_t written = write(fd, buf, n);
+    const int saved_errno = errno;
+    vita_trace_write(fd, n, written, written < 0 ? saved_errno : 0,
+                     sceKernelGetSystemTimeWide() - begin);
+    errno = saved_errno;
+    return written;
+}
 int64_t os_fd_seek(int fd, int64_t offset, int whence)
 {
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return -1;
     const auto native = static_cast<off_t>(offset);
     if (native != offset) {
         errno = EOVERFLOW;
@@ -239,12 +290,38 @@ int64_t os_fd_seek(int fd, int64_t offset, int whence)
     return lseek(fd, native, whence);
 }
 
-int os_fd_close(int fd) { return close(fd); }
-int os_fd_dup(int fd) { return dup(fd); }
-int os_fd_fsync(int fd) { return fsync(fd); }
+int os_fd_close(int fd)
+{
+    VitaReplayIoGuard guard;
+    const int error = vita_replay_fd_error(fd);
+    const int result = close(fd);
+    vita_replay_unregister_fd(fd, result < 0 ? (errno ? errno : EIO) : 0);
+    if (error) {
+        errno = error;
+        return -1;
+    }
+    return result;
+}
+int os_fd_dup(int fd)
+{
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return -1;
+    vita_replay_prevent_alias(fd);
+    return dup(fd);
+}
+int os_fd_fsync(int fd)
+{
+    VitaPerfScope measurement(VitaPerfPhase::file_sync);
+    VitaReplayIoGuard guard;
+    return replay_file_failed(fd) ? -1 : fsync(fd);
+}
 
 int os_fd_truncate(int fd, int64_t length)
 {
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return -1;
     const auto native = static_cast<off_t>(length);
     if (native != length) {
         errno = EOVERFLOW;
@@ -255,6 +332,9 @@ int os_fd_truncate(int fd, int64_t length)
 
 int os_fd_stat(int fd, OsStat *out)
 {
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return -1;
     struct stat st;
     if (fstat(fd, &st) < 0)
         return -1;
@@ -262,7 +342,14 @@ int os_fd_stat(int fd, OsStat *out)
     return 0;
 }
 
-void *os_fdopen(int fd, const char *mode) { return fdopen(fd, mode); }
+void *os_fdopen(int fd, const char *mode)
+{
+    VitaReplayIoGuard guard;
+    if (replay_file_failed(fd))
+        return nullptr;
+    vita_replay_prevent_alias(fd);
+    return fdopen(fd, mode);
+}
 
 int os_exe_path(char *buf, size_t cap)
 {
@@ -302,6 +389,7 @@ uint64_t os_wall_time_us()
 
 void os_sleep_us(uint64_t us)
 {
+    VitaPerfScope measurement(VitaPerfPhase::native_delay);
     while (us > UINT32_MAX) {
         sceKernelDelayThread(UINT32_MAX);
         us -= UINT32_MAX;

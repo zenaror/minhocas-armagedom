@@ -163,6 +163,7 @@ void k_WriteProfileStringA(X86 *c) { // (app, key, string)
     call_import(c, "ADVAPI32.dll", "RegCloseKey", {hk});
     set_eax(c, rc == 0 ? 1 : 0);
 }
+#ifndef __vita__
 void k_GetPrivateProfileIntA(X86 *c) { set_eax(c, arg(c, 2)); }
 void k_GetPrivateProfileStringA(X86 *c) {
     std::string def = arg(c, 2) ? gm_str(arg(c, 2)) : "";
@@ -174,6 +175,8 @@ void k_GetPrivateProfileStringA(X86 *c) {
     gm_put_str(dst, def.c_str(), sz);
     set_eax(c, uint32_t(std::min<size_t>(def.size(), sz - 1)));
 }
+
+#endif
 
 // Global atoms: process-local table; integer atoms pass through.
 std::map<uint16_t, std::string> &global_atoms() {
@@ -336,8 +339,11 @@ const ImportShim g_shims[] = {
     {"KERNEL32.dll", "GetProfileIntA", 3, k_GetProfileIntA},
     {"KERNEL32.dll", "WriteProfileStringA", 3, k_WriteProfileStringA},
     {"KERNEL32.dll", "WriteProfileSectionA", 2, ret1},
+    // Vita provides the file-backed ANSI readers in its runtime.
+#ifndef __vita__
     {"KERNEL32.dll", "GetPrivateProfileIntA", 4, k_GetPrivateProfileIntA},
     {"KERNEL32.dll", "GetPrivateProfileStringA", 6, k_GetPrivateProfileStringA},
+#endif
     {"KERNEL32.dll", "WritePrivateProfileStringA", 4, ret1},
     {"KERNEL32.dll", "GlobalAddAtomA", 1, k_GlobalAddAtomA},
     {"KERNEL32.dll", "GlobalFindAtomA", 1, k_GlobalFindAtomA},
