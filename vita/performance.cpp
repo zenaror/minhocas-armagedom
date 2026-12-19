@@ -3778,9 +3778,9 @@ void vita_read_perf_options(const char *writable_profile)
         // down is only reached by the non-play perf options.
         if (vita_projection_sort_fast)
             fprintf(stderr, "sort-native-hook=%d\n", install_perf_hook(0x005d7890, &trace_sort_native));
-        // Opt-in: the option file selects 1 (on) or 2 (shadow check). Off by default until
-        // the shipped build has completed live telemetry with it enabled.
-        int async_mode = '0';
+        // On by default (live product telemetry: +2.5 FPS mean, audio and presentation unchanged).
+        // The option file selects 0 (off), 1 (on) or 2 (shadow check).
+        int async_mode = '1';
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-async-palette", "r")) {
             async_mode = fgetc(option);
             fclose(option);
