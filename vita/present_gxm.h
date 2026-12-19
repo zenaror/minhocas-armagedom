@@ -8,6 +8,7 @@ struct VitaGxmTiming {
     uint64_t finish = 0;
 };
 
+extern bool vita_gxm_indexed_reference;
 int vita_gxm_init(void *framebuffers, unsigned slot_bytes, bool allow_indexed, bool allow_queue);
 enum { vita_gxm_retry_readback = 1, vita_gxm_queued = 2, vita_gxm_queue_failed = -3 };
 struct VitaGxmIndexedInput {
