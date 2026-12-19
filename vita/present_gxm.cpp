@@ -144,6 +144,31 @@ Readback readback_expected(const uint8_t *source, int pitch)
     return pixels;
 }
 
+Readback readback_expected_indexed(const VitaGxmIndexedInput &input)
+{
+    Readback pixels{};
+    auto sample = [&](unsigned x, unsigned y) {
+        const unsigned source_x = (2 * x + 1) * width / (2 * output_width);
+        const unsigned source_y = (2 * y + 1) * height / (2 * output_height);
+        const uint32_t lut = input.palette[input.pixels[source_y * input.pitch + source_x]];
+        return ReadbackPixel{(top + y) * screen_width + left + x,
+            0xff000000u | ((lut & 0xffu) << 16) | (lut & 0xff00u) | ((lut >> 16) & 0xffu)};
+    };
+    if (VITA_ASPECT_PROBE) {
+        pixels[0] = sample(screen_width - 1, 0);
+        pixels[1] = sample(0, screen_height - 1);
+    } else {
+        pixels[0] = {0, 0xff000000};
+        pixels[1] = {screen_width * screen_height - 1, 0xff000000};
+    }
+    size_t i = 2;
+    for (unsigned y : {0u, 91u, output_height - 1}) {
+        for (unsigned x : {0u, 187u, output_width - 1})
+            pixels[i++] = sample(x, y);
+    }
+    return pixels;
+}
+
 bool verify_pixels(unsigned slot, const Readback &expected)
 {
     const auto *out = scanout_slots[slot];
@@ -386,6 +411,8 @@ int vita_gxm_init(void *framebuffers, unsigned slot_bytes, bool allow_indexed, b
     return rc;
 }
 
+bool vita_gxm_indexed_reference;
+
 int vita_gxm_copy(unsigned slot, const uint8_t *source, int pitch, VitaGxmTiming &timing,
                   const VitaGxmIndexedInput *indexed, bool enqueue)
 {
@@ -441,7 +468,8 @@ int vita_gxm_copy(unsigned slot, const uint8_t *source, int pitch, VitaGxmTiming
         if (++queue.generation == 0)
             ++queue.generation;
         notification = {queue.notification_address, queue.generation};
-        queue.expected = readback_expected(source, pitch);
+        queue.expected = indexed && vita_gxm_indexed_reference ? readback_expected_indexed(*indexed)
+            : readback_expected(source, pitch);
     }
     const int end = sceGxmEndScene(context, nullptr, notification.address ? &notification : nullptr);
     const uint64_t submitted = sceKernelGetSystemTimeWide();
@@ -466,7 +494,8 @@ int vita_gxm_copy(unsigned slot, const uint8_t *source, int pitch, VitaGxmTiming
     auto &verified_format = verified[bool(indexed)][slot];
     auto &retried_format = retried_readback[bool(indexed)][slot];
     if (indexed || !verified_format) {
-        if (verify_pixels(slot, readback_expected(source, pitch))) {
+        if (verify_pixels(slot, indexed && vita_gxm_indexed_reference ? readback_expected_indexed(*indexed)
+                : readback_expected(source, pitch))) {
             verified_format = true;
         } else {
             if (verified_format || retried_format)

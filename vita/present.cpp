@@ -5,6 +5,7 @@
 #include "menu_keyboard.h"
 #include "frame_trace.h"
 #include "indexed_present.h"
+#include "palette_pixels.h"
 #include "perf_log_export.h"
 #include "performance.h"
 #include "present_gxm.h"
@@ -21,10 +22,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <malloc.h>
 #include <memory>
 #include <new>
 #include <psp2/display.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/threadmgr.h>
 
 bool vita_probe_indexed_present;
 
@@ -793,6 +796,238 @@ void vita_p8_end_present()
     p8_frame.stage = P8Frame::Stage::empty;
 }
 
+
+// Asynchronous palette expansion (opt-in, perf-async-palette). The 32-bit RGB
+// copy of the P8 frame is dead data for the P8 presenter, so a worker expands
+// a private snapshot of the indices while the guest continues. Every RGB reader
+// waits first. Mode 2 runs the original converter and checks the predicted
+// return state and RGB bytes without changing the result.
+bool vita_install_perf_hook(uint32_t address, void (*observer)(X86 *, uint32_t));
+namespace {
+struct AsyncPalette {
+    int mode = 0;
+    SceUID thread = -1, work = -1;
+    uint8_t *snapshot = nullptr;
+    alignas(8) uint32_t palette[256];
+    uint8_t *destination = nullptr;
+    unsigned destination_pitch = 0;
+    std::atomic<uint32_t> submitted{0}, completed{0};
+    std::atomic<bool> barrier_installed{false};
+    unsigned jobs = 0, fallbacks = 0, shadow_checked = 0, shadow_state_mismatch = 0, shadow_pixel_mismatch = 0,
+        waits = 0;
+    uint64_t wait_us = 0;
+} async_palette;
+
+#if defined(__arm__)
+__attribute__((noinline)) uint32_t async_palette_row_stm(const uint8_t *src, uint8_t *dst, const uint8_t *lut, uint32_t count)
+{
+    uint32_t groups = count / 4;
+    uint32_t last = 0;
+    if (groups) {
+        __asm__ volatile(
+            "1:\n"
+            "ldrb r4, [%[src]]\n"
+            "ldrb r5, [%[src], #1]\n"
+            "ldrb r6, [%[src], #2]\n"
+            "ldrb r7, [%[src], #3]\n"
+            "add %[src], %[src], #4\n"
+            "ldr r4, [%[lut], r4, lsl #2]\n"
+            "ldr r5, [%[lut], r5, lsl #2]\n"
+            "ldr r6, [%[lut], r6, lsl #2]\n"
+            "ldr r7, [%[lut], r7, lsl #2]\n"
+            "stmia %[dst]!, {r4-r7}\n"
+            "subs %[groups], %[groups], #1\n"
+            "bne 1b\n"
+            "mov %[last], r7\n"
+            : [src] "+&r"(src), [dst] "+&r"(dst), [groups] "+&r"(groups), [last] "=&r"(last)
+            : [lut] "r"(lut) : "r4", "r5", "r6", "r7", "cc", "memory");
+    }
+    const unsigned tail = count & 3;
+    return tail ? wa_palette_pixels(src, dst, lut, tail) : last;
+}
+#endif
+
+void async_palette_expand(const uint8_t *snapshot, uint8_t *destination, unsigned pitch, const uint8_t *lut)
+{
+    for (int y = 0; y < indexed_height; ++y) {
+        const uint8_t *in = snapshot + static_cast<size_t>(y) * indexed_width;
+        uint8_t *out = destination + static_cast<size_t>(y) * pitch;
+#if defined(__arm__)
+        if (!(reinterpret_cast<uintptr_t>(out) & 3u))
+            async_palette_row_stm(in, out, lut, indexed_width);
+        else
+#endif
+            vita_palette_pixels(in, out, lut, indexed_width);
+    }
+}
+
+int async_palette_thread(SceSize, void *)
+{
+    for (;;) {
+        if (sceKernelWaitSema(async_palette.work, 1, nullptr) < 0)
+            break;
+        async_palette_expand(async_palette.snapshot, async_palette.destination, async_palette.destination_pitch,
+            reinterpret_cast<const uint8_t *>(async_palette.palette));
+        async_palette.completed.fetch_add(1, std::memory_order_release);
+    }
+    return 0;
+}
+
+// Same count of taken back edges as the translated 005a2020 loops, with the
+// same reset-and-poll rule as RECOMP_BACKEDGE.
+void async_palette_backedges(X86 *cpu)
+{
+    uint64_t edges = uint64_t(indexed_height) * (indexed_width - 1) + (indexed_height - 1);
+    while (edges) {
+        const uint32_t room = 4096u - cpu->backedge_count;
+        if (edges >= room) {
+            edges -= room;
+            cpu->backedge_count = 0;
+            recomp_backedge_poll();
+        } else {
+            cpu->backedge_count += static_cast<uint32_t>(edges);
+            edges = 0;
+        }
+    }
+}
+
+void async_palette_barrier_hook(X86 *cpu, uint32_t index)
+{
+    vita_async_palette_wait();
+    recomp_base_ptrs[index](cpu);
+}
+} // namespace
+
+extern "C" void vita_async_palette_wait(void)
+{
+    const uint32_t target = async_palette.submitted.load(std::memory_order_relaxed);
+    if (async_palette.completed.load(std::memory_order_acquire) == target)
+        return;
+    const uint64_t start = sceKernelGetSystemTimeWide();
+    while (async_palette.completed.load(std::memory_order_acquire) != target)
+        sceKernelDelayThread(50);
+    ++async_palette.waits;
+    async_palette.wait_us += sceKernelGetSystemTimeWide() - start;
+}
+
+bool vita_async_palette_configure(int mode)
+{
+    if (mode != 1 && mode != 2)
+        return false;
+    async_palette.snapshot = static_cast<uint8_t *>(memalign(32, indexed_width * indexed_height));
+    async_palette.work = sceKernelCreateSema("wa_palette_work", 0, 0, 1, nullptr);
+    if (!async_palette.snapshot || async_palette.work < 0)
+        return false;
+    async_palette.thread = sceKernelCreateThread("wa_palette", async_palette_thread, 0x10000100, SCE_KERNEL_64KiB,
+        0, 0, nullptr);
+    if (async_palette.thread < 0 || sceKernelStartThread(async_palette.thread, 0, nullptr) < 0)
+        return false;
+    async_palette.mode = mode;
+    vita_gxm_indexed_reference = true;
+    fprintf(stderr, "async-palette mode=%d\n", mode);
+    return true;
+}
+
+void vita_async_palette_report(FILE *log)
+{
+    if (!async_palette.mode)
+        return;
+    fprintf(log, " async_palette_mode=%d async_palette_jobs=%u async_palette_fallbacks=%u async_palette_waits=%u "
+        "async_palette_wait_us=%llu async_palette_shadow=%u async_palette_state_mismatch=%u "
+        "async_palette_pixel_mismatch=%u", async_palette.mode, async_palette.jobs, async_palette.fallbacks,
+        async_palette.waits, static_cast<unsigned long long>(async_palette.wait_us), async_palette.shadow_checked,
+        async_palette.shadow_state_mismatch, async_palette.shadow_pixel_mismatch);
+    async_palette.jobs = async_palette.fallbacks = async_palette.waits = 0;
+    async_palette.wait_us = 0;
+}
+
+// Installed on the guest palette converter 005a2020 (RET 0x14).
+void vita_p8_async_hook(X86 *cpu, uint32_t index)
+{
+    auto original = [&] { recomp_base_ptrs[index](cpu); };
+    const uint32_t sp = cpu->r[R_ESP];
+    if (!async_palette.mode || !p8_same_turn(cpu, P8Frame::Stage::palette_call) || recomp_slow_calls ||
+            g_watch_len || g_dirty_count || cpu->eflags_df || !p8_guest_range(sp, 24) ||
+            rd32(sp) != indexed_call_return || cpu->r[R_EAX] != indexed_height || rd32(sp + 4) != indexed_width ||
+            cpu->r[R_ECX] != static_cast<uint32_t>(p8_frame.input.pixels - RECOMP_GUEST_BASE) ||
+            rd32(sp + 8) != p8_frame.input.pitch || rd32(sp + 12) != p8_frame.target ||
+            rd32(sp + 16) != p8_frame.target_pitch || (rd32(sp + 20) & 3u)) {
+        ++async_palette.fallbacks;
+        original();
+        return;
+    }
+    const uint32_t source = cpu->r[R_ECX], source_pitch = rd32(sp + 8), target = rd32(sp + 12),
+        target_pitch = rd32(sp + 16), lut = rd32(sp + 20), return_pc = rd32(sp);
+    const uint32_t saved[8] = {cpu->r[0], cpu->r[1], cpu->r[2], cpu->r[3], cpu->r[4], cpu->r[5], cpu->r[6], cpu->r[7]};
+    if (!async_palette.barrier_installed.exchange(true)) {
+        // Lock of the wrapper class (vtable 0x676b90 slot 0x44) is the only
+        // DirectDraw route that exposes the RGB backing again.
+        fprintf(stderr, "async-palette barrier-hook=%d\n",
+            vita_install_perf_hook(rd32(0x00676b90u + 0x44u), &async_palette_barrier_hook));
+    }
+    vita_async_palette_wait();
+    const uint8_t *base = RECOMP_GUEST_BASE;
+    if (async_palette.mode == 2) {
+        original();
+        const uint32_t predicted_eax = target + (indexed_height - 1) * target_pitch + indexed_width * 4u;
+        const uint32_t predicted_ecx = source + (indexed_height - 1) * source_pitch + indexed_width;
+        const bool state_ok = cpu->r[R_EAX] == predicted_eax && cpu->r[R_ECX] == predicted_ecx &&
+            cpu->r[R_EDX] == indexed_width && cpu->r[R_EBX] == saved[R_EBX] && cpu->r[R_ESI] == saved[R_ESI] &&
+            cpu->r[R_EDI] == saved[R_EDI] && cpu->r[R_EBP] == saved[R_EBP] && cpu->r[R_ESP] == sp + 24 &&
+            cpu->eip == return_pc;
+        ++async_palette.shadow_checked;
+        if (!state_ok) {
+            if (++async_palette.shadow_state_mismatch <= 3)
+                fprintf(stderr, "async-palette state mismatch eax=%08x/%08x ecx=%08x/%08x edx=%08x ebx=%08x/%08x "
+                    "esi=%08x/%08x edi=%08x/%08x ebp=%08x/%08x esp=%08x/%08x eip=%08x/%08x\n",
+                    cpu->r[R_EAX], predicted_eax, cpu->r[R_ECX], predicted_ecx, cpu->r[R_EDX], cpu->r[R_EBX],
+                    saved[R_EBX], cpu->r[R_ESI], saved[R_ESI], cpu->r[R_EDI], saved[R_EDI], cpu->r[R_EBP],
+                    saved[R_EBP], cpu->r[R_ESP], sp + 24, cpu->eip, return_pc);
+        }
+        // The guest source still holds the same indices: expand privately and compare.
+        for (int y = 0; y < indexed_height; ++y)
+            memcpy(async_palette.snapshot + static_cast<size_t>(y) * indexed_width,
+                base + source + static_cast<size_t>(y) * source_pitch, indexed_width);
+        static uint8_t *scratch;
+        if (!scratch)
+            scratch = static_cast<uint8_t *>(memalign(32, indexed_height * indexed_width * 4u));
+        if (scratch) {
+            async_palette_expand(async_palette.snapshot, scratch, indexed_width * 4u, base + lut);
+            bool same = true;
+            for (int y = 0; y < indexed_height && same; ++y)
+                same = !memcmp(scratch + static_cast<size_t>(y) * indexed_width * 4u,
+                    base + target + static_cast<size_t>(y) * target_pitch, indexed_width * 4u);
+            if (!same)
+                ++async_palette.shadow_pixel_mismatch;
+        }
+        return;
+    }
+    for (int y = 0; y < indexed_height; ++y)
+        memcpy(async_palette.snapshot + static_cast<size_t>(y) * indexed_width,
+            base + source + static_cast<size_t>(y) * source_pitch, indexed_width);
+    memcpy(async_palette.palette, base + lut, sizeof async_palette.palette);
+    async_palette.destination = const_cast<uint8_t *>(RECOMP_GUEST_BASE) + target;
+    async_palette.destination_pitch = target_pitch;
+    ++async_palette.jobs;
+    async_palette.submitted.fetch_add(1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    sceKernelSignalSema(async_palette.work, 1);
+
+    // State the translated converter leaves at its return, without the
+    // instruction-level scratch it spills below ESP.
+    wr32(sp + 20, 0);
+    cpu->r[R_EAX] = target + (indexed_height - 1) * target_pitch + indexed_width * 4u;
+    cpu->r[R_ECX] = source + (indexed_height - 1) * source_pitch + indexed_width;
+    cpu->r[R_EDX] = indexed_width;
+    cpu->eflags_zf = 1;
+    cpu->eflags_cf = cpu->eflags_sf = cpu->eflags_of = cpu->eflags_af = 0;
+    cpu->eflags_pf = 1;
+    cpu->eip = return_pc;
+    cpu->r[R_ESP] = sp + 24;
+    async_palette_backedges(cpu);
+    recomp_return(cpu);
+}
+
 void vita_capture_indexed_input(const X86 &cpu)
 {
     const uint32_t sp = cpu.r[R_ESP];
@@ -948,8 +1183,10 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
         } else if (p8_selected) {
             ++gxm_window.p8_ineligible;
         }
-        if (!indexed)
+        if (!indexed) {
+            vita_async_palette_wait();
             gxm_copy_rc = vita_gxm_copy(back_buffer, source, pitch, timing);
+        }
         gxm_copied = gxm_copy_rc == 0;
         if (gxm_copied) {
             gxm_window.staging.add(timing.staging);
@@ -967,6 +1204,8 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             std::fill_n(target, screen_width * screen_height, black);
         }
     }
+    if (!gxm_copied)
+        vita_async_palette_wait();
     if (fast_copy && !gxm_copied) {
         const int offset = y_offset * screen_width + x_offset;
         bool paused = false;
