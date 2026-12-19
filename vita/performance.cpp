@@ -3774,6 +3774,19 @@ void vita_read_perf_options(const char *writable_profile)
             vita_ai_native_trajectory, vita_ai_short_score, vita_crate_landing_search,
             vita_ai_drop_path_mask, vita_replay_queue_active());
         vita_frame_trace_enabled = vita_perf.enabled;
+        // The play profile returns here, so its hooks must be installed here: the code further
+        // down is only reached by the non-play perf options.
+        if (vita_projection_sort_fast)
+            fprintf(stderr, "sort-native-hook=%d\n", install_perf_hook(0x005d7890, &trace_sort_native));
+        // Opt-in: the option file selects 1 (on) or 2 (shadow check). Off by default until
+        // the shipped build has completed live telemetry with it enabled.
+        int async_mode = '0';
+        if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-async-palette", "r")) {
+            async_mode = fgetc(option);
+            fclose(option);
+        }
+        if ((async_mode == '1' || async_mode == '2') && vita_async_palette_configure(async_mode - '0'))
+            fprintf(stderr, "async-palette-hook=%d\n", install_perf_hook(0x005a2020, &vita_p8_async_hook));
         return;
     }
     if (!vita_perf.enabled)
@@ -3922,17 +3935,6 @@ void vita_read_perf_options(const char *writable_profile)
             alternate_entity_keyed_span = mode == '2';
         }
     }
-    if (play_profile) {
-        // Opt-in: the option file selects 1 (on) or 2 (shadow check). Off by default until
-        // the shipped build has completed live telemetry with it enabled.
-        int mode = '0';
-        if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-async-palette", "r")) {
-            mode = fgetc(option);
-            fclose(option);
-        }
-        if ((mode == '1' || mode == '2') && vita_async_palette_configure(mode - '0'))
-            fprintf(stderr, "async-palette-hook=%d\n", install_perf_hook(0x005a2020, &vita_p8_async_hook));
-    }
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-projection-sort", "r")) {
         const int mode = fgetc(option);
         fclose(option);
@@ -3942,8 +3944,6 @@ void vita_read_perf_options(const char *writable_profile)
             alternate_projection_sort = mode == '2';
         }
     }
-    if (play_profile && vita_projection_sort_fast)
-        install_perf_hook(0x005d7890, &trace_sort_native);
     if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-sprite-work", "r")) {
         vita_sprite_work_enabled = fgetc(option) == '1';
         fclose(option);
