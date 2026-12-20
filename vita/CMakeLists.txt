@@ -55,6 +55,7 @@ if(POP_REAL_GEN)
     list(APPEND translated_sources "${specialized}")
   endforeach()
   set_property(TARGET recomp_gen PROPERTY SOURCES "${translated_sources}")
+  target_sources(recomp_gen PRIVATE native_fire_motion.c native_fire_motion_consumer.c)
 endif()
 
 if(VITA_PROJECTION_RASTER_PROBE)

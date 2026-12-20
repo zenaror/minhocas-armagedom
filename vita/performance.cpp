@@ -11,6 +11,7 @@
 #include "sprite_work.h"
 #include "opaque_copy64.h"
 #include "entity_projection_trace.h"
+#include "native_fire_motion_consumer.h"
 
 #include "platform/os.h"
 #include "runtime/guest.h"
@@ -96,6 +97,11 @@ int vita_object_repeat_span = 0;
 uint32_t vita_object_repeat_groups = 0;
 uint32_t vita_object_repeat_steps = 0;
 int vita_object_mask_points = 0;
+int vita_native_fire_motion_mode = 0;
+uint32_t vita_native_fire_motion_attempts = 0;
+uint32_t vita_native_fire_motion_admitted = 0;
+uint32_t vita_native_fire_motion_groups = 0;
+uint32_t vita_native_fire_motion_steps = 0;
 uint32_t vita_object_mask_hits = 0;
 int vita_ai_score_points = 0;
 int vita_ai_short_score = 0;
@@ -2729,6 +2735,12 @@ extern "C" void vita_record_keyed_geometry(uint32_t width, uint32_t rows, uint32
 
 void vita_perf_report_guest(FILE *log, uint64_t now)
 {
+    if (vita_native_fire_motion_mode) {
+        fprintf(log, " native_motion_mode=%d native_motion_attempts=%u native_motion_admitted=%u"
+            " native_motion_span_groups=%u native_motion_span_steps=%u", vita_native_fire_motion_mode,
+            vita_native_fire_motion_attempts, vita_native_fire_motion_admitted,
+            vita_native_fire_motion_groups, vita_native_fire_motion_steps);
+    }
     fprintf(log, " cadence_only=%d", cadence_only);
     fprintf(log, " mmio_buffer=%d", mmio_buffer_selected);
     if (!vita_perf_main)
@@ -3739,6 +3751,10 @@ static void trace_sort_native(X86 *cpu, uint32_t index)
 
 void vita_read_perf_options(const char *writable_profile)
 {
+    if (FILE *option = fopen("ux0:data/WormsArmageddon/perf-native-motion-consumer", "r")) {
+        vita_native_fire_motion_mode = fgetc(option) == '1';
+        fclose(option);
+    }
     OsStat flag{};
     vita_perf.enabled = os_stat("ux0:data/WormsArmageddon/perf-log", &flag) == 0;
     bool play_profile = vita_replay_probe_mode() == VitaReplayProbe::normal;
