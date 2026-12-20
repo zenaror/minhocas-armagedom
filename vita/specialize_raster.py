@@ -736,19 +736,6 @@ def main(gen_dir, output_dir):
                 "            vita_object_tail_target(c, t_);\n" + tail)
             headers.add("match_call_trace.h")
             files["0057d230"] = chunk
-        if "void fn_005501a0(X86 *RECOMP_CTX c) {" in source:
-            call = "    {   /* 0055024a CALL 0x0054fe20 */"
-            continuation = "    if (c->eflags_zf) { goto L_00550287; }"
-            if "005501a0" in files or source.count(call) != 1 or source.count(continuation) != 1:
-                raise ValueError("unexpected translated fire motion consumer")
-            source = source.replace(call,
-                "    if (vita_native_fire_motion_mode && c->r[R_EBX] >= GUEST_NULL_LIMIT &&\n"
-                "            c->r[R_EBX] <= GUEST_SIZE - 0x50u &&\n"
-                "            (rd32(c->r[R_EBX] + 0x48u) | rd32(c->r[R_EBX] + 0x4cu)) &&\n"
-                "            vita_native_fire_motion_consumer(c)) goto L_native_fire_motion_done;\n" + call)
-            source = source.replace(continuation, "L_native_fire_motion_done: ;\n" + continuation)
-            headers.add("native_fire_motion_consumer.h")
-            files["005501a0"] = chunk
         if "void fn_0054fe20(X86 *RECOMP_CTX c) {" in source:
             if "0054fe20" in files:
                 raise ValueError("duplicate object update routine")
@@ -809,7 +796,7 @@ def main(gen_dir, output_dir):
         if not output.exists() or output.read_text() != source:
             output.write_text(source)
         print(f"{chunk}|{output}")
-    if len(files) != len(PATCHES) + len(MATCH_ROUTINES) + 9:
+    if len(files) != len(PATCHES) + len(MATCH_ROUTINES) + 8:
         raise ValueError("the pinned translation is missing a Vita probe routine")
 
 
