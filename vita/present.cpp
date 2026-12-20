@@ -173,7 +173,8 @@ struct DisplayPerf {
 
     void open_log()
     {
-        bool allow_async = false;
+        // Keep validation logging off the presentation thread by default.
+        bool allow_async = true;
         if (FILE *option = fopen("ux0:data/PluginDevVita/WormsArmageddon/perf-async-video-log", "r")) {
             allow_async = fgetc(option) == '1';
             fclose(option);
