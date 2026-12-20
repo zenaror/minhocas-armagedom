@@ -156,6 +156,8 @@ struct PendingFrame {
     uint32_t paused_match;
     bool queued_gxm = false;
     bool active_match = false;
+    uint64_t trace_entry = 0;
+    bool indexed = false;
 } pending{};
 bool scanout_locked;
 
@@ -474,6 +476,7 @@ bool acquire_scanout_slot()
         return false;
     if (!pending.base)
         return true;
+    const bool queued = pending.queued_gxm;
     if (pending.queued_gxm) {
         uint64_t callback_us = 0;
         vita_hang::Scope gpu_wait(vita_hang::Phase::gpu_queue_wait);
@@ -509,6 +512,9 @@ bool acquire_scanout_slot()
     vita_controls_frame_presented(pending.x, pending.y, pending.width, pending.height,
         pending.source_width, pending.source_height, pending.paused_match);
     vita_hang::frame_confirmed(pending.active_match && !pending.paused_match);
+    if (vita_round_cadence_enabled)
+        vita_trace_round_confirmed(pending.trace_entry, sceKernelGetSystemTimeWide(),
+            pending.active_match, pending.paused_match != 0, pending.indexed, queued);
     back_buffer ^= 1;
     pending = {};
     return true;
@@ -1131,6 +1137,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
     const bool fast_copy = use_native_copy && bpp == 32 &&
         output_width == width && output_height == height;
     bool gxm_copied = false;
+    bool indexed_copied = false;
     if (gxm_available && gxm_selected && fast_present && bpp == 32 &&
             gameplay && !paused_gxm) {
         VitaGxmTiming timing;
@@ -1160,7 +1167,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
                 if (vita_perf.enabled)
                     display_perf.record(entry, acquired, queued, queued, queued, 0, 0, true);
                 pending = {target, -1, x_offset, y_offset, output_width, output_height,
-                    width, height, vita_controls_take_pause_draw(), true, gameplay};
+                    width, height, vita_controls_take_pause_draw(), true, gameplay, entry, true};
                 vita_hang::present_attempt(PresentResult::queued);
                 return;
             }
@@ -1172,6 +1179,7 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
             }
             if (gxm_copy_rc == 0) {
                 ++gxm_window.p8_frames;
+                indexed_copied = true;
             } else {
                 if (gxm_copy_rc == vita_gxm_retry_readback) {
                     ++gxm_window.p8_retries;
@@ -1259,13 +1267,16 @@ void host_present(const void *pixels, int width, int height, int bpp, const uint
         const uint32_t paused_match = vita_controls_take_pause_draw();
         if (deferred || wait_result != 0) {
             pending = {target, submission_vcount, x_offset, y_offset, output_width, output_height,
-                width, height, paused_match, false, gameplay};
+                width, height, paused_match, false, gameplay, entry, indexed_copied};
             if (wait_result != 0)
                 lock_scanout(ScanoutStage::display_vblank, wait_result, 0, -1, false);
         } else {
             vita_controls_frame_presented(x_offset, y_offset, output_width, output_height, width, height,
                 paused_match);
             vita_hang::frame_confirmed(gameplay && !paused_match);
+            if (vita_round_cadence_enabled)
+                vita_trace_round_confirmed(entry, sceKernelGetSystemTimeWide(), gameplay,
+                    paused_match != 0, indexed_copied, false);
             back_buffer ^= 1;
             record_first_frame(width, height, bpp);
         }

@@ -12,6 +12,8 @@
 #include "opaque_copy64.h"
 #include "entity_projection_trace.h"
 #include "native_fire_motion_consumer.h"
+#include "controls.h"
+#include "round_cadence.h"
 
 #include "platform/os.h"
 #include "runtime/guest.h"
@@ -125,6 +127,7 @@ uint32_t vita_ai_collision_neighborhood_hits = 0;
 
 VitaPerfOptions vita_perf{};
 bool vita_frame_trace_enabled = false;
+bool vita_round_cadence_enabled = false;
 bool vita_write_trace_enabled = false;
 bool vita_update_clock_trace_enabled = false;
 thread_local bool vita_perf_main = false;
@@ -1993,6 +1996,65 @@ bool install_perf_hook(uint32_t address, void (*observer)(X86 *, uint32_t))
     return true;
 }
 
+// These two hooks are installed only for the normal play profile when
+// telemetry is enabled. The first-update hook is disarmed during gameplay.
+VitaRoundCadence natural_round;
+int32_t round_start_hook_index = -1;
+
+void rearm_round_start()
+{
+    __atomic_store_n(&recomp_hooked[round_start_hook_index], 1, __ATOMIC_RELEASE);
+}
+
+void trace_round_start(X86 *cpu, uint32_t index)
+{
+    bool paused = false;
+    if (!natural_round.active && vita_controls_match_frame(paused) && !paused) {
+        natural_round.begin(sceKernelGetSystemTimeWide());
+        __atomic_store_n(&recomp_hooked[index], 0, __ATOMIC_RELEASE);
+    }
+    recomp_base_ptrs[index](cpu);
+}
+
+void trace_round_return(X86 *cpu, uint32_t index)
+{
+    const uint32_t sp = cpu->r[R_ESP];
+    const bool from_match_loop = natural_round.active && gm_valid(sp, 4) &&
+        rd32(sp) == 0x00572d8du;
+    recomp_base_ptrs[index](cpu);
+    if (from_match_loop && cpu->r[R_EAX] == 5) {
+        natural_round.finish(sceKernelGetSystemTimeWide(), true);
+        rearm_round_start();
+    }
+}
+
+bool install_round_cadence()
+{
+    round_start_hook_index = recomp_index_of(0x00529f30);
+    if (round_start_hook_index < 0 || !install_perf_hook(0x00529f30, &trace_round_start))
+        return false;
+    if (!install_perf_hook(0x0056ddc0, &trace_round_return)) {
+        __atomic_store_n(&recomp_hooked[round_start_hook_index], 0, __ATOMIC_RELEASE);
+        return false;
+    }
+    vita_round_cadence_enabled = true;
+    return true;
+}
+
+void report_round_cadence(FILE *log, uint64_t now)
+{
+    const auto window = natural_round.report(now);
+    fprintf(log, " round_generation=%u round_begin_us=%llu round_end_us=%llu round_natural=%d"
+        " active_window_us=%llu active_frames=%u active_p8_frames=%u active_queued_frames=%u"
+        " active_peak_us=%llu active_over100=%u"
+        " active_paused_frames=%u round_tail_us=%llu",
+        natural_round.generation, (unsigned long long)natural_round.begin_us,
+        (unsigned long long)natural_round.end_us, natural_round.natural,
+        (unsigned long long)window.duration_us, window.frames, window.p8_frames, window.queued_frames,
+        (unsigned long long)window.peak_us, window.over_100ms, window.paused_frames,
+        (unsigned long long)natural_round.tail_us);
+}
+
 void record_ai_target(AiCallWork &stats, uint32_t target)
 {
     if (stats.target == 0)
@@ -2745,6 +2807,8 @@ void vita_perf_report_guest(FILE *log, uint64_t now)
     fprintf(log, " mmio_buffer=%d", mmio_buffer_selected);
     if (!vita_perf_main)
         return;
+    if (vita_round_cadence_enabled)
+        report_round_cadence(log, now);
     SceKernelThreadInfo thread{};
     thread.size = sizeof(thread);
     const int result = sceKernelGetThreadInfo(sceKernelGetThreadId(), &thread);
@@ -2939,6 +3003,19 @@ void vita_trace_gap_present(uint64_t entry, uint64_t done, bool accepted)
     cpu_gap.last = cpu_gap.begin = done;
     // A rejected present leaves an unmatched boundary in the regular trace.
     cpu_gap.valid = accepted;
+}
+
+void vita_trace_round_confirmed(uint64_t entry, uint64_t done, bool in_match,
+    bool paused, bool p8, bool queued)
+{
+    if (!vita_round_cadence_enabled || !natural_round.active || entry < natural_round.begin_us)
+        return;
+    if (!in_match && vita_frontend_visible()) {
+        natural_round.finish(done, false);
+        rearm_round_start();
+        return;
+    }
+    natural_round.confirmed(done, paused, p8, queued);
 }
 
 void vita_trace_present(uint64_t entry, uint64_t done, bool paused, bool in_match)
@@ -3790,6 +3867,8 @@ void vita_read_perf_options(const char *writable_profile)
             vita_ai_native_trajectory, vita_ai_short_score, vita_crate_landing_search,
             vita_ai_drop_path_mask, vita_replay_queue_active());
         vita_frame_trace_enabled = vita_perf.enabled;
+        if (vita_perf.enabled)
+            fprintf(stderr, "round-cadence-hooks=%d\n", install_round_cadence());
         // The play profile returns here, so its hooks must be installed here: the code further
         // down is only reached by the non-play perf options.
         if (vita_projection_sort_fast)

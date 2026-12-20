@@ -1,6 +1,8 @@
 # Validação de performance no Vita
 
-O agregador usa o recorte de gameplay natural: início após a última janela abaixo de 5 FPS nas primeiras 40, fim na primeira janela de índice >100 abaixo de 15 FPS seguida por sete janelas com mediana entre 27 e 31 FPS. Confirme o encerramento no menu pela captura visual. Exclui capturas sem fim identificável, relógio diferente de 333 MHz, P8 fora da fila ou erros. O percentual é ponderado pela duração, não pela média das partidas.
+`natural-summary.py` usa os marcadores de atualização inicial e retorno natural do jogo quando estão presentes. A duração de cada janela é a interseção exata com a partida e as imagens são contadas na confirmação de Display. Exige a captura visual do menu final, concilia a duração completa e verifica CPU 333 MHz, P8, fila e erros. Inclui as janelas parciais de abertura e fechamento no percentual ponderado pela duração.
+
+Para logs antigos, usa o início histórico após a última janela abaixo de 5 FPS nas primeiras 40. Com o menu final capturado, identifica a sequência terminal de quadros sem partida e a janela mista anterior; mantém o recorte por FPS como fallback histórico. O percentual legado descreve as janelas interiores e o limite pessimista cobra a janela mista inteira. Não agrega os resultados legados com aqueles dos marcadores exatos. `final-cadence-summary.py`, `agg.py` e `agg2.py` conservam o recorte legado para comparar recibos anteriores.
 
 - `python3 tools/vita-validation/agg.py build/validation/0500-baseline-0271/ALDEF-default` agrega os arquivos com esse prefixo.
 - `python3 tools/vita-validation/agg2.py PREFIX_A PREFIX_B` compara grupos independentes.
