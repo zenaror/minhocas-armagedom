@@ -680,3 +680,12 @@ F1 uma vez → Mortar; F1 duas vezes → Bazooka; ou seja, o míssil guiado cont
 fora do ciclo de F1 mesmo com munição e sem tracejado. O disparo com clique em
 600,300 não mudou isso. O míssil guiado e o ataque aéreo só poderiam ser escolhidos
 pelo painel (clique em coluna que ainda não foi mapeada).
+
+Varrimentos com número de apresentação por evento (`q28`, `q29`; o host do laboratório
+agora imprime `poll=N` em cada evento, N = número da apresentação, que é o do quadro
+`frame_N`): com `mouse X 565` e X de 1020 a 800, o realce da célula ficou em F6, coluna
+5 só no primeiro passo (X = 1020) e passou à linha F12, coluna 5 em todos os passos
+com X ≤ 980, sem andar por colunas intermediárias. `move +25` a partir de x = 1000 não
+passou de 1000 (limite do par do cursor). Conclusão: o realce não acompanha o par
+(x, y) célula a célula como o desenho do painel sugere; a conversão do par em célula
+(ou o clique que a aceita) não está entendida. Continuam sem seleção as armas guiadas.
