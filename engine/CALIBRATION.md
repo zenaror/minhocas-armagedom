@@ -70,5 +70,17 @@ houver medição de alcance de projétil; se for ajustar, mudar `gravity` e as
 velocidades das armas juntos sob uma nova versão de regras e comparar com a
 tabela de `artillery_calibrate`.
 
+**Dano por disparo (diferença aceita, não ajustada).** Em 24 logs de eventos do
+laboratório, tomando só os turnos com um único disparo e somando o "Damage
+dealt" seguinte (todas as unidades atingidas): Bazooka 113 turnos, mediana 43,
+mínimo 8, máximo 128; Granada 24 turnos, mediana 40, máximo 100 (as unidades
+partem de 100 de vida). Nos 199 disparos de 30 partidas 3x3 do motor (regras 8,
+IA de busca exaustiva), a mediana é 100: o motor derruba quase sempre uma
+unidade por disparo, cerca de 2,3x o dano mediano da referência. Os dois lados
+não são idênticos (a IA do motor mira por busca exaustiva; os logs misturam
+jogadores humanos e CPU nível ~5), então o número indica a direção, não um fator
+exato. Botão de calibração: `damage` e `radius` em `weapon_spec`
+(`src/world.cpp`), sob nova versão de regras.
+
 Ainda sem medição: trajetória de projéteis (os nós de projétil não aparecem no
-`tree` dos traces atuais), vento e raios/danos por arma, largura exata do mapa.
+`tree` dos traces atuais), vento, alcance e largura exata do mapa.
