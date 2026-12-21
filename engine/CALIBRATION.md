@@ -412,3 +412,13 @@ golden e tabela como registro do passo); 27 cenários novos e
 que 64 px (a medida dá um piso, não um valor); como o dano e o raio do motor foram
 calibrados juntos (mediana de dano 45 contra 43), manter 0,6 é o ponto de menor
 extrapolação.
+
+### Arma e dano das partidas do Quick CPU
+
+Os registros de evento do GOG (`/getlog`) confirmam "Player One fires Bazooka" em
+todas as partidas do controlador. Dano com um disparo: 46 + 8 (q1), 55 + 2 (w11)
+e 37 (w13), máximo de 57 em um alvo a ~40 px do centro da cratera, junto com as
+medianas anteriores (43 na bazuca). A mediana do motor (45) cai dentro dessa
+faixa de 37–57. O alcance de dano em função da distância não pôde ser extraído
+(a posição exata do centro de cada explosão não está no traço), então o raio
+continua sendo o piso de 64 px medido pelas crateras.
