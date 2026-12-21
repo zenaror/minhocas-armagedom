@@ -327,3 +327,33 @@ carga das regras 11. O projétil dessa fase quica, para a ~377 px e some ~150
 ticks depois sem detonar em terreno (nenhuma partícula de tipo 24 e o terreno
 fixo em 695595 pixels), então não há cratera: raio (2 impactos) e escala
 vertical (3 tiros) seguem como estavam.
+
+## Raio de explosão medido por crateras no "Quick CPU": regras 12
+
+Com o controlador por pseudo-terminal (`tools/lab_live_controller.py`) a partida
+rápida do GOG ("Quick CPU") passou a produzir disparos reproduzíveis: o jogador
+dispara no tick pedido contra o terreno ao lado e o projétil explode quase no
+mesmo instante. Cinco partidas independentes (cargas de 25, 40, 55, 70 ticks e a
+primeira), capturadas no Wine contando os pixels sólidos da máscara de colisão a
+cada 5 ticks (`gog-q1`…`gog-q5`):
+
+| Partida | Pixels removidos pela explosão |
+| --- | --- |
+| q1 | 3969 |
+| q2 (carga 25) | 3969 |
+| q3 (carga 55) | 3969 |
+| q4 (carga 70) | 4057 |
+| q5 (carga 40) | 3882 |
+
+Variação de ±2 %: a cratera é a mesma, independente da carga, como se espera de
+uma explosão de raio fixo. Para o formato, a máscara antes e depois da primeira
+(região 400×260 px, `gog-q1reg`): 3983 px removidos, caixa de 128×60 px, e dentro
+de um raio de 30 px em torno do centro 93 % do sólido some, 79 % em 40 px, 68 %
+em 50 px: o raio do efeito fica por volta de 50 px na referência (mapa de 1920),
+isto é, **25 px na escala do motor**. Junto da primeira estimativa (41–58 px) a
+faixa é 40–58 px, centro 50.
+
+O shell das regras 10/11 tem 32 px (0,6 × 53). As **regras 12** passam o fator
+para 0,5 (shell 26,5; mortar 36; charge 32), dentro da faixa. Dano mediano por
+disparo da IA: 43 (referência 43). Regras 1–11 inalteradas; 27 cenários novos e
+`calibration_rules12.csv`; CTest 13/13.
