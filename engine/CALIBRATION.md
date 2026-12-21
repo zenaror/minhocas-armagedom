@@ -275,3 +275,9 @@ linear (0,26–0,29 px/tick por tick) que sustentam as regras 11. A medida do
 raio por contagem de pixels não funcionou nesses disparos: a granada de treino
 não detona dentro da janela da captura. Raio (2 impactos) e escala vertical
 (3 tiros) seguem como estavam.
+
+Verificação adicional do raio com granada de treino: a contagem de pixels
+sólidos fica constante em 11194 de 190 a 520 ticks (a fase de treino tem só uma
+plataforma pequena e o disparo a 1200 px/s sai do mapa, caindo na água, sem
+tocar terreno). Esse treino não serve para medir raio; o raio segue em 2
+impactos de bazuca do replay "stone".
