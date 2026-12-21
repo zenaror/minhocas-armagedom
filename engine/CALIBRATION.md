@@ -572,3 +572,13 @@ demais. Isto é compatível com o painel sem míssil guiado, mas não identifica
 esquema o Quick CPU carrega (o log não o nomeia). Para medir essas armas seria
 preciso um diretório de laboratório com `User/Schemes` próprio (o original não se
 altera), um esquema com munição para elas e a mira por mouse, ainda não resolvida.
+
+Esquema de laboratório (`tools/make_scheme_lab.py`, controlador com `WA_EXE`): uma
+cópia real da instalação (não symlinks, que derrubam o host) com todos os esquemas
+regravados com munição 3 e atraso 0 para todas as armas. O painel passou a mostrar
+as linhas F1–F12 completas: míssil guiado em F1 (junto de bazuca e morteiro), ataque
+aéreo e ataque napalm em F6. Com F6 apareceu a mira de alvo no mapa, então a seleção
+dessas armas funciona neste esquema. Ainda não resolvido: posicionar a mira. Os
+comandos `mouse X Y` movem a câmera (rolagem pela borda) e não levam a mira a um
+ponto conhecido; clique com delta zero também não disparou. Sem isso não há
+cratera medida para ataque aéreo nem míssil guiado.

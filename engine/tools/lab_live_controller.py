@@ -20,7 +20,7 @@ def reader():
             r=re.search(rb'"tick":(\d+)',line)
             if r: cur["t"]=int(r.group(1))
 threading.Thread(target=reader,daemon=True).start()
-env=dict(os.environ,RECOMP_EXE=port+"/original/WA.exe",RECOMP_PROFILE_DIR=out+"/profile",RECOMP_NO_MODS="1",WA_PC_NATIVE_MOTION="1",
+env=dict(os.environ,RECOMP_EXE=os.environ.get("WA_EXE",port+"/original/WA.exe"),RECOMP_PROFILE_DIR=out+"/profile",RECOMP_NO_MODS="1",WA_PC_NATIVE_MOTION="1",
  WA_PC_STATE_TRACE=slave,RECOMP_MAX_FRAMES="20000",RECOMP_MAX_SECONDS="420",RECOMP_FRAME_EVERY=os.environ.get("FE","0"),RECOMP_FRAMES=out+"/frames",
  RECOMP_LIVE_INPUT=live,RECOMP_KEY_AT="120:0x39:1,125:0x39:0,400:0x39:1,405:0x39:0",
  RECOMP_CLICK_AT=os.environ.get("CLK","800:200:180,1050:180:102"))
