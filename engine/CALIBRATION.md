@@ -799,3 +799,25 @@ e os ids 26 e 27 forjados no registro `33 11 <id> 01` do replay também disparam
 bazuca. O id e a entrada de tabela do ataque aéreo seguem sem localização; ele permanece
 como diferença aceita. (A tentativa com as entradas 24–28 alteradas ao mesmo tempo gerou
 uma gravação sem troca de arma nem clique: usar só as entradas 1 e 25.)
+
+## Morteiro medido (`s97`) e regras 16
+
+Com os snapshots da máscara nos ticks 690 e 1099 (antes só havia 325 e 600, antes do
+disparo), o replay do Morteiro (F1) deu uma única mancha de 1516 px, caixa de 68 × 36 px,
+sem fragmentos separados (as medidas antigas de 1496 px com cargas 12/25/40 batem). Não é
+um disco inteiro: o terreno corta a metade de baixo. Uma largura de 68 px exige raio de pelo
+menos 34 px (a corda não passa do diâmetro) e a altura de 36 px com o centro perto da
+superfície dá 34–36 px; a área de meio disco com r = 34 seria 1816 px contra os 1516 vistos.
+O motor usava 72 px, mais que o dobro. **Regras 16:** raio-base do morteiro 36 px; regras
+1–15 intactas (goldens não recalculados), 27 cenários novos `r16_*` e `calibration_rules16.csv`
+(a tabela balística não muda, só a explosão). CTest 17/17.
+
+Quadro de cobertura contra o GOG ao fim desta rodada:
+| Arma | Medida no GOG | Valor do motor (regras 16) |
+| Bazuca/concha | r 46–58 | 53 (fator 0,5 das regras 14 aplicado) |
+| Granada | r 46,5–50,8 | 50 |
+| Dinamite | r 82–104 | 88 |
+| Morteiro | r ≥ 34, ~34–36 (meio disco) | 36 |
+| Bomba de fragmentação | ≥ 30 por fragmento (várias crateras) | fragment 32 |
+| Míssil guiado | ≥ 37 (qualitativo) | 45 |
+| Ataque aéreo | sem medida (não selecionável) | 32, diferença aceita |

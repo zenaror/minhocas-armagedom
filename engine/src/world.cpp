@@ -80,8 +80,13 @@ WeaponSpec weapon_spec(Weapon weapon) {
 // Rules 15: a thrown reference grenade (Quick CPU, weapon chosen with F2) left a 3900 px crater that a disc
 // fits at 46.5-50.8 px on the reference map, the same as the bazooka; the charge was at 64 px, so its base
 // radius drops to 50.
+// Rules 16: a reference mortar shot (Quick CPU, F1) removed 1516 px in one patch 68 px wide and 36 px high,
+// the same at three charges: a disc of at least 34 px centred near the surface, far below the 72 px the
+// engine used. The base radius drops to 36.
 double shot_radius(Weapon weapon, std::uint16_t rules) {
-    const double base = (rules >= 15 && weapon == Weapon::charge) ? 50.0 : weapon_spec(weapon).radius;
+    double base = weapon_spec(weapon).radius;
+    if (rules >= 15 && weapon == Weapon::charge) base = 50.0;
+    if (rules >= 16 && weapon == Weapon::mortar) base = 36.0;
     return radius_for(rules, base);
 }
 
