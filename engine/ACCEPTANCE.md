@@ -17,3 +17,14 @@ Cada critério da meta contra a evidência no repositório (branch `engine/rewri
 Fora deste estágio por decisão do Operador: execução, hash cruzado e desempenho
 em ARM/Vita e adaptadores Vita (após o motor PC pronto e o MCP liberado); online
 e ad hoc.
+
+## Limites registrados (estágio PC)
+
+- Áudio: validado por testes do mixer (32 explosões em 16 vozes) e do streaming de música;
+  nenhuma escuta em dispositivo real neste ambiente (o SDL sob Xvfb não abre a saída HDMI e o
+  motor cai para silêncio sem afetar a simulação).
+- Raios do GOG: bazuca, granada e dinamite por ajuste de disco; morteiro (meio disco),
+  fragmentação, míssil guiado (qualitativo) e ataque aéreo (tamanho do remendo) por limites,
+  com tolerância ±40 % do raio (`CALIBRATION.md`); crateras sem disco único impedem ajuste.
+- Push, publicação e integração dependem de autorização; Vita/ARM e online/ad hoc ficam
+  para etapas futuras.
