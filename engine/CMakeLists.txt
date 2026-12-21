@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(artillery_engine VERSION 0.1 LANGUAGES CXX)
 
+# Release by default: the golden suite replays whole matches and takes minutes at -O0.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 option(ARTILLERY_BUILD_PC "Build the X11 desktop frontend" ON)
 option(ARTILLERY_PC_AUDIO "Enable optional SDL3 PC audio playback" ON)
 add_library(artillery_core src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp src/controls.cpp src/camera.cpp src/music.cpp src/sprites.cpp)
