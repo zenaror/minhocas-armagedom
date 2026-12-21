@@ -720,3 +720,8 @@ que os valores não são reescritos pelo jogo. Ou seja, são cópias gravadas pe
 da tecla, não a fonte que o disparo lê; o estado real da arma (ponteiro de tratador ou
 animação da minhoca) fica em outro lugar e não foi achado. O ponteiro que mudava com a
 seleção (`0x10cde5c`) aponta para pixels de ícone do HUD, não para dados da arma.
+
+F1 três vezes com 40 ticks de intervalo (esquema de laboratório, `s83`, log do Wine):
+disparo de Mortar, de modo que o ciclo de F1 é só Bazuca ↔ Morteiro, com o míssil guiado
+fora dele mesmo habilitado no painel. O míssil guiado e o ataque aéreo ficam sem caminho
+de seleção por tecla ou por script.
