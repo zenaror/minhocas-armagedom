@@ -741,3 +741,16 @@ ignorado (a arma ficou a Morteiro da primeira troca) e o disparo gravado, feito 
 bazuca, divergiu do estado esperado, o que explica o `Checksum Mismatch`. O esquema
 embutido no replay tem munição para o míssil guiado, então a recusa não é falta de
 munição; o significado do id no registro `33 11 <id> 01` ainda não está decifrado.
+
+Replays forjados com outros ids (`s85`–`s89`, `pc-sNN.log` do Wine): o registro
+`33 11 <id> 01` funciona de fato quando a arma está habilitada no esquema embutido: id 6
+dispara `Grenade (3 sec, min bounce)` e id 7 dispara `Cluster Bomb (3 sec, min bounce)`,
+no mesmo tick do original, com `Checksum Mismatch` só depois do disparo (o estado diverge
+do gravado). Os ids 2 (míssil guiado) e 26 (ataque aéreo) são ignorados: a arma continua
+a anterior. As entradas desses dois no esquema do replay têm bytes diferentes das demais
+(míssil guiado `01 02 01 01`, ataque aéreo `02 00 00 01`), coerente com o ícone
+esmaecido do painel. Editar o esquema dentro do replay dá `Checksum Mismatch in Frame 0`
+(o esquema entra na soma), e o esquema do Quick CPU continua o mesmo mesmo gravando sob a
+cópia `build/scheme-lab/`, então não foi possível habilitar essas duas armas por este
+caminho. A bomba de fragmentação, porém, passa a ser selecionável e disparável: falta
+só medir a cratera no Wine, o que o rastreador `trace.py` faz por diferencial de popcount.
