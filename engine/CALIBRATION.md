@@ -133,3 +133,15 @@ os seus hashes não mudaram; a tabela `calibration_rules9.csv` fixa as regras 9
 (teste `artillery_calibration_9`). Limites: a carga de cada tiro não foi lida
 (só a velocidade resultante), o vento vem de 3 turnos, e a escala vertical (696
 contra 540) não foi aplicada.
+
+## Regras 10: raios de explosão a 60 %
+
+Medidas em torno de três impactos de bazuca (alvos das próprias capturas): uma
+unidade a 58,3 px do ponto de impacto foi afetada e outra a 191,7 px não (as
+demais afetadas ficaram a 39–47 px), em px da referência (mapa 1920 de largura).
+Isso só fornece limites (alcance de efeito entre 58 e 191 px, ou 29–96 px aqui),
+mas os raios antigos davam alcance de 62 px (shell: 53 + 9) em 960, o dobro em
+proporção ao mundo. As regras 10 multiplicam o raio de todas as armas por 0,6
+(shell 53 → 32; alcance de efeito 41 px). O limite inferior medido (29 px) e o
+superior (96 px) são respeitados; o valor exato continua em aberto. Dano mediano
+por disparo nas partidas da IA com as regras 10: 45 (referência: 43).

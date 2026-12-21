@@ -20,6 +20,10 @@ double gravity_for(std::uint16_t rules) { return rules >= 9 ? 300.0 : gravity; }
 double wind_scale_for(std::uint16_t rules) { return rules >= 9 ? 25.0 : 1.0; }
 double jump_for(std::uint16_t rules) { return rules >= 9 ? -140.0 : -111.0; }
 double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
+// Rules 10: blast radius at 60 percent. In the reference, units 58 px from a bazooka
+// impact were affected and one 191 px away was not (1920-wide map, so 29 px and 96 px
+// here); the old radii were about twice as large relative to the world.
+double radius_for(std::uint16_t rules, double base) { return rules >= 10 ? base * 0.6 : base; }
 int damage_for(std::uint16_t rules, int base) { return rules >= 9 ? base * 45 / 100 : base; }
 constexpr double unit_radius = 9.0;
 constexpr int turn_duration = 20 * 60;
@@ -54,7 +58,7 @@ WeaponSpec weapon_spec(Weapon weapon) {
     throw std::invalid_argument("invalid weapon");
 }
 
-double shot_radius(Weapon weapon) { return weapon_spec(weapon).radius; }
+double shot_radius(Weapon weapon, std::uint16_t rules) { return radius_for(rules, weapon_spec(weapon).radius); }
 
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite; }
 int fuse_ticks(Weapon weapon) { return weapon == Weapon::dynamite ? 210 : 150; }
@@ -383,7 +387,7 @@ void Match::fire(double power) {
 
 void Match::detonate(Vec2 position, Weapon weapon) {
     const auto spec = weapon_spec(weapon);
-    const double radius = spec.radius;
+    const double radius = radius_for(config_.rules_version, spec.radius);
     terrain_.carve(position, radius);
     emit(EventKind::explosion, position, weapon, static_cast<int>(radius));
     for (auto& unit : units_) {
@@ -571,7 +575,7 @@ void Match::update_ai_sliced() {
         for (const auto& u : units_) {
             if (!u.health) continue;
             const double d = distance(impact, u.position);
-            const double reach = std::max(0.0, spec.radius + unit_radius - d);
+            const double reach = std::max(0.0, radius_for(config_.rules_version, spec.radius) + unit_radius - d);
             if (u.team != active_team_) {
                 nearest = std::min(nearest, d);
                 score += reach * spec.damage / 120.0;
@@ -631,9 +635,9 @@ void Match::update_ai() {
                     const double d = distance(impact, u.position);
                     if (u.team != active_team_) {
                         nearest = std::min(nearest, d);
-                        score += std::max(0.0, shot_radius(weapon_) + unit_radius - d);
+                        score += std::max(0.0, shot_radius(weapon_, config_.rules_version) + unit_radius - d);
                     } else {
-                        score -= 1.6 * std::max(0.0, shot_radius(weapon_) + unit_radius - d);
+                        score -= 1.6 * std::max(0.0, shot_radius(weapon_, config_.rules_version) + unit_radius - d);
                     }
                 }
                 score -= nearest * 0.10;
