@@ -598,3 +598,13 @@ ou ganho não linear; a leitura pode incluir quadros anteriores ao tick 300, ent
 não é conclusiva. A cor da mira também aparece no HUD, o que impede localizá-la por
 contagem de pixels. Alternativa a tentar: ler a posição do cursor na memória do
 jogo em vez de procurá-la nos quadros.
+
+Correção da sondagem de mira (capturas `q8` e `q9`): com `mouse 40 0` o `y = 0`
+levou a câmera ao topo, o que explica as rolagens das sondagens anteriores; a
+hipótese de ganho do cursor acima fica descartada como explicação. Com posições
+absolutas no meio da tela (`mouse 700 300` e `mouse 300 500`), a câmera se mexeu
+em cerca de dois passos, mas a mira de alvo do ataque aéreo ficou ancorada ao mesmo
+ponto do mapa em todos os quadros (ao lado do barril, em cima do morro). Ou seja,
+neste host os comandos de mouse movem a vista, não essa mira; ela não segue a
+posição absoluta enviada. Disparar nela exigiria outro caminho de entrada (deltas
+brutos do dispositivo DirectInput no host), que o controlador atual não expõe.
