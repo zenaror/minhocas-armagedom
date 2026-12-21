@@ -821,3 +821,10 @@ Quadro de cobertura contra o GOG ao fim desta rodada:
 | Bomba de fragmentação | ≥ 30 por fragmento (várias crateras) | fragment 32 |
 | Míssil guiado | ≥ 37 (qualitativo) | 45 |
 | Ataque aéreo | sem medida (não selecionável) | 32, diferença aceita |
+
+Ataque aéreo, última rodada: com a entrada 25 do esquema habilitada na memória (`02 00 00 00`),
+os ids 25, 26, 27 e 28 forjados no registro `33 11 <id> 01` do replay `s93` disparam
+`Bazooka`; seis toques em F6 com as entradas 24 a 28 habilitadas não mostram nome de arma
+algum. O comando que escolhe armas de ataque (aéreo/napalm/correio/mina) deve ser outro
+registro, não o mesmo dos projéteis. Segue sem medida; o raio do motor (32) permanece
+diferença aceita, calibrável pelos mesmos passos do quadro quando houver o registro certo.
