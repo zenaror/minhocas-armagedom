@@ -492,3 +492,13 @@ entrada ao vivo só foi validada para cliques de menu e teclas. É a hipótese m
 provável de por que o clique direito não abriu o painel. Próximo passo, se for
 retomado: injetar o botão direito no estado DirectInput do host, não por mensagem
 de janela.
+
+Correção e avanço sobre a tentativa de escolher arma: o botão direito é `BTN=1`
+(`mouse X Y 1 1` / `mouse X Y 1 0`), não 2; com ele o painel de armas abre (visto
+em quadros a cada 10 apresentações, tick ~300 da partida rápida). Cliques de seleção
+(`BTN=0`) em coordenadas de tela não escolheram arma nos três testes seguintes
+(os registros de evento seguiram mostrando "fires Bazooka"): o cursor do jogo move
+por deltas DirectInput e o painel o ancora na borda direita, então a posição
+absoluta pedida não corresponde à do cursor do jogo. Falta calibrar o mapeamento
+posição→delta (ou usar as teclas de função F1–F12 do painel). O raio das demais
+armas continua sem medida.
