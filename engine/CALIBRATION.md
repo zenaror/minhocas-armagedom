@@ -200,3 +200,14 @@ Na escala do motor, 20 a 29 px; o `shell` das regras 10 tem 32 px (0,6 × 53),
 ao redor de 10 % acima do limite superior medido. Dentro da tolerância de uma
 única amostra com contorno irregular; sem mudança de regras. O limite superior de
 alcance de dano (58 px afetado, 191 px não) também é respeitado.
+
+### Escala vertical: medida e fechada
+
+A referência trabalha em pixels isotrópicos: a gravidade de unidades e projéteis
+(0,24 px/tick², eixo y) e o vento (0,257 px/tick², eixo x) estão na mesma unidade,
+e o ângulo de lançamento calculado de (vx, vy) sem reescala por eixo (57,8°,
+149,8° e 79,4° nos três tiros) cai em ângulos válidos de mira. Logo a física da
+referência é isotrópica; os 696 contra 1920 do mapa são só a proporção do mundo,
+medida no retângulo de colisão. Reduzir a física do motor por um único fator
+(0,5 em ambos os eixos, mundo 960×540) preserva essa isotropia e os tempos de voo
+(v/g constante). Reescalar só o eixo y (0,78) a quebraria. Mantido.
