@@ -4,11 +4,11 @@ Cada critério da meta contra a evidência no repositório (branch `engine/rewri
 
 | Critério | Evidência |
 | --- | --- |
-| Núcleo portátil, passo fixo, estado verificável, build PC reproduzível | `artillery_core` C++17 a 60 Hz, hash FNV-1a; `cmake -S engine -B DIR -G Ninja && ninja -C DIR && ctest --test-dir DIR` (Release, 11/11, ~42 s); compila com clang 18 e `arm-vita-eabi-g++` sem avisos (`tools/portability_check.sh`) |
+| Núcleo portátil, passo fixo, estado verificável, build PC reproduzível | `artillery_core` C++17 a 60 Hz, hash FNV-1a; `cmake -S engine -B DIR -G Ninja && ninja -C DIR && ctest --test-dir DIR` (Release, 18/18, ~140 s); compila com clang 18 e `arm-vita-eabi-g++` sem avisos (`tools/portability_check.sh`) |
 | Partida completa: terreno gerado e destrutível, unidades, turnos, armas, dano, vitória, IA, interface PC | `main_x11.cpp`, `world.*`; 7 armas, 3 arenas, IA com escolha de arma; fluxo menu → partida → replay verificado no binário X11 |
 | Partidas personalizadas, múltiplas equipes, treino, missões, arsenal, saves/replays, câmera, áudio | páginas Custom/Practice/Challenges/Replays do menu; até 6×4; arsenal; saves parciais e fitas ARTR 1–3; `camera.*`; áudio 48 kHz e música em streaming |
-| Determinismo e replay; cenários e jogos completos | `artillery_replay` (record/verify/run); 6 fitas e 161 cenários fixados; goldens idênticos em -O0..-O3 e GCC/clang; regras 1–10 versionadas |
-| Comparativo com o GOG, tolerâncias e evidências explícitas | `CALIBRATION.md`: tick 50 Hz, gravidade, vento, carga (linear, 5 %), dano por disparo (45 contra 43), raio (cratera); escala vertical única como diferença aceita |
+| Determinismo e replay; cenários e jogos completos | `artillery_replay` (record/verify/run); 6 fitas e 161 cenários fixados; goldens idênticos em -O0..-O3 e GCC/clang; regras 1–17 versionadas, goldens nunca recalculados para esconder divergência |
+| Comparativo com o GOG, tolerâncias e evidências explícitas | `CALIBRATION.md`: tick 50 Hz, gravidade, vento, carga (linear, 5 %), dano por disparo (45 contra 43), raio (cratera) por ajuste de disco (bazuca, granada, dinamite) e por limites/estimativas (morteiro meio disco, fragmentação, míssil guiado qualitativo, ataque aéreo por tamanho de remendo; tolerância ±40 % do raio), tabela final de cobertura; escala vertical única como diferença aceita |
 | Pronto para camada Vita; controles preservados | `controls.*` espelha o mapeamento do Vita; núcleo sem E/S; orçamento medido em x86 (`artillery_bench`); desempenho/ARM real é a meta posterior, fora deste estágio |
 | Código aberto, licença, sem dados comerciais | MPL-2.0; mídia do GOG só por caminho local opcional (`--resources`); arte própria (`ART.md`) |
 | Registro na OMM | fonte `2026-12-21-engine-claude-progress.md` (marcos 1–25) e handoff |
