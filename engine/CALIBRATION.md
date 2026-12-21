@@ -305,3 +305,25 @@ projéteis a 14,7–23,4 px/tick (vertical), em linha com a curva medida (teto 2
 mas os objetos de tipo 11 dessa fase persistem 150 a 1500 ticks e o terreno ficou
 fixo em 695595 pixels: nenhum deles detonou no terreno da captura. Sem cratera
 nova, o raio segue em 2 impactos e a escala vertical em 3 tiros.
+
+### Controlador com pseudo-terminal e quatro cargas novas
+
+O traço do host passou a sair por um pseudo-terminal (stdio com buffer de linha),
+então o controlador vê cada tick na hora e as teclas saem no tick pedido
+(`tools/lab_live_controller.py`). Quatro disparos no Artillery Range, capturados
+no Wine (`gog-live6`), com a carga medida pelo estado 3 do objeto da minhoca:
+
+| Carga (ticks) | Velocidade de saída (px/tick) | Por tick de carga |
+| --- | --- | --- |
+| 20 | 4,79 | 0,24 |
+| 30 | 7,98 | 0,27 |
+| 45 | 12,77 | 0,28 |
+| 60 | 17,56 | 0,29 |
+
+A velocidade cresce linearmente (~0,27–0,29 px/tick por tick) e se junta aos
+pontos de bazuca (45, 55, 75 ticks) e de granada (40, 80, 85): onze disparos no
+total, todos na mesma reta até o teto de 24 px/tick, o que sustenta a curva de
+carga das regras 11. O projétil dessa fase quica, para a ~377 px e some ~150
+ticks depois sem detonar em terreno (nenhuma partícula de tipo 24 e o terreno
+fixo em 695595 pixels), então não há cratera: raio (2 impactos) e escala
+vertical (3 tiros) seguem como estavam.
