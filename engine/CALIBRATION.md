@@ -608,3 +608,17 @@ ponto do mapa em todos os quadros (ao lado do barril, em cima do morro). Ou seja
 neste host os comandos de mouse movem a vista, não essa mira; ela não segue a
 posição absoluta enviada. Disparar nela exigiria outro caminho de entrada (deltas
 brutos do dispositivo DirectInput no host), que o controlador atual não expõe.
+
+Fonte do host de entrada achada (`build/pc-decomp-lab/pc-scripted-input.cpp`, não
+publicada; o binário usado já a contém): além de `key` e `mouse X Y B S` (movimento
+absoluto + clique), existem `move DX DY` (movimento relativo) e `button B S`
+(botão independente do movimento). Sondagens com esses comandos (`q10`–`q13`, esquema
+de laboratório): a tecla F6 chega ao jogo (DIK 0x40 → VK 0x75), mas a "mira" que eu
+vinha seguindo nos quadros é a mira de apontar da arma atual, presa ao minhoca
+(descarta as conclusões sobre mira de alvo das notas anteriores). `button 0 1/0` após
+F6 não disparou ataque aéreo. Com o painel aberto (`button 1 1/0`), a seta do painel
+fica presa no canto superior esquerdo e não respondeu a 12 comandos `move 0 10`; o
+nome mostrado no rodapé (Jet Pack) também não mudou. Portanto o movimento relativo
+chega ao host mas não ao cursor do jogo no painel. Segue sem caminho para
+selecionar e disparar míssil guiado e ataque aéreo; a medição dessas armas continua
+pendente.
