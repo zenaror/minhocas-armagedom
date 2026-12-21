@@ -734,3 +734,10 @@ no lugar do 1 em `s82` (`s84`) foi aceito, mas o Wine acusou `Checksum Mismatch 
 registros `0c1e` carregam somas de verificação do estado, de modo que um replay forjado
 precisaria recalcular essas somas para seguir adiante. Não foi feito; as armas guiadas
 seguem sem medição de raio.
+
+Correção sobre `s84`: o log do replay forjado mostra `fires Mortar` no mesmo instante em
+que o original (`s82`) mostra `fires Bazooka`. Ou seja, o id 2 na troca de arma foi
+ignorado (a arma ficou a Morteiro da primeira troca) e o disparo gravado, feito para
+bazuca, divergiu do estado esperado, o que explica o `Checksum Mismatch`. O esquema
+embutido no replay tem munição para o míssil guiado, então a recusa não é falta de
+munição; o significado do id no registro `33 11 <id> 01` ainda não está decifrado.
