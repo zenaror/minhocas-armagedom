@@ -554,3 +554,13 @@ capturas deram a mesma alteração, 1496 px removidos, caixa 60 × 39, não circ
 do jogo se divide em vários fragmentos pequenos que explodem juntos, então um único
 disco não descreve a cratera; ela só dá o piso de ~30 px por fragmento. O raio-base
 do morteiro do motor (72) fica sem medida direta; é diferença aceita.
+
+Painel de armas do Quick CPU (captura `p1`, botão direito no tick 300, quadros do
+jogo ampliados): a grade mostra ícones só para armas com munição. A coluna do míssil
+guiado na linha 1 aparece vazia (o cursor fica sobre a célula, sem ícone dentro) e
+não há ícone de ataque aéreo. Isto explica por que F1×3 e F6 não selecionaram essas
+armas: o esquema usado pelo Quick CPU provavelmente não as inclui. Medi-las exigiria
+um esquema próprio com munição para elas, passado ao jogo pela interface, o que este
+controlador não faz. Mortar, bomba de fragmentação, míssil guiado e ataque aéreo
+seguem sem medida direta e escalados a partir da concha (diferença declarada). Esta
+leitura do painel é visual, não uma contagem de munição.
