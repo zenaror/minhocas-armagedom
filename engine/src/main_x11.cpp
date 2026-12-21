@@ -4,6 +4,8 @@
 #include "audio_pc.hpp"
 #include "resources_pc.hpp"
 #include "menu.hpp"
+#include "controls.hpp"
+#include "camera.hpp"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -67,7 +69,8 @@ public:
         hints.min_height = hints.max_height = screen_height;
         XSetWMNormalHints(display_, window_, &hints);
         XSelectInput(display_, window_, ExposureMask | KeyPressMask | KeyReleaseMask |
-                                         StructureNotifyMask | FocusChangeMask | ButtonPressMask | PointerMotionMask);
+                                         StructureNotifyMask | FocusChangeMask | ButtonPressMask |
+                                         ButtonReleaseMask | PointerMotionMask);
         delete_window_ = XInternAtom(display_, "WM_DELETE_WINDOW", False);
         XSetWMProtocols(display_, window_, &delete_window_, 1);
         Bool supported = False;
@@ -103,6 +106,13 @@ public:
     }
 
     bool ready() const { return display_ != nullptr; }
+    // The visible part of the world in a match; smaller than the world pans.
+    void set_view(int width, int height) {
+        view_width_ = std::clamp(width, 160, world_width);
+        view_height_ = std::clamp(height, 120, world_height);
+        camera_.resize(view_width_, view_height_);
+        camera_.snap();
+    }
     int run(int frame_limit) {
         using clock = std::chrono::steady_clock;
         auto previous = clock::now();
@@ -114,19 +124,20 @@ public:
             const auto now = clock::now();
             accumulator += std::min(0.20, std::chrono::duration<double>(now - previous).count());
             previous = now;
+            poll_controls();
             while (accumulator >= tick_seconds) {
+                const Input tick_input = consume_input(input_);
                 if (in_menu_) {
                     audio_.tick({});
                 } else {
                     const int before = visible_match().tick();
                     if (player_) player_->advance();
-                    else if (!record_path_.empty()) tape_->advance(match_, input_);
-                    else match_.step(input_);
+                    else if (!record_path_.empty()) tape_->advance(match_, tick_input);
+                    else match_.step(tick_input);
                     const auto& after = visible_match();
                     if (after.tick() != before) audio_.tick(after.events());
                     else audio_.tick({});
                 }
-                input_.jump = input_.switch_unit = input_.change_weapon = input_.release = false;
                 accumulator -= tick_seconds;
             }
             draw();
@@ -282,11 +293,52 @@ private:
         if (in_menu_) { draw_menu(); return; }
         const auto& match = visible_match();
         if (scene_revision_ != match.terrain().revision()) refresh_scene();
-        XCopyArea(display_, scene_, frame_, gc_, 0, 0, world_width, world_height, 0, offset_y);
-        rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
-        text(palette_.accent, 16, 20, "ARTILLERY LAB");
+        const int view_left = (screen_width - view_width_) / 2;
+        const int cam_x = static_cast<int>(std::lround(camera_.origin().x));
+        const int cam_y = static_cast<int>(std::lround(camera_.origin().y));
+        rect(frame_, palette_.panel, 0, offset_y, screen_width, screen_height - offset_y);
+        XCopyArea(display_, scene_, frame_, gc_, cam_x, cam_y, view_width_, view_height_, view_left, offset_y);
+        XRectangle clip{static_cast<short>(view_left), static_cast<short>(offset_y),
+                        static_cast<unsigned short>(view_width_), static_cast<unsigned short>(view_height_)};
+        XSetClipRectangles(display_, gc_, 0, 0, &clip, 1, Unsorted);
+        const auto wx = [&](double x) { return view_left + static_cast<int>(std::lround(x)) - cam_x; };
+        const auto wy = [&](double y) { return offset_y + static_cast<int>(std::lround(y)) - cam_y; };
         const bool finished = match.phase() == Phase::finished;
         std::string status;
+        const auto& units = match.units();
+        for (std::size_t i = 0; i < units.size(); ++i) {
+            const auto& u = units[i];
+            if (u.health <= 0) continue;
+            const int x = wx(u.position.x);
+            const int y = wy(u.position.y);
+            const auto team_color = palette_.teams[u.team];
+            circle(palette_.panel, x, y, 12);
+            circle(team_color, x, y, 9);
+            rect(frame_, palette_.panel, x - 6, y - 2, 12, 4);
+            rect(frame_, palette_.text, x + (u.facing > 0 ? 2 : -5), y - 1, 3, 2);
+            rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
+            rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
+            text(palette_.text, x - 8, y - 29, std::to_string(u.health));
+            if (i == match.active_unit() && match.phase() == Phase::aiming) {
+                const double a = u.angle * pi / 180.0;
+                const int tx = x + static_cast<int>(std::cos(a) * 32 * u.facing);
+                const int ty = y - static_cast<int>(std::sin(a) * 32);
+                XSetForeground(display_, gc_, palette_.accent);
+                XDrawLine(display_, frame_, gc_, x, y, tx, ty);
+                circle(palette_.accent, tx, ty, 3);
+            }
+        }
+        for (const auto& shot : match.projectiles()) {
+            circle(palette_.accent, wx(shot.position.x), wy(shot.position.y),
+                   shot.weapon == Weapon::fragment ? 3 : 4);
+        }
+        for (const auto& blast : match.blasts()) {
+            const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
+            circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
+        }
+        XSetClipMask(display_, gc_, None);
+        rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
+        text(palette_.accent, 16, 20, "ARTILLERY LAB");
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
             if (!player_ && record_path_.empty()) status += menu_enabled_ ? "  |  Esc: menu" : "  |  R: restart";
@@ -306,38 +358,6 @@ private:
             (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         text(palette_.muted, 16, 45, commands);
-        const auto& units = match.units();
-        for (std::size_t i = 0; i < units.size(); ++i) {
-            const auto& u = units[i];
-            if (u.health <= 0) continue;
-            const int x = static_cast<int>(std::lround(u.position.x));
-            const int y = offset_y + static_cast<int>(std::lround(u.position.y));
-            const auto team_color = palette_.teams[u.team];
-            circle(palette_.panel, x, y, 12);
-            circle(team_color, x, y, 9);
-            rect(frame_, palette_.panel, x - 6, y - 2, 12, 4);
-            rect(frame_, palette_.text, x + (u.facing > 0 ? 2 : -5), y - 1, 3, 2);
-            rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
-            rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
-            text(palette_.text, x - 8, y - 29, std::to_string(u.health));
-            if (i == match.active_unit() && match.phase() == Phase::aiming) {
-                const double a = u.angle * pi / 180.0;
-                const int tx = x + static_cast<int>(std::cos(a) * 32 * u.facing);
-                const int ty = y - static_cast<int>(std::sin(a) * 32);
-                XSetForeground(display_, gc_, palette_.accent);
-                XDrawLine(display_, frame_, gc_, x, y, tx, ty);
-                circle(palette_.accent, tx, ty, 3);
-            }
-        }
-        for (const auto& shot : match.projectiles()) {
-            circle(palette_.accent, static_cast<int>(shot.position.x),
-                   offset_y + static_cast<int>(shot.position.y), shot.weapon == Weapon::fragment ? 3 : 4);
-        }
-        for (const auto& blast : match.blasts()) {
-            const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
-            circle(palette_.accent, static_cast<int>(blast.position.x),
-                   offset_y + static_cast<int>(blast.position.y), std::max(1, radius));
-        }
         text(palette_.text, 16, 64, weapon_name(match.weapon()));
         rect(frame_, palette_.rock, 145, 55, 160, 10);
         rect(frame_, palette_.accent, 145, 55, static_cast<int>(160 * match.charge()), 10);
@@ -365,9 +385,10 @@ private:
                 record_path_ = (std::filesystem::path(session_dir_) / name).string();
             }
             scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+            ++match_serial_;
             audio_.reset();
             input_ = {};
-            left_ = right_ = up_ = down_ = false;
+            pad_buttons_ = 0;
             in_menu_ = false;
             std::cout << "start mode=" << mode_name(config_.mode) << " arena=" << arena_name(config_.arena)
                       << " teams=" << config_.teams << " units=" << config_.units_per_team
@@ -418,7 +439,7 @@ private:
                 menu_.home();
                 input_ = {};
                 audio_.reset();
-                left_ = right_ = up_ = down_ = false;
+                pad_buttons_ = 0;
                 in_menu_ = true;
                 std::cout << "return to menu ticks=" << match_.tick() << std::endl;
             } else if (down) running_ = false;
@@ -428,26 +449,68 @@ private:
                 if (config_.mode != MatchMode::challenge) ++config_.seed;
                 match_ = Match(config_);
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+                ++match_serial_;
                 audio_.reset();
                 input_ = {};
-                left_ = right_ = up_ = down_ = false;
+                pad_buttons_ = 0;
             }
             break;
-        case XK_Left: left_ = down; break;
-        case XK_Right: right_ = down; break;
-        case XK_Up: up_ = down; break;
-        case XK_Down: down_ = down; break;
-        case XK_j: case XK_J: if (down) input_.jump = true; break;
-        case XK_Tab: if (down) input_.switch_unit = true; break;
+        case XK_Left: set_pad(pad_left, down); break;
+        case XK_Right: set_pad(pad_right, down); break;
+        case XK_Up: set_pad(pad_up, down); break;
+        case XK_Down: set_pad(pad_down, down); break;
+        case XK_Shift_L: case XK_Shift_R: set_pad(pad_square, down); break;  // Shift + arrows pans the camera
+        case XK_j: case XK_J: set_pad(pad_triangle, down); break;
+        case XK_Tab: set_pad(pad_r2, down); break;
+        case XK_space: set_pad(pad_cross, down); break;
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
-        case XK_space:
-            if (!down && input_.charging) input_.release = true;
-            input_.charging = down;
-            break;
         default: break;
         }
-        input_.move = static_cast<int>(right_) - static_cast<int>(left_);
-        input_.aim = static_cast<int>(up_) - static_cast<int>(down_);
+    }
+
+    void set_pad(std::uint32_t bit, bool down) {
+        pad_buttons_ = down ? (pad_buttons_ | bit) : (pad_buttons_ & ~bit);
+    }
+
+    // Keyboard and mouse become a raw pad; the portable mapper decides the rest.
+    void poll_controls() {
+        ControlContext ctx;
+        ctx.in_menu = in_menu_;
+        ctx.in_match = !in_menu_;
+        ctx.match_id = match_serial_;
+        ctx.now_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        RawPad pad;
+        pad.buttons = pad_buttons_;
+        if (dragging_) { pad.touches = 1; pad.touch_id = 1; pad.touch_x = mouse_x_; pad.touch_y = mouse_y_; }
+        const auto out = mapper_.update(pad, ctx);
+        const auto& match = visible_match();
+        if (!in_menu_ && !player_ && match.phase() != Phase::finished) merge_input(input_, out.input);
+        if (!in_menu_) camera_.pan(out.camera_dx, out.camera_dy);
+        if (in_menu_) return;
+        if (camera_serial_ != match_serial_) {
+            camera_serial_ = match_serial_;
+            camera_.track(true);
+            last_unit_ = match.active_unit();
+            camera_.set_target(unit_focus(match));
+            camera_.snap();
+            return;
+        }
+        if (match.active_unit() != last_unit_ ||
+            (match.phase() == Phase::projectile && last_phase_ != Phase::projectile))
+            camera_.track(true);
+        last_unit_ = match.active_unit();
+        last_phase_ = match.phase();
+        camera_.set_target(unit_focus(match));
+        camera_.update();
+    }
+
+    static Vec2 unit_focus(const Match& match) {
+        if (match.phase() == Phase::projectile && !match.projectiles().empty())
+            return match.projectiles().front().position;
+        if (match.phase() == Phase::settling && !match.blasts().empty())
+            return match.blasts().back().position;
+        return match.units()[match.active_unit()].position;
     }
 
     void events() {
@@ -463,14 +526,22 @@ private:
                 if (key_down_[code] == down) continue;
                 key_down_[code] = down;
                 key(XLookupKeysym(&event.xkey, 0), down);
-            } else if (event.type == MotionNotify && in_menu_) {
-                menu_pointer(event.xmotion.x, event.xmotion.y, false);
-            } else if (event.type == ButtonPress && in_menu_ && event.xbutton.button == Button1) {
-                menu_pointer(event.xbutton.x, event.xbutton.y, true);
+            } else if (event.type == MotionNotify) {
+                mouse_x_ = event.xmotion.x;
+                mouse_y_ = event.xmotion.y;
+                if (in_menu_) menu_pointer(event.xmotion.x, event.xmotion.y, false);
+            } else if (event.type == ButtonPress && event.xbutton.button == Button1) {
+                mouse_x_ = event.xbutton.x;
+                mouse_y_ = event.xbutton.y;
+                if (in_menu_) menu_pointer(event.xbutton.x, event.xbutton.y, true);
+                else dragging_ = true;  // dragging the view with the mouse acts like a finger
+            } else if (event.type == ButtonRelease && event.xbutton.button == Button1) {
+                dragging_ = false;
             } else if (event.type == FocusOut) {
                 input_ = {};
                 key_down_.fill(false);
-                left_ = right_ = up_ = down_ = false;
+                pad_buttons_ = 0;
+                dragging_ = false;
             }
         }
     }
@@ -502,7 +573,15 @@ private:
     Input input_{};
     std::array<bool, 256> key_down_{};
     bool running_ = true;
-    bool left_ = false, right_ = false, up_ = false, down_ = false;
+    ControlMapper mapper_;
+    Camera camera_{world_width, world_height};
+    int view_width_ = world_width, view_height_ = world_height;
+    std::uint32_t pad_buttons_ = 0;
+    bool dragging_ = false;
+    int mouse_x_ = 0, mouse_y_ = 0;
+    std::uint64_t match_serial_ = 1, camera_serial_ = 0;
+    std::size_t last_unit_ = 0;
+    Phase last_phase_ = Phase::aiming;
 };
 }
 
@@ -511,6 +590,7 @@ int main(int argc, char** argv) {
         Config config;
         int frames = 0;
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
+        int view_width = world_width, view_height = world_height;
         bool playback = false, custom_config = false, sound = true;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -532,9 +612,16 @@ int main(int argc, char** argv) {
                 playback = arg == "--replay";
                 source_path = argv[++i];
             }
+            else if (arg == "--view" && i + 1 < argc) {
+                const std::string value = argv[++i];
+                const auto x = value.find('x');
+                if (x == std::string::npos) throw std::invalid_argument("view must be WIDTHxHEIGHT");
+                view_width = std::stoi(value.substr(0, x));
+                view_height = std::stoi(value.substr(x + 1));
+            }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -562,6 +649,7 @@ int main(int argc, char** argv) {
             std::cerr << "X11 display unavailable\n";
             return 1;
         }
+        desktop.set_view(view_width, view_height);
         return desktop.run(frames);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

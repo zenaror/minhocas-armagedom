@@ -44,9 +44,19 @@ mesmo PC ou `--demo` para observar equipes controladas pela IA.
 | Espaço | Segurar para carregar, soltar para disparar |
 | R | Começar uma partida em novo terreno (fora de gravação/replay) |
 | Esc | Voltar ao menu ou fechar uma sessão direta |
+| Shift + setas, ou arrastar com o mouse | Mover a câmera (interrompe o acompanhamento até o próximo turno ou disparo) |
+
+O teclado é convertido em um estado de controle neutro (`src/controls.hpp`) e
+mapeado pela mesma camada portátil que o Vita usará: roteamento do X por
+contexto, atalhos de L1, travas de transição e toque. A câmera
+(`src/camera.hpp`) não altera a simulação nem o hash. `--view LARGxALT`
+(por exemplo `--view 720x408`) mostra só parte do mundo e acompanha a unidade
+ativa ou o projétil.
 
 ## Organização
 
+- `src/controls.*` e `src/camera.*`: mapeamento portátil de controles e câmera;
+  `bench/core_bench.cpp` mede o custo do núcleo por fase (`artillery_bench`).
 - `src/world.hpp` e `src/world.cpp`: núcleo portátil, passo fixo de 60 Hz,
   geração por seed, terreno destrutível, física, turnos, projéteis, dano,
   seleção de unidades, IA e estado observável.
