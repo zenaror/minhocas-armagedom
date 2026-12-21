@@ -187,3 +187,16 @@ dentro do erro de amostragem (±10 %). A curva de carga do motor fica, portanto,
 confirmada, sem alteração. O teto de carga da referência não apareceu (o tiro 3
 ainda crescia aos 75 ticks); o do motor é 1,39 s.
 
+
+### Raio de explosão: medido pela cratera
+
+Lendo a máscara de colisão do terreno antes (tick 1630) e depois (tick 1650) do
+primeiro impacto de bazuca (captura `gog-crater`, região 200×220 px em torno de
+(1607, 210)): 5258 pixels sólidos removidos, nenhum adicionado, cratera irregular
+de ~130 px de largura na parte mais larga. O ponto de impacto estava no ar, sobre
+o terreno, então só metade do disco atingia terra: área total estimada
+≈ 2 × 5258 → raio equivalente 41 px (só o removido) a 58 px (disco completo).
+Na escala do motor, 20 a 29 px; o `shell` das regras 10 tem 32 px (0,6 × 53),
+ao redor de 10 % acima do limite superior medido. Dentro da tolerância de uma
+única amostra com contorno irregular; sem mudança de regras. O limite superior de
+alcance de dano (58 px afetado, 191 px não) também é respeitado.
