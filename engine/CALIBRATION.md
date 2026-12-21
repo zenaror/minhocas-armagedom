@@ -526,3 +526,8 @@ cenários novos, `calibration_rules15.csv`, CTest 16/16, dano mediano da IA 43
 equivalente direto (burst, fragment, dynamite, missile, airstrike) seguem por
 escala relativa; morteiro e bomba de fragmentação ficam para uma nova captura
 (janela de tick maior para o morteiro; contagem de crateras para a bomba).
+
+Morteiro: recapturado com a janela até o tick 900 e a mesma cratera esperada;
+a máscara continua sem alteração (o disparo com a mesma carga e mira passa do
+alcance útil do terreno), então o raio do morteiro permanece sem medida; só a
+bazuca e a granada têm raio medido.
