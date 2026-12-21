@@ -667,3 +667,10 @@ painel fecha quando o cursor sai da sua área e a seta/realce segue o cursor só
 dela, preso à última coluna para x alto; o mapa de colunas ainda não foi obtido, então
 o clique na coluna 1 da linha F6 ou F1 não foi confirmado. Segue sem disparo do ataque
 aéreo e do míssil guiado.
+
+Limite de `mouse X Y` (`q25`, leituras por `peek` do par do cursor): com X ≥ cerca de
+1040 o cursor do jogo não se mexeu (continuou em 180,102); com X = 1010, 980 e 950 o
+par ficou exatamente em X,565. Ou seja, coordenadas absolutas fora da janela de
+1024 px são ignoradas, e para a linha F6 só valem X < 1024. A tentativa de ler o
+realce da célula por quadro neste varrimento falhou porque a câmera rolou (o painel
+fechou antes das leituras), então o mapa de colunas continua pendente.
