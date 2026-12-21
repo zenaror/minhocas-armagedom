@@ -626,9 +626,11 @@ void Match::update_ai_sliced() {
         if (--ai_walk_ == 0) reset_ai_search();
         return;
     }
-    constexpr Weapon candidates[] = {Weapon::shell, Weapon::mortar, Weapon::burst};
+    // Rules 18: the AI also considers the arrow, the heavy launcher shell and the fire bottle.
+    constexpr Weapon candidates[] = {Weapon::shell, Weapon::mortar, Weapon::burst,
+                                     Weapon::longbow, Weapon::sheeplauncher, Weapon::molotov};
     constexpr int per_weapon = 2 * 16 * 9;
-    constexpr int total = 3 * per_weapon;
+    const int total = (config_.rules_version >= 18 ? 6 : 3) * per_weapon;
     constexpr int slice = 48;
     if (ai_cursor_ == 0 && ai_best_score_ == 0) reset_ai_search();
     const auto& unit = units_[active_];

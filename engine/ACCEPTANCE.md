@@ -46,3 +46,6 @@ visível no cenário padrão (mira para cima, sem inimigo ao alcance, para as de
 aceitas: valores de projeto sem calibração pelo GOG (exceto as armas já medidas); cordas,
 jetpack e paraquedas são versões simplificadas (salto/impulso e queda lenta), minas explodem por
 espoleta, sem proximidade; efeitos puramente visuais (laser, camuflagem) só alternam um estado.
+
+IA (regras 18): além de bala, morteiro e cápsula, a IA considera arco, bala pesada e garrafa de fogo
+(armas balísticas de impacto); as demais exigem alvo ou espoleta e ficam só para o jogador.
