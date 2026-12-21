@@ -590,3 +590,11 @@ rolagem por borda. Não consegui, por contagem de pixels de cor, isolar a posiç
 mira de forma confiável (a cor da mira se repete no HUD). Fica registrado que a
 mira responde a deltas; calibrar o ganho (por exemplo com passos de 1 a 5 unidades
 e leitura visual da mira) é o próximo passo e não foi concluído.
+
+Sondagem com passos pequenos (captura `q6`, F6, sincronização `mouse 0 0 0 0` e
+passos de 3, 9 e 21 unidades): nos quadros ampliados a mira ficou parada, enquanto
+na sondagem de passos de 100 ela se moveu muito e rolou a câmera. Sugere zona morta
+ou ganho não linear; a leitura pode incluir quadros anteriores ao tick 300, então
+não é conclusiva. A cor da mira também aparece no HUD, o que impede localizá-la por
+contagem de pixels. Alternativa a tentar: ler a posição do cursor na memória do
+jogo em vez de procurá-la nos quadros.
