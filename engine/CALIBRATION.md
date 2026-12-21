@@ -564,3 +564,11 @@ um esquema próprio com munição para elas, passado ao jogo pela interface, o q
 controlador não faz. Mortar, bomba de fragmentação, míssil guiado e ataque aéreo
 seguem sem medida direta e escalados a partir da concha (diferença declarada). Esta
 leitura do painel é visual, não uma contagem de munição.
+
+Esquemas do jogo (leitura de bytes dos `.wsc` instalados, só números derivados): a
+tabela de armas fica nos últimos bytes, 4 por arma, munição primeiro. A munição do
+míssil guiado (índice 1) é 0 em Classic, Retro, Artillery e nas ligas, e 1–3 nos
+demais. Isto é compatível com o painel sem míssil guiado, mas não identifica qual
+esquema o Quick CPU carrega (o log não o nomeia). Para medir essas armas seria
+preciso um diretório de laboratório com `User/Schemes` próprio (o original não se
+altera), um esquema com munição para elas e a mira por mouse, ainda não resolvida.
