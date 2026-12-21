@@ -83,10 +83,14 @@ WeaponSpec weapon_spec(Weapon weapon) {
 // Rules 16: a reference mortar shot (Quick CPU, F1) removed 1516 px in one patch 68 px wide and 36 px high,
 // the same at three charges: a disc of at least 34 px centred near the surface, far below the 72 px the
 // engine used. The base radius drops to 36.
+// Rules 17: a reference air strike (Quick CPU, scheme entry 13 enabled, id 27 forged in the replay) removed
+// 5277 px in one patch 191 px wide and 85 px high, five bombs about 27 px apart, so each bomb crater is at
+// least 42 px; the cluster bomb fragments gave at least 30 px. The fragment base radius rises from 32 to 40.
 double shot_radius(Weapon weapon, std::uint16_t rules) {
     double base = weapon_spec(weapon).radius;
     if (rules >= 15 && weapon == Weapon::charge) base = 50.0;
     if (rules >= 16 && weapon == Weapon::mortar) base = 36.0;
+    if (rules >= 17 && weapon == Weapon::fragment) base = 40.0;
     return radius_for(rules, base);
 }
 

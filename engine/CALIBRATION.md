@@ -909,3 +909,15 @@ vetor passa a ter `ammo[26] = 3` e o atraso fica 0 (conferido no despejo). Mesmo
 replay forjado com id 26 (`s126`) dispara `Bazooka`: há mais um teste de seleção específico
 do ataque aéreo (consulta `(**(code**)(*piVar6+0xc))(0x7d4, 0x394, ...)` do tratador `0x33`
 que não foi decifrada). Segue como diferença aceita (raio 32, ±40 %).
+
+## Ataque aéreo medido no GOG (`s127`) e regras 17
+
+Chave: o id interno do ataque aéreo no replay é 27 (posição 26 do vetor de munição + 1; os ids
+0x33 são "posição + 1"), com a entrada 13 do esquema reescrita para `03 00 00 00` (munição 3,
+sem atraso) por poke no lançamento. O Wine registra `Player One fires Air Strike` aos 14,06 s.
+Entre os ticks 690 e 1099 o mapa perde 6385 px: um remendo principal de 5277 px (191 × 85 px)
+mais remendos menores (891 px, 101 × 70, e fragmentos de 82, 48, 47 px). Cinco bombas separadas
+por cerca de 27 px dão cratera de pelo menos ~42 px cada uma (dimensão 85 px de altura).
+Regras 17: raio do fragmento (usado pelo ataque aéreo) 32 → 40; o ataque aéreo deixa de ser
+diferença sem medida. A bomba de fragmentação (tolerância ≥30) também se beneficia do raio.
+CTest 18/18.
