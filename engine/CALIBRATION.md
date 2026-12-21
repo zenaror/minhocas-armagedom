@@ -229,3 +229,12 @@ shell das regras 10: a ordem de grandeza está confirmada e o valor exato segue
 sendo uma diferença aceita (±10 %). Os tiros 2 e 3 estão em outras janelas de
 amostragem e não deram diferença limpa (outros efeitos de terreno entre as duas
 amostras), então a evidência de raio continua sendo de dois impactos.
+
+### Replays disponíveis do GOG: esgotados
+
+Os dois outros replays do GOG em disco (a partida "Quick CPU" de 17/12 e o
+treinamento de 21/12) foram capturados com o mesmo procedimento e terminam em 93
+ticks, sem disparos. O replay "stone" (5 disparos) é, portanto, a única fonte de
+tiros do GOG disponível; carga (3 tiros), raio (2 impactos), gravidade e vento
+saem dele. Ampliar a evidência exige gravar novas partidas no GOG, o que depende
+do Operador. Os demais valores seguem como diferenças aceitas e calibráveis.
