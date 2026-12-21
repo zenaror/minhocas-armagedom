@@ -137,6 +137,14 @@ public:
                     tick_input.change_weapon = true;  // arsenal choice replayed as ordinary weapon cycling
                     --weapon_queue_;
                 }
+                if (air_target_pending_ && !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
+                    visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn()) {
+                    tick_input.has_target = true;  // click = pick the point and call the strike
+                    tick_input.target_x = air_target_x_;
+                    tick_input.target_y = air_target_y_;
+                    tick_input.release = true;
+                }
+                air_target_pending_ = false;
                 if (in_menu_) {
                     audio_.tick({});
                 } else {
@@ -392,6 +400,11 @@ private:
         for (const auto& blast : match.blasts()) {
             const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
+        }
+        if (!player_ && match.phase() == Phase::aiming && match.weapon() == Weapon::airstrike && !match.is_ai_turn() &&
+            mouse_x_ >= view_left && mouse_x_ < view_left + view_width_) {
+            rect(frame_, palette_.accent, mouse_x_ - 1, offset_y, 3, view_height_);   // strike line
+            rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
         }
         XSetClipMask(display_, gc_, None);
         rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
@@ -649,7 +662,13 @@ private:
                 mouse_y_ = event.xbutton.y;
                 if (in_menu_) menu_pointer(event.xbutton.x, event.xbutton.y, true);
                 else if (arsenal_open_) arsenal_click(event.xbutton.x, event.xbutton.y);
-                else dragging_ = true;  // dragging the view with the mouse acts like a finger
+                else if (!player_ && visible_match().phase() == Phase::aiming &&
+                         visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn()) {
+                    const int view_left = (screen_width - view_width_) / 2;
+                    air_target_x_ = event.xbutton.x - view_left + static_cast<int>(std::lround(camera_.origin().x));
+                    air_target_y_ = event.xbutton.y - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                    air_target_pending_ = true;
+                } else dragging_ = true;  // dragging the view with the mouse acts like a finger
             } else if (event.type == ButtonRelease && event.xbutton.button == Button1) {
                 dragging_ = false;
             } else if (event.type == FocusOut) {
@@ -694,6 +713,8 @@ private:
     bool running_ = true;
     bool arsenal_open_ = false;
     int arsenal_sel_ = 0, weapon_queue_ = 0;
+    bool air_target_pending_ = false;
+    int air_target_x_ = 0, air_target_y_ = 0;
     ControlMapper mapper_;
     Camera camera_{world_width, world_height};
     int view_width_ = world_width, view_height_ = world_height;

@@ -38,6 +38,7 @@ WeaponSpec weapon_spec(Weapon weapon) {
     case Weapon::burst: return {345.0, 35.0, 75};
     case Weapon::fragment: return {0.0, 32.0, 65};
     case Weapon::dynamite: return {0.0, 88.0, 140};
+    case Weapon::airstrike: return {0.0, 32.0, 65};  // five fragments falling on the target
     }
     throw std::invalid_argument("invalid weapon");
 }
@@ -92,12 +93,17 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
     else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 3.5 s fuse, huge blast";
+    else if (weapon == Weapon::airstrike) note = "Pick a point: five bombs fall in a row";
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : 5); }
-Weapon selectable_weapon(std::uint16_t, int slot) { return slot == 4 ? Weapon::dynamite : static_cast<Weapon>(slot); }
-int weapon_slot(Weapon weapon) { return weapon == Weapon::dynamite ? 4 : static_cast<int>(weapon); }
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : 6)); }
+Weapon selectable_weapon(std::uint16_t, int slot) {
+    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : static_cast<Weapon>(slot);
+}
+int weapon_slot(Weapon weapon) {
+    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : static_cast<int>(weapon);
+}
 
 const char* weapon_name(Weapon weapon) {
     switch (weapon) {
@@ -107,6 +113,7 @@ const char* weapon_name(Weapon weapon) {
     case Weapon::burst: return "Burst capsule";
     case Weapon::fragment: return "Fragment";
     case Weapon::dynamite: return "Dynamite";
+    case Weapon::airstrike: return "Air strike";
     }
     return "Unknown";
 }
@@ -667,7 +674,24 @@ void Match::step(const Input& input) {
         weapon_ = selectable_weapon(config_.rules_version, (weapon_slot(weapon_) + 1) % count);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + 0.012);
-    if (input.release) fire(std::max(0.17, charge_));
+    if (input.release) {
+        if (weapon_ == Weapon::airstrike) {
+            if (input.has_target) call_airstrike(std::clamp(input.target_x, 0, world_width - 1));
+        } else {
+            fire(std::max(0.17, charge_));
+        }
+    }
+}
+
+// Rules 6: five fragments enter from above the world, 26 px apart, the outer
+// ones slightly later (slower), so the blasts walk across the target.
+void Match::call_airstrike(int x) {
+    for (int k = 0; k < 5; ++k)
+        projectiles_.push_back({{static_cast<double>(x + (k - 2) * 26), -10.0 - 14.0 * std::abs(k - 2)},
+                                {0.0, 150.0}, Weapon::fragment, 0});
+    charge_ = 0;
+    phase_ = Phase::projectile;
+    emit(EventKind::launch, {static_cast<double>(x), 0.0}, Weapon::airstrike, 0, active_team_);
 }
 
 std::uint64_t Match::state_hash() const {

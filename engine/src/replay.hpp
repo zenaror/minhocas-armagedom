@@ -33,6 +33,7 @@ private:
     struct Run {
         std::uint32_t count;
         std::uint16_t action;
+        std::uint16_t target_x = 0, target_y = 0;  // format 3 (rules 6), 0 without a target
     };
     struct Checkpoint {
         std::uint32_t tick;

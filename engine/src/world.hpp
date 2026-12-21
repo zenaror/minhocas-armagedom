@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 5;
+constexpr std::uint16_t current_rules_version = 6;
 
 struct Vec2 {
     double x = 0.0;
@@ -58,7 +58,7 @@ struct Unit {
     bool grounded = false;
 };
 
-enum class Weapon { shell, mortar, charge, burst, fragment, dynamite };
+enum class Weapon { shell, mortar, charge, burst, fragment, dynamite, airstrike };
 const char* weapon_name(Weapon weapon);
 
 // Read-only description for interfaces; the simulation owns the numbers.
@@ -108,6 +108,9 @@ struct Input {
     bool change_weapon = false;
     bool charging = false;
     bool release = false;
+    // Rules 6: world point chosen with the target cursor; an air strike needs it to fire.
+    bool has_target = false;
+    int target_x = 0, target_y = 0;
 };
 
 struct Config {
@@ -167,6 +170,7 @@ private:
     void update_ai();
     void update_ai_sliced();  // rules 5: weapon choice, walking, search spread over ticks
     void walk_active(int direction);
+    void call_airstrike(int x);
     void reset_ai_search();
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;

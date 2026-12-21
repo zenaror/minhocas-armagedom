@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "replay.hpp"
 
+#include <algorithm>
 #include <array>
 #include <istream>
 #include <ostream>
@@ -12,7 +13,13 @@ namespace {
 constexpr std::array<std::uint8_t, 4> magic{'A', 'R', 'T', 'R'};
 constexpr std::uint16_t legacy_format = 1;
 constexpr std::uint16_t format_version = 2;
-constexpr std::uint16_t action_mask = 0x1ffu;
+constexpr std::uint16_t targeted_format = 3;  // rules >= 6: runs also carry the target point
+constexpr std::uint16_t action_mask = 0x3ffu;
+constexpr std::uint16_t legacy_action_mask = 0x1ffu;
+
+std::uint16_t format_for(std::uint16_t rules) {
+    return rules < 3 ? legacy_format : (rules < 6 ? format_version : targeted_format);
+}
 
 std::uint16_t pack_axis(int axis) {
     switch (axis) {
@@ -32,7 +39,7 @@ std::uint16_t pack(const Input& input) {
     return pack_axis(input.move) | (pack_axis(input.aim) << 2) |
            (input.jump ? 1u << 4 : 0u) | (input.switch_unit ? 1u << 5 : 0u) |
            (input.change_weapon ? 1u << 6 : 0u) | (input.charging ? 1u << 7 : 0u) |
-           (input.release ? 1u << 8 : 0u);
+           (input.release ? 1u << 8 : 0u) | (input.has_target ? 1u << 9 : 0u);
 }
 
 Input unpack(std::uint16_t bits) {
@@ -45,6 +52,7 @@ Input unpack(std::uint16_t bits) {
     input.change_weapon = (bits & (1u << 6)) != 0;
     input.charging = (bits & (1u << 7)) != 0;
     input.release = (bits & (1u << 8)) != 0;
+    input.has_target = (bits & (1u << 9)) != 0;
     return input;
 }
 
@@ -113,8 +121,11 @@ void Replay::advance(Match& match, const Input& input) {
     if ((ticks_ + 1) % replay_checkpoint_interval == 0 &&
         checkpoints_.size() == checkpoints_.capacity())
         checkpoints_.reserve(checkpoints_.size() * 2 + 1);
-    if (runs_.empty() || runs_.back().action != action)
-        runs_.push_back({0, action});
+    const std::uint16_t tx = input.has_target ? static_cast<std::uint16_t>(std::clamp(input.target_x, 0, 65535)) : 0;
+    const std::uint16_t ty = input.has_target ? static_cast<std::uint16_t>(std::clamp(input.target_y, 0, 65535)) : 0;
+    if (runs_.empty() || runs_.back().action != action || runs_.back().target_x != tx ||
+        runs_.back().target_y != ty)
+        runs_.push_back({0, action, tx, ty});
     match.step(input);
     ++runs_.back().count;
     ++ticks_;
@@ -128,7 +139,7 @@ void Replay::write(std::ostream& output, const Match& end) const {
         throw std::invalid_argument("replay and end state are out of sync");
     Writer writer(output);
     for (auto byte : magic) writer.put(byte, 1);
-    writer.put(config_.rules_version < 3 ? legacy_format : format_version, 2);
+    writer.put(format_for(config_.rules_version), 2);
     writer.put(config_.rules_version, 2);
     writer.put(config_.seed, 4);
     writer.put(config_.teams, 1);
@@ -145,6 +156,10 @@ void Replay::write(std::ostream& output, const Match& end) const {
     for (const Run& run : runs_) {
         writer.put(run.count, 4);
         writer.put(run.action, 2);
+        if (config_.rules_version >= 6) {
+            writer.put(run.target_x, 2);
+            writer.put(run.target_y, 2);
+        }
     }
     for (const Checkpoint& checkpoint : checkpoints_) {
         writer.put(checkpoint.tick, 4);
@@ -159,11 +174,11 @@ Replay Replay::read(std::istream& input) {
     for (auto byte : magic)
         if (reader.get(1) != byte) throw std::runtime_error("not an artillery replay");
     const auto format = reader.get(2);
-    if (format != legacy_format && format != format_version)
+    if (format != legacy_format && format != format_version && format != targeted_format)
         throw std::runtime_error("unsupported replay format");
     Config config;
     config.rules_version = static_cast<std::uint16_t>(reader.get(2));
-    if ((format == legacy_format) != (config.rules_version < 3))
+    if (format != format_for(config.rules_version))
         throw std::runtime_error("incompatible replay format and rules");
     config.seed = static_cast<std::uint32_t>(reader.get(4));
     config.teams = static_cast<int>(reader.get(1));
@@ -172,7 +187,7 @@ Replay Replay::read(std::istream& input) {
     if (flags & ~3ull) throw std::runtime_error("unknown replay configuration flags");
     config.ai_opponents = (flags & 1) != 0;
     config.ai_first_team = (flags & 2) != 0;
-    if (format == format_version) {
+    if (format != legacy_format) {
         config.arena = static_cast<Arena>(reader.get(1));
         config.mode = static_cast<MatchMode>(reader.get(1));
         config.turn_limit = static_cast<int>(reader.get(1));
@@ -189,11 +204,19 @@ Replay Replay::read(std::istream& input) {
     for (std::uint64_t i = 0; i < run_count; ++i) {
         const auto count = static_cast<std::uint32_t>(reader.get(4));
         const auto action = static_cast<std::uint16_t>(reader.get(2));
-        (void)unpack(action);
+        std::uint16_t tx = 0, ty = 0;
+        if (config.rules_version >= 6) {
+            tx = static_cast<std::uint16_t>(reader.get(2));
+            ty = static_cast<std::uint16_t>(reader.get(2));
+        }
+        if (action & ~(config.rules_version >= 6 ? action_mask : legacy_action_mask))
+            throw std::runtime_error("unknown replay input bits");
+        const Input decoded = unpack(action);
+        if (!decoded.has_target && (tx || ty)) throw std::runtime_error("target without flag");
         if (!count || count > replay.ticks_ - total)
             throw std::runtime_error("invalid replay run length");
         total += count;
-        replay.runs_.push_back({count, action});
+        replay.runs_.push_back({count, action, tx, ty});
     }
     if (total != replay.ticks_) throw std::runtime_error("incomplete replay timeline");
     for (std::uint64_t i = 0; i < checkpoint_count; ++i) {
@@ -224,7 +247,10 @@ ReplayPlayer::ReplayPlayer(const Replay& replay) : replay_(replay), match_(repla
 bool ReplayPlayer::advance() {
     if (finished()) return false;
     const auto& run = replay_.runs_.at(run_index_);
-    match_.step(unpack(run.action));
+    Input input = unpack(run.action);
+    input.target_x = run.target_x;
+    input.target_y = run.target_y;
+    match_.step(input);
     ++cursor_;
     if (match_.tick() != static_cast<int>(cursor_))
         throw std::runtime_error("replay has inputs after the match ended");

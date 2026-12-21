@@ -21,7 +21,7 @@ namespace {
 struct Scenario {
     const char* name;
     Config config;
-    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player
+    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player, 4 air strike player
     int max_ticks;
     std::uint64_t hash;
     int ticks;
@@ -143,10 +143,35 @@ Input dynamite_script(const Match& m, Driver& d) {
     return in;
 }
 
+// Air strike player (rules 6): cycles to the air strike, first fires without a
+// target (must be ignored), then calls it on the nearest enemy with a small error.
+Input airstrike_script(const Match& m, Driver& d) {
+    Input in;
+    if (m.phase() != Phase::aiming) { d.age = 0; return in; }
+    if (m.is_ai_turn()) return in;
+    ++d.age;
+    if (d.age >= 2 && d.age <= 10 && d.age % 2 == 0 && m.weapon() != Weapon::airstrike) in.change_weapon = true;
+    if (d.age == 14) in.release = true;  // no target: ignored
+    const auto& me = m.units()[m.active_unit()];
+    double best = 1e9, tx = me.position.x;
+    for (const auto& u : m.units())
+        if (u.health && u.team != me.team && std::abs(u.position.x - me.position.x) < best) {
+            best = std::abs(u.position.x - me.position.x);
+            tx = u.position.x;
+        }
+    if (d.age == 20) {
+        in.release = true;
+        in.has_target = true;
+        in.target_x = static_cast<int>(tx) + static_cast<int>(m.tick() % 17) - 8;
+        in.target_y = 300;
+    }
+    return in;
+}
+
 struct Result { std::uint64_t hash; int ticks, winner, phase; };
 
 struct Coverage {
-    int launches[6] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
+    int launches[7] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
 };
 
 Result run(const Scenario& s, Coverage* cover = nullptr) {
@@ -154,7 +179,7 @@ Result run(const Scenario& s, Coverage* cover = nullptr) {
     Replay tape(s.config);
     Driver driver;
     while (match.phase() != Phase::finished && match.tick() < s.max_ticks) {
-        tape.advance(match, s.scripted == 3 ? dynamite_script(match, driver) :
+        tape.advance(match, s.scripted == 4 ? airstrike_script(match, driver) : s.scripted == 3 ? dynamite_script(match, driver) :
                                 s.scripted == 2 ? seek(match, driver) : s.scripted ? script(match) : Input{});
         if (cover)
             for (const auto& e : match.events()) {
@@ -199,10 +224,10 @@ int main(int argc, char** argv) {
             Coverage cover;
             const auto r = run(s, print ? &cover : nullptr);
             if (print) {
-                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d dyn %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
+                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d dyn %d air %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
                             s.name, static_cast<unsigned long long>(r.hash), r.ticks, r.winner, r.phase,
                             cover.launches[0], cover.launches[1], cover.launches[2], cover.launches[3],
-                            cover.launches[4], cover.launches[5], cover.explosions, cover.bounces, cover.splits,
+                            cover.launches[4], cover.launches[5], cover.launches[6], cover.explosions, cover.bounces, cover.splits,
                             cover.damage, cover.drowned, cover.jumps);
                 continue;
             }
