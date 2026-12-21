@@ -4,13 +4,13 @@ O motor não copia código nem dados de nenhum jogo. Os números abaixo são
 próprios e ajustáveis; diferenças em relação a uma referência são aceitas desde
 que registradas e medidas.
 
-## Constantes da simulação (regras 7)
+## Constantes da simulação (regras 9; regras 1 a 8 mantêm os valores antigos)
 
 | Grandeza | Valor | Onde |
 | --- | --- | --- |
 | Passo | 1/60 s | `tick_seconds` |
-| Gravidade | 190 px/s² | `gravity` em `src/world.cpp` |
-| Vento | -12..12, sorteado por turno, soma na velocidade horizontal | `start_turn` |
+| Gravidade | 300 px/s² (190 nas regras ≤ 8) | `gravity_for` em `src/world.cpp` |
+| Vento | -12..12 por turno, ×25 px/s² nas regras 9 (×1 antes) | `start_turn`, `wind_scale_for` |
 | Raio do soldado | 9 px | `unit_radius` |
 | Turno / estabilização | 20 s / 2 s | `turn_duration`, `settle_duration` |
 | Armas | velocidade, raio, dano | `weapon_spec` (`weapon_info` para leitura) |
@@ -111,3 +111,25 @@ turno também podem ser lidos), medir a largura do mapa e então reescalar
 
 Ainda sem medição: carga/potência de cada tiro, vento por turno, raios de
 explosão e largura exata do mapa.
+
+## Recalibração aplicada: regras 9
+
+Captura completa do replay "stone" (15421 ticks, `state-reference/gog-shots-full`,
+mesmo procedimento da captura densa) e o retângulo de colisão do mapa dela,
+**1920x696**, fixam a escala: o motor tem metade da largura (960), então:
+
+| Grandeza | Medido (referência, 50 Hz) | Escalado para 960 | Regras 9 |
+| --- | --- | --- | --- |
+| Gravidade (unidade e projétil) | 600 px/s² | 300 px/s² | 300 |
+| Vento nos tiros amostrados (3 turnos: −0,257, +0,171, 0 px/tick²) | até 643 px/s² | até ~320 px/s² | 25 px/s² por ponto, ±300 |
+| Velocidade de lançamento (3 tiros) | 603, 747, 984 px/s | 300–490 px/s | 60–500 (inalterado: o teto já casa) |
+| Alcance plano a plena carga, v²/g | 984²/600 ≈ 1614 px de 1920 (84 %) | — | 500²/300 ≈ 833 px de 960 (87 %) |
+| Dano por disparo (mediana) | 43 (bazuca), 40 (granada) | — | 48 nas partidas da IA (era 100) |
+
+Ajustes junto da gravidade, para manter as alturas: salto −111 → −140 px/s,
+empurrão da explosão 70 → 88, arremesso da dinamite ×1,25; danos das armas a
+45 %. O raio de explosão não foi medido e ficou igual. As regras 1 a 8 e todos
+os seus hashes não mudaram; a tabela `calibration_rules9.csv` fixa as regras 9
+(teste `artillery_calibration_9`). Limites: a carga de cada tiro não foi lida
+(só a velocidade resultante), o vento vem de 3 turnos, e a escala vertical (696
+contra 540) não foi aplicada.

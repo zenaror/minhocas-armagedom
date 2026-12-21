@@ -52,8 +52,12 @@ int main() {
         const auto selected = menu.activate(0);
         check(selected.start && selected.start->mode == MatchMode::challenge &&
               selected.start->arena == Arena::ridges && selected.start->turn_limit == 4, "challenge configuration");
-        Match precision(*selected.start);
-        Replay successful(*selected.start);
+        // The scripted shot below was tuned under rules 8; the menu itself builds current rules.
+        check(selected.start->rules_version == current_rules_version, "menu builds current rules");
+        Config scripted = *selected.start;
+        scripted.rules_version = 8;
+        Match precision(scripted);
+        Replay successful(scripted);
         Input aim;
         aim.aim = -1;
         for (int i = 0; i < 5; ++i) successful.advance(precision, aim);
@@ -72,7 +76,7 @@ int main() {
         std::istringstream success_input(success_output.str(), std::ios::binary);
         check(Replay::read(success_input).restore().state_hash() == precision.state_hash(),
               "winning scenario replays");
-        Config short_round = *selected.start;
+        Config short_round = scripted;
         short_round.turn_limit = 2;
         Match challenge(short_round);
         Replay tape(short_round);

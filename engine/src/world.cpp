@@ -11,6 +11,16 @@ namespace artillery {
 namespace {
 constexpr double pi = 3.14159265358979323846;
 constexpr double gravity = 190.0;
+// Rules 9 recalibrates the motion constants from the reference capture (see
+// CALIBRATION.md): gravity 600 px/s2 on a 1920-wide map is 300 px/s2 on this
+// 960-wide one, the sampled wind reaches about 320 px/s2 there, jump and
+// knockback keep their heights under the stronger gravity, and damage follows
+// the measured per-shot median.
+double gravity_for(std::uint16_t rules) { return rules >= 9 ? 300.0 : gravity; }
+double wind_scale_for(std::uint16_t rules) { return rules >= 9 ? 25.0 : 1.0; }
+double jump_for(std::uint16_t rules) { return rules >= 9 ? -140.0 : -111.0; }
+double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
+int damage_for(std::uint16_t rules, int base) { return rules >= 9 ? base * 45 / 100 : base; }
 constexpr double unit_radius = 9.0;
 constexpr int turn_duration = 20 * 60;
 constexpr int settle_duration = 120;
@@ -49,9 +59,11 @@ double shot_radius(Weapon weapon) { return weapon_spec(weapon).radius; }
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite; }
 int fuse_ticks(Weapon weapon) { return weapon == Weapon::dynamite ? 210 : 150; }
 
-Shot launch(const Unit& u, double power, Weapon weapon) {
-    if (weapon == Weapon::dynamite)  // rules 4: tossed a short way in front of the unit
-        return {{u.position.x + u.facing * 6.0, u.position.y - 4.0}, {u.facing * 32.0, -44.0}, weapon, 0};
+Shot launch(const Unit& u, double power, Weapon weapon, std::uint16_t rules) {
+    if (weapon == Weapon::dynamite) {  // rules 4: tossed a short way in front of the unit
+        const double k = rules >= 9 ? 1.25 : 1.0;  // keeps the toss distance under rules 9 gravity
+        return {{u.position.x + u.facing * 6.0, u.position.y - 4.0}, {u.facing * 32.0 * k, -44.0 * k}, weapon, 0};
+    }
     const double angle = u.angle * pi / 180.0;
     const Vec2 direction{u.facing * std::cos(angle), -std::sin(angle)};
     const double speed = weapon_spec(weapon).speed * power + 60.0;
@@ -59,9 +71,9 @@ Shot launch(const Unit& u, double power, Weapon weapon) {
             {direction.x * speed, direction.y * speed}, weapon, 0};
 }
 
-void advance(Shot& s, double wind) {
-    s.velocity.x += wind * tick_seconds;
-    s.velocity.y += gravity * tick_seconds;
+void advance(Shot& s, double wind, std::uint16_t rules) {
+    s.velocity.x += wind * wind_scale_for(rules) * tick_seconds;
+    s.velocity.y += gravity_for(rules) * tick_seconds;
     s.position.x += s.velocity.x * tick_seconds;
     s.position.y += s.velocity.y * tick_seconds;
     ++s.age;
@@ -336,7 +348,7 @@ bool Match::body_clear(Vec2 p) const {
 void Match::update_units() {
     for (auto& unit : units_) {
         if (!unit.health) continue;
-        unit.vertical_velocity += gravity * tick_seconds;
+        unit.vertical_velocity += gravity_for(config_.rules_version) * tick_seconds;
         const double dy = unit.vertical_velocity * tick_seconds;
         const int substeps = std::max(1, static_cast<int>(std::ceil(std::abs(dy))));
         unit.grounded = false;
@@ -362,7 +374,7 @@ void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int t
 
 void Match::fire(double power) {
     guide_valid_ = false;
-    projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_));
+    projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_, config_.rules_version));
     if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_) projectiles_.back().fuse = fuse_setting_ * 60;
     charge_ = 0;
     phase_ = Phase::projectile;
@@ -378,11 +390,11 @@ void Match::detonate(Vec2 position, Weapon weapon) {
         if (!unit.health) continue;
         const double d = distance(position, unit.position);
         if (d < radius + unit_radius) {
-            const int damage = static_cast<int>(spec.damage * (1.0 - d / (radius + unit_radius)));
+            const int damage = static_cast<int>(damage_for(config_.rules_version, spec.damage) * (1.0 - d / (radius + unit_radius)));
             const int actual_damage = std::min(unit.health, damage);
             unit.health = std::max(0, unit.health - damage);
             if (actual_damage) emit(EventKind::damage, unit.position, weapon, actual_damage, unit.team);
-            if (unit.health) unit.vertical_velocity = -70 * (1.0 - d / (radius + unit_radius));
+            if (unit.health) unit.vertical_velocity = -knockback_for(config_.rules_version) * (1.0 - d / (radius + unit_radius));
             else emit(EventKind::lost_unit, unit.position, weapon, 0, unit.team);
         }
     }
@@ -422,7 +434,7 @@ void Match::update_projectiles() {
                 continue;
             }
         } else {
-            advance(shot, wind_);
+            advance(shot, wind_, config_.rules_version);
         }
         if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon))) {
             detonate(shot.position, shot.weapon);
@@ -495,10 +507,10 @@ Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double 
     Unit copy = unit;
     copy.angle = angle;
     copy.facing = facing;
-    Shot s = launch(copy, power, weapon);
+    Shot s = launch(copy, power, weapon, config_.rules_version);
     for (int i = 0; i < 600; ++i) {
         const Vec2 old = s.position;
-        advance(s, wind_);
+        advance(s, wind_, config_.rules_version);
         const int steps = std::max(1, static_cast<int>(std::ceil(distance(old, s.position))));
         for (int j = 1; j <= steps; ++j) {
             const double t = static_cast<double>(j) / steps;
@@ -696,7 +708,7 @@ void Match::step(const Input& input) {
     auto& u = units_[active_];
     if (input.move) walk_active(input.move);
     if (input.jump && u.grounded) {
-        u.vertical_velocity = -111;
+        u.vertical_velocity = jump_for(config_.rules_version);
         u.grounded = false;
         switched_allowed_ = false;
         emit(EventKind::jump, u.position, weapon_, 0, u.team);
