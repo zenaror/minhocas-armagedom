@@ -267,6 +267,10 @@ void Match::start_turn(int team) {
     remaining_ = turn_duration;
     turn_age_ = 0;
     switched_allowed_ = true;
+    ai_walk_ = 0;
+    ai_walks_ = 0;
+    ai_best_score_ = 0;
+    ai_cursor_ = 0;
     std::uint32_t state = config_.seed ^ (static_cast<std::uint32_t>(tick_) * 31u);
     wind_ = static_cast<int>(random_word(state) % 25u) - 12;
     emit(EventKind::turn_started, units_[active_].position, weapon_, 0, team);
@@ -451,10 +455,14 @@ void Match::update_projectiles() {
 }
 
 Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double power) const {
+    return predicted_impact(unit, angle, facing, power, weapon_);
+}
+
+Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const {
     Unit copy = unit;
     copy.angle = angle;
     copy.facing = facing;
-    Shot s = launch(copy, power, weapon_);
+    Shot s = launch(copy, power, weapon);
     for (int i = 0; i < 600; ++i) {
         const Vec2 old = s.position;
         advance(s, wind_);
@@ -477,7 +485,90 @@ Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double 
     return s.position;
 }
 
+void Match::reset_ai_search() {
+    ai_cursor_ = 0;
+    ai_best_score_ = -std::numeric_limits<double>::infinity();
+    ai_best_hits_ = false;
+    ai_best_weapon_ = 0;
+    ai_best_facing_ = units_[active_].facing;
+    ai_best_angle_ = 50;
+    ai_best_power_ = 0.5;
+}
+
+// Rules 5. The same exhaustive search as before, for shell, mortar and burst,
+// but evaluated in slices of 48 trajectories per tick instead of one tick. When
+// nothing in reach would be hit the unit walks toward the nearest enemy (up to
+// three legs) and searches again.
+void Match::update_ai_sliced() {
+    if (turn_age_ < 45) return;
+    if (ai_walk_ > 0) {
+        walk_active(ai_walk_dir_);
+        if (--ai_walk_ == 0) reset_ai_search();
+        return;
+    }
+    constexpr Weapon candidates[] = {Weapon::shell, Weapon::mortar, Weapon::burst};
+    constexpr int per_weapon = 2 * 16 * 9;
+    constexpr int total = 3 * per_weapon;
+    constexpr int slice = 48;
+    if (ai_cursor_ == 0 && ai_best_score_ == 0) reset_ai_search();
+    const auto& unit = units_[active_];
+    for (int n = 0; n < slice && ai_cursor_ < total; ++n) {
+        const int index = ai_cursor_++;
+        const int w = index / per_weapon, r = index % per_weapon;
+        const int facing = r / 144 ? 1 : -1;
+        const int angle = 10 + 5 * ((r % 144) / 9);
+        const double power = (r % 9 + 2) / 10.0;
+        const Weapon weapon = candidates[w];
+        const auto spec = weapon_spec(weapon);
+        const Vec2 impact = predicted_impact(unit, angle, facing, power, weapon);
+        double score = 0, nearest = std::numeric_limits<double>::infinity();
+        bool hits = false;
+        for (const auto& u : units_) {
+            if (!u.health) continue;
+            const double d = distance(impact, u.position);
+            const double reach = std::max(0.0, spec.radius + unit_radius - d);
+            if (u.team != active_team_) {
+                nearest = std::min(nearest, d);
+                score += reach * spec.damage / 120.0;
+                hits |= reach > 0;
+            } else {
+                score -= 1.6 * reach * spec.damage / 120.0;
+            }
+        }
+        score -= nearest * 0.10;
+        if (score > ai_best_score_) {
+            ai_best_score_ = score;
+            ai_best_hits_ = hits;
+            ai_best_weapon_ = w;
+            ai_best_facing_ = facing;
+            ai_best_angle_ = angle;
+            ai_best_power_ = power;
+        }
+    }
+    if (ai_cursor_ < total) return;
+    if (!ai_best_hits_ && ai_walks_ < 3 && turn_age_ < 700) {
+        double best = std::numeric_limits<double>::infinity();
+        for (const auto& u : units_) {
+            if (!u.health || u.team == active_team_) continue;
+            const double d = std::abs(u.position.x - unit.position.x);
+            if (d < best) {
+                best = d;
+                ai_walk_dir_ = u.position.x < unit.position.x ? -1 : 1;
+            }
+        }
+        ++ai_walks_;
+        ai_walk_ = 80;
+        return;
+    }
+    auto& me = units_[active_];
+    me.angle = ai_best_angle_;
+    me.facing = ai_best_facing_;
+    weapon_ = candidates[ai_best_weapon_];
+    fire(ai_best_power_);
+}
+
 void Match::update_ai() {
+    if (config_.rules_version >= 5) { update_ai_sliced(); return; }
     if (turn_age_ < 45) return;
     auto& unit = units_[active_];
     double best = -std::numeric_limits<double>::infinity();
@@ -515,6 +606,20 @@ void Match::update_ai() {
     fire(best_power);
 }
 
+void Match::walk_active(int direction) {
+    auto& u = units_[active_];
+    switched_allowed_ = false;
+    u.facing = direction < 0 ? -1 : 1;
+    const double dx = u.facing * 1.15;
+    for (int lift = 0; lift <= (u.grounded ? 4 : 0); ++lift) {
+        Vec2 p{u.position.x + dx, u.position.y - lift};
+        if (body_clear(p)) {
+            u.position = p;
+            break;
+        }
+    }
+}
+
 void Match::step(const Input& input) {
     events_.clear();
     if (phase_ == Phase::finished) return;
@@ -549,18 +654,7 @@ void Match::step(const Input& input) {
         active_ = next;
     }
     auto& u = units_[active_];
-    if (input.move) {
-        switched_allowed_ = false;
-        u.facing = input.move < 0 ? -1 : 1;
-        const double dx = u.facing * 1.15;
-        for (int lift = 0; lift <= (u.grounded ? 4 : 0); ++lift) {
-            Vec2 p{u.position.x + dx, u.position.y - lift};
-            if (body_clear(p)) {
-                u.position = p;
-                break;
-            }
-        }
-    }
+    if (input.move) walk_active(input.move);
     if (input.jump && u.grounded) {
         u.vertical_velocity = -111;
         u.grounded = false;
@@ -614,6 +708,18 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, static_cast<int>(config_.mode));
         hash_word(hash, config_.turn_limit);
         hash_word(hash, turns_taken_);
+    }
+    if (config_.rules_version >= 5) {
+        hash_word(hash, ai_cursor_);
+        hash_word(hash, ai_walk_);
+        hash_word(hash, ai_walk_dir_ + 1);
+        hash_word(hash, ai_walks_);
+        hash_word(hash, ai_best_weapon_);
+        hash_word(hash, ai_best_facing_ + 1);
+        hash_word(hash, ai_best_angle_);
+        hash_word(hash, ai_best_hits_);
+        hash_double(hash, ai_best_score_);
+        hash_double(hash, ai_best_power_);
     }
     hash_word(hash, projectiles_.size());
     for (const auto& shot : projectiles_) {

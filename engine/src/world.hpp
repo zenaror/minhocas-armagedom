@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 4;
+constexpr std::uint16_t current_rules_version = 5;
 
 struct Vec2 {
     double x = 0.0;
@@ -165,7 +165,11 @@ private:
     void emit(EventKind kind, Vec2 position, Weapon weapon = Weapon::shell,
               int amount = 0, int team = -1);
     void update_ai();
+    void update_ai_sliced();  // rules 5: weapon choice, walking, search spread over ticks
+    void walk_active(int direction);
+    void reset_ai_search();
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
+    Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
     bool body_clear(Vec2 position) const;
 
     Config config_;
@@ -189,6 +193,11 @@ private:
     double charge_ = 0;
     double wind_ = 0;
     bool switched_allowed_ = true;
+    // Rules 5 AI search state (part of the state hash).
+    int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
+    int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;
+    double ai_best_score_ = 0, ai_best_power_ = 0.5;
+    bool ai_best_hits_ = false;
 };
 
 } // namespace artillery
