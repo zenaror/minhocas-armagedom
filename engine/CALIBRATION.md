@@ -895,3 +895,17 @@ mesmos bytes das armas comuns) e id 26 forjado: ainda dispara `Bazooka`. Logo a 
 esquema não é o que falta; o vetor de munição do ataque aéreo é preenchido por outra regra
 (candidatos: opção do esquema de supercrates/armas especiais, ou restrição do mapa), que não
 foi localizada. Ataque aéreo segue como diferença aceita (raio 32, ±40 %).
+
+Mapa do esquema para o vetor de munição (host de laboratório, `q64`/`q63`, despejo no tick
+300): o vetor de munição do mundo está em `0x32e9d04` na equipe 0 (142 dwords por equipe,
+`-1` = infinito) e o esquema NÃO entra nele em ordem de índice. Posição do vetor (= id da arma)
+a partir do índice do esquema: 0→0, 1→1, 2→2, 3→5, 4→6, 5→47, 6→46, 7→7, 8→11, 9→10, 10→12,
+11→13, 12→14, 13→26, 14→27, 15→21, 16→15, 17→16, 18→17, 19→19, 20→8, 21→31, 22→32, 23→33,
+24→36, 25→38, 26→37, 27→39. Portanto o ataque aéreo (id 26) é o índice 13 do esquema (e o
+napalm, id 27, o 14). No esquema do Quick CPU essas entradas são `01 02 05 01` e `01 02 07 01`:
+atraso de 5 e 7 turnos (byte 2), o que explica o ataque aéreo esmaecido; as pokes anteriores na
+entrada 25 mexiam em outra arma (id 38). Com a entrada 13 reescrita como `03 00 00 00`, o
+vetor passa a ter `ammo[26] = 3` e o atraso fica 0 (conferido no despejo). Mesmo assim o
+replay forjado com id 26 (`s126`) dispara `Bazooka`: há mais um teste de seleção específico
+do ataque aéreo (consulta `(**(code**)(*piVar6+0xc))(0x7d4, 0x394, ...)` do tratador `0x33`
+que não foi decifrada). Segue como diferença aceita (raio 32, ±40 %).
