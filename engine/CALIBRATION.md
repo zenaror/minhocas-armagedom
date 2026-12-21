@@ -256,3 +256,22 @@ para 1,7 s (passo de 1/(1,7·60) por tick) e multiplicam a velocidade de saída 
 dano mediano por disparo da IA fica em 45; regras 1–10 inalteradas; 27 cenários
 novos e `calibration_rules11.csv` (CTest 12/12). Limite: a medida do teto é de
 um disparo de granada (±5 ticks) e vale como estimativa para as demais armas.
+
+### Três disparos de granada a mais (cargas de 40, 80 e 85 ticks)
+
+Mesmo procedimento (host roteirizado, Espaço solto em quadros diferentes,
+captura no Wine; `gog-hold1960`, `gog-hold2040`, `gog-hold2150`):
+
+| Carga mantida (estado 3) | Velocidade de saída |
+| --- | --- |
+| ~40 ticks (125..165) | 11,51 px/tick (inclinação 0,29 por tick) |
+| ~80 ticks (120..200), solto | 24,02 px/tick (teto) |
+| ~80 ticks (125..205), solto | 24,00 px/tick (teto) |
+
+Com o disparo de 85 ticks anterior (24,0), **três disparos independentes
+estacionam em 24,0 px/tick** a partir de ~80 ticks, o que confirma o teto
+(carga automática ao máximo em 1,6–1,7 s, saída de 24 px/tick) e a inclinação
+linear (0,26–0,29 px/tick por tick) que sustentam as regras 11. A medida do
+raio por contagem de pixels não funcionou nesses disparos: a granada de treino
+não detona dentro da janela da captura. Raio (2 impactos) e escala vertical
+(3 tiros) seguem como estavam.
