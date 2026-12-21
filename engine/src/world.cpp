@@ -170,6 +170,15 @@ int Terrain::surface(int x) const {
     return world_height;
 }
 
+Rect Terrain::dirty_rect() const {
+    if (dirty_x1_ < dirty_x0_) return {};
+    return {dirty_x0_, dirty_y0_, dirty_x1_ - dirty_x0_ + 1, dirty_y1_ - dirty_y0_ + 1};
+}
+
+void Terrain::clear_dirty() const {
+    dirty_x0_ = world_width; dirty_y0_ = world_height; dirty_x1_ = dirty_y1_ = -1;
+}
+
 void Terrain::carve(Vec2 center, double radius) {
     const int x0 = std::max(0, static_cast<int>(std::floor(center.x - radius)));
     const int x1 = std::min(world_width - 1, static_cast<int>(std::ceil(center.x + radius)));
@@ -183,6 +192,10 @@ void Terrain::carve(Vec2 center, double radius) {
             if (cell && dx * dx + dy * dy <= radius * radius) {
                 cell = 0;
                 changed = true;
+                dirty_x0_ = std::min(dirty_x0_, x);
+                dirty_x1_ = std::max(dirty_x1_, x);
+                dirty_y0_ = std::min(dirty_y0_, y);
+                dirty_y1_ = std::max(dirty_y1_, y);
             }
         }
     }

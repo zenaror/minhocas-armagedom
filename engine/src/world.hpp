@@ -22,6 +22,11 @@ enum class MatchMode { skirmish, practice, challenge };
 const char* arena_name(Arena arena);
 const char* mode_name(MatchMode mode);
 
+struct Rect {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool empty() const { return w <= 0 || h <= 0; }
+};
+
 class Terrain {
 public:
     explicit Terrain(std::uint32_t seed, Arena arena = Arena::rolling);
@@ -31,10 +36,16 @@ public:
     void carve(Vec2 center, double radius);
     std::uint64_t revision() const { return revision_; }
     const std::vector<std::uint8_t>& cells() const { return cells_; }
+    // Bounding box of the cells cleared since the last clear_dirty(), for
+    // renderers that keep a persistent image. Consumers that read a cell's
+    // upper neighbour should grow it by one pixel. Not part of the state hash.
+    Rect dirty_rect() const;
+    void clear_dirty() const;
 
 private:
     std::vector<std::uint8_t> cells_;
     std::uint64_t revision_ = 0;
+    mutable int dirty_x0_ = world_width, dirty_y0_ = world_height, dirty_x1_ = -1, dirty_y1_ = -1;
 };
 
 struct Unit {

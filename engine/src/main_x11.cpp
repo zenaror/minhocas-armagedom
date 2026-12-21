@@ -95,6 +95,7 @@ public:
     ~Desktop() {
         if (!display_) return;
         if (background_) XFreePixmap(display_, background_);
+        if (verify_) XFreePixmap(display_, verify_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
         if (title_font_) XFreeFont(display_, title_font_);
@@ -158,7 +159,10 @@ public:
         std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
                   << " blocks=" << audio_.blocks() << " drops=" << audio_.drops()
                   << " external_sounds=" << external_sounds_
-                  << " external_background=" << (background_ != 0) << '\n';
+                  << " external_background=" << (background_ != 0)
+                  << " scene_refreshes=" << scene_refreshes_ << " scene_pixels=" << scene_pixels_;
+        if (verify_scene_) std::cout << " scene_mismatch_rows=" << scene_mismatch_rows_;
+        std::cout << '\n';
         return 0;
     }
 
@@ -230,37 +234,81 @@ private:
         XDestroyImage(image);
     }
 
-    void refresh_scene() {
+    // Paint the world image into dst, limited to r. The terrain is drawn as
+    // runs; "top" cells (open above) get the grass colour.
+    void render_scene(Drawable dst, Rect r) {
         const auto& match = visible_match();
+        const int x0 = std::max(0, r.x), x1 = std::min(world_width, r.x + r.w);
+        const int y0 = std::max(0, r.y), y1 = std::min(world_height, r.y + r.h);
+        if (x0 >= x1 || y0 >= y1) return;
         if (background_) {
-            XCopyArea(display_, background_, scene_, gc_, 0, 0, world_width, world_height, 0, 0);
+            XCopyArea(display_, background_, dst, gc_, x0, y0, x1 - x0, y1 - y0, x0, y0);
         } else {
-            rect(scene_, palette_.sky, 0, 0, world_width, world_height);
+            rect(dst, palette_.sky, x0, y0, x1 - x0, y1 - y0);
             for (int i = 0; i < 70; ++i) {
                 const int x = (i * 143 + 73) % world_width;
                 const int y = (i * 89 + 31) % 230;
-                rect(scene_, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
+                const int size = i % 8 ? 1 : 2;
+                if (x + size > x0 && x < x1 && y + size > y0 && y < y1) {
+                    // clip the star to the repainted region
+                    const int sx = std::max(x, x0), sy = std::max(y, y0);
+                    rect(dst, palette_.star, sx, sy, std::min(x + size, x1) - sx, std::min(y + size, y1) - sy);
+                }
             }
         }
         const auto& terrain = match.terrain();
         const auto& cells = terrain.cells();
-        for (int y = 0; y < world_height; ++y) {
-            int x = 0;
-            while (x < world_width) {
+        for (int y = y0; y < y1; ++y) {
+            int x = x0;
+            while (x < x1) {
                 if (!cells[y * world_width + x]) {
                     ++x;
                     continue;
                 }
                 const int begin = x;
                 const bool top = !terrain.solid(x, y - 1);
-                while (++x < world_width && cells[y * world_width + x] &&
+                while (++x < x1 && cells[y * world_width + x] &&
                        ((!terrain.solid(x, y - 1)) == top)) {}
                 const auto color = top ? palette_.grass : (y > 455 ? palette_.rock : palette_.soil);
-                rect(scene_, color, begin, y, x - begin, 1);
+                rect(dst, color, begin, y, x - begin, 1);
             }
         }
-        rect(scene_, palette_.water, 0, world_height - 12, world_width, 12);
+        const int water_top = std::max(y0, world_height - 12);
+        if (water_top < y1) rect(dst, palette_.water, x0, water_top, x1 - x0, y1 - water_top);
+    }
+
+    // Repaint only what the last blasts changed (plus a one pixel margin for
+    // the grass edge), or everything when the scene is new.
+    void refresh_scene() {
+        const auto& terrain = visible_match().terrain();
+        Rect area{0, 0, world_width, world_height};
+        const Rect dirty = terrain.dirty_rect();
+        const bool partial = scene_revision_ != std::numeric_limits<std::uint64_t>::max() && !dirty.empty();
+        if (partial) area = {dirty.x - 1, dirty.y - 1, dirty.w + 2, dirty.h + 2};
+        render_scene(scene_, area);
+        terrain.clear_dirty();
         scene_revision_ = terrain.revision();
+        ++scene_refreshes_;
+        if (partial) scene_pixels_ += static_cast<std::uint64_t>(area.w) * area.h;
+        else scene_pixels_ += static_cast<std::uint64_t>(world_width) * world_height;
+        if (verify_scene_ && partial) verify_scene();
+    }
+
+    // ARTILLERY_VERIFY_SCENE=1: compare the incremental image with a full repaint.
+    void verify_scene() {
+        if (!verify_) verify_ = XCreatePixmap(display_, window_, world_width, world_height,
+                                              DefaultDepth(display_, DefaultScreen(display_)));
+        render_scene(verify_, {0, 0, world_width, world_height});
+        XImage* a = XGetImage(display_, scene_, 0, 0, world_width, world_height, AllPlanes, ZPixmap);
+        XImage* b = XGetImage(display_, verify_, 0, 0, world_width, world_height, AllPlanes, ZPixmap);
+        if (a && b) {
+            for (int y = 0; y < world_height; ++y)
+                if (std::memcmp(a->data + y * a->bytes_per_line, b->data + y * b->bytes_per_line,
+                                static_cast<std::size_t>(world_width) * (a->bits_per_pixel / 8)) != 0)
+                    ++scene_mismatch_rows_;
+        }
+        if (a) XDestroyImage(a);
+        if (b) XDestroyImage(b);
     }
 
     void draw_menu() {
@@ -629,6 +677,9 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     Pixmap background_{};
+    Pixmap verify_{};
+    bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;
+    std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
     Atom delete_window_{};
     Palette palette_{};

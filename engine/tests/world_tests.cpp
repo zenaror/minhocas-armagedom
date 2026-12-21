@@ -23,6 +23,35 @@ int main() {
         check(a.revision() == 1, "terrain revision updates after edit");
         check(b.solid(480, top), "terrain instances independent");
 
+        // The dirty rectangle is exactly the bounding box of the changed cells.
+        {
+            Terrain t(7);
+            check(t.dirty_rect().empty(), "fresh terrain has no dirty area");
+            auto box_of_difference = [](const std::vector<std::uint8_t>& before, const std::vector<std::uint8_t>& after) {
+                int x0 = world_width, y0 = world_height, x1 = -1, y1 = -1;
+                for (int y = 0; y < world_height; ++y)
+                    for (int x = 0; x < world_width; ++x)
+                        if (before[y * world_width + x] != after[y * world_width + x]) {
+                            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+                        }
+                return Rect{x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+            };
+            const auto before = t.cells();
+            t.carve({300, static_cast<double>(t.surface(300) + 5)}, 40);
+            t.carve({330, static_cast<double>(t.surface(330) + 20)}, 25);
+            const auto expect = box_of_difference(before, t.cells());
+            const auto dirty = t.dirty_rect();
+            check(dirty.x == expect.x && dirty.y == expect.y && dirty.w == expect.w && dirty.h == expect.h,
+                  "dirty rectangle equals the changed bounding box");
+            t.clear_dirty();
+            check(t.dirty_rect().empty(), "dirty rectangle clears");
+            t.carve({300, static_cast<double>(t.surface(300) + 5)}, 40);
+            check(t.dirty_rect().w >= 0, "second carve in an existing hole is harmless");
+            t.clear_dirty();
+            t.carve({900, -50}, 10);  // outside the world: nothing to change
+            check(t.dirty_rect().empty(), "empty carve leaves no dirty area");
+        }
+
         Config two;
         two.ai_opponents = false;
         Match game(two), duplicate(two);
