@@ -531,3 +531,19 @@ Morteiro: recapturado com a janela até o tick 900 e a mesma cratera esperada;
 a máscara continua sem alteração (o disparo com a mesma carga e mira passa do
 alcance útil do terreno), então o raio do morteiro permanece sem medida; só a
 bazuca e a granada têm raio medido.
+
+## Dinamite medida (F5): confirma o raio-base de 88 px; morteiro segue sem cratera
+
+Dinamite colocada com F5 (`fires Dynamite` no registro de eventos), explosão por
+fusível: cratera de **9858 px** (máscara 325→600), caixa 164 × 104, todo o sólido
+dentro de 40 px removido. A largura de 164 px dá raio ≥ 82 px; o ajuste de disco
+(97 % dos removidos) admite 70,8–115 px, melhor centro ≈ 103: o raio medido fica em
+**≈ 82–104 px**, e o raio-base do motor para a dinamite (88 px, regras ≥ 10 com
+fator 0,5 → 44 px) cai dentro da faixa. Nenhuma mudança de regras.
+
+Morteiro (F1) com cargas de 12 e 20 ticks (além do 35 anterior): a máscara continua
+sem alteração nas três capturas, então ele não pôde ser medido neste controlador
+(provável impacto fora do mapa ou projétil que não detona no terreno da janela). Ficam
+sem medida direta: morteiro, bomba de fragmentação (várias crateras), míssil guiado e
+ataque aéreo (exigem alvo por mouse), `burst` e `fragment` (armas próprias). Radios
+medidos no GOG: bazuca ≈ 52, granada ≈ 48, dinamite ≈ 82–104 (ref).
