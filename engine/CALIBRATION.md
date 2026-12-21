@@ -446,3 +446,14 @@ estavam dentro da faixa, só que justificadas por um método enviesado. As **reg
 mortar 36; charge 32). Regras 1–13 inalteradas; 27 cenários, `calibration_rules14.csv`,
 CTest 15/15. Limite: o ajuste usa três crateras e a mesma arma (bazuca); as demais
 armas seguem por escala relativa ao shell.
+
+Verificação das regras 14: dano mediano por disparo da IA = 43 (44 nos disparos que
+acertam; 810 disparos, 736 com dano), igual ao 43 da referência. As menções a
+"45" acima valem para as regras 10, 11 e 13.
+
+### Diferença aceita: raios das demais armas
+
+Só a bazuca produziu crateras reproduzíveis na referência; os raios das outras
+armas permanecem proporcionais ao do shell (razões das regras 1–3). É uma
+diferença aceita e calibrável: trocar `radius_for`/a tabela de armas por novas
+medições exige apenas uma nova versão de regras, sem tocar nas fitas anteriores.
