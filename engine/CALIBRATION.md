@@ -238,3 +238,21 @@ ticks, sem disparos. O replay "stone" (5 disparos) é, portanto, a única fonte 
 tiros do GOG disponível; carga (3 tiros), raio (2 impactos), gravidade e vento
 saem dele. Ampliar a evidência exige gravar novas partidas no GOG, o que depende
 do Operador. Os demais valores seguem como diferenças aceitas e calibráveis.
+
+## Teto de carga medido e regras 11
+
+Uma partida nova do GOG gerada pelo host roteirizado (treino "Grenade skills
+grade 1", Espaço segurado até o disparo automático) e capturada no Wine
+(`gog-ceil`, 692 ticks): o estado do objeto da minhoca (dword 12) fica em 3 do
+tick ~122 ao ~207, ou seja **cerca de 85 ticks (1,7 s a 50 Hz) até a carga
+máxima**, e o projétil sai a **24,0 px/tick = 1200 px/s** (vx; vy começa em 0,
+com a gravidade de 0,24 px/tick² já medida). Consistente com a curva linear
+medida na bazuca: 0,267 × 85 ≈ 23 px/tick (diferença de 6 %, granada). Escalado
+a 0,5, a velocidade máxima é 600 px/s e a inclinação 338 px/s por segundo.
+
+O motor tinha teto de 1,39 s e 500 px/s. As **regras 11** passam o teto de carga
+para 1,7 s (passo de 1/(1,7·60) por tick) e multiplicam a velocidade de saída por
+1,15 (shell: 575 px/s no máximo, inclinação 338 px/s por segundo, a medida). O
+dano mediano por disparo da IA fica em 45; regras 1–10 inalteradas; 27 cenários
+novos e `calibration_rules11.csv` (CTest 12/12). Limite: a medida do teto é de
+um disparo de granada (±5 ticks) e vale como estimativa para as demais armas.

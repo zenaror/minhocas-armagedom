@@ -24,6 +24,11 @@ double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
 // impact were affected and one 191 px away was not (1920-wide map, so 29 px and 96 px
 // here); the old radii were about twice as large relative to the world.
 double radius_for(std::uint16_t rules, double base) { return rules >= 10 ? base * 0.6 : base; }
+// Rules 11: charge ceiling and launch speed from the reference. Holding fire reached its
+// automatic maximum after about 85 ticks at 50 Hz (1.7 s; 0.59 of full charge per second)
+// and left the barrel at 24 px/tick = 600 px/s on this world's scale, against 500 before.
+double charge_step_for(std::uint16_t rules) { return rules >= 11 ? 1.0 / (1.7 * 60.0) : 0.012; }
+double speed_scale_for(std::uint16_t rules) { return rules >= 11 ? 1.15 : 1.0; }
 int damage_for(std::uint16_t rules, int base) { return rules >= 9 ? base * 45 / 100 : base; }
 constexpr double unit_radius = 9.0;
 constexpr int turn_duration = 20 * 60;
@@ -70,7 +75,7 @@ Shot launch(const Unit& u, double power, Weapon weapon, std::uint16_t rules) {
     }
     const double angle = u.angle * pi / 180.0;
     const Vec2 direction{u.facing * std::cos(angle), -std::sin(angle)};
-    const double speed = weapon_spec(weapon).speed * power + 60.0;
+    const double speed = (weapon_spec(weapon).speed * power + 60.0) * speed_scale_for(rules);
     return {{u.position.x + direction.x * 14.0, u.position.y + direction.y * 14.0},
             {direction.x * speed, direction.y * speed}, weapon, 0};
 }
@@ -722,7 +727,7 @@ void Match::step(const Input& input) {
         const int count = selectable_weapons(config_.rules_version);
         weapon_ = selectable_weapon(config_.rules_version, (weapon_slot(weapon_) + 1) % count);
     }
-    if (input.charging) charge_ = std::min(1.0, charge_ + 0.012);
+    if (input.charging) charge_ = std::min(1.0, charge_ + charge_step_for(config_.rules_version));
     if (input.release) {
         if (weapon_ == Weapon::airstrike) {
             if (input.has_target) call_airstrike(std::clamp(input.target_x, 0, world_width - 1));
