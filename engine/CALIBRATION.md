@@ -211,3 +211,21 @@ referência é isotrópica; os 696 contra 1920 do mapa são só a proporção do
 medida no retângulo de colisão. Reduzir a física do motor por um único fator
 (0,5 em ambos os eixos, mundo 960×540) preserva essa isotropia e os tempos de voo
 (v/g constante). Reescalar só o eixo y (0,78) a quebraria. Mantido.
+
+### Amostras adicionais de cratera (contagem de pixels sólidos)
+
+Nova captura do replay completo (`gog-all`), contando os pixels sólidos da
+máscara de colisão (1920×696) nos ticks de interesse. Só números derivados:
+
+| Evento | Pixels removidos | Raio equivalente (só o removido) |
+| --- | --- | --- |
+| Primeiro disparo (tick 732, parte baixa do terreno) | 3522 | 33 px |
+| Tiro 1 (tick 1635, no ar sobre o terreno) | 5243 | 41 px |
+
+Dois impactos dão 33 e 41 px de raio equivalente, ou 17 e 20 px na escala do
+motor, com a ressalva de que o terreno cobre só parte do disco. Com o disco
+completo a estimativa fica entre 33–58 px (ref), 17–29 escalados, contra 32 do
+shell das regras 10: a ordem de grandeza está confirmada e o valor exato segue
+sendo uma diferença aceita (±10 %). Os tiros 2 e 3 estão em outras janelas de
+amostragem e não deram diferença limpa (outros efeitos de terreno entre as duas
+amostras), então a evidência de raio continua sendo de dois impactos.
