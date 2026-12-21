@@ -49,6 +49,18 @@ struct Unit {
 
 enum class Weapon { shell, mortar, charge, burst, fragment };
 const char* weapon_name(Weapon weapon);
+
+// Read-only description for interfaces; the simulation owns the numbers.
+struct WeaponInfo {
+    const char* name;
+    double speed;   // launch speed at full charge, px/s
+    double radius;  // blast radius, px
+    int damage;     // damage at the centre
+    const char* note;
+};
+WeaponInfo weapon_info(Weapon weapon);
+// Weapons the player can select under a rules version (the cycle used by change_weapon).
+int selectable_weapons(std::uint16_t rules_version);
 enum class Phase { aiming, projectile, settling, finished };
 
 struct Shot {

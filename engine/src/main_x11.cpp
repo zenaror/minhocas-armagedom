@@ -126,7 +126,12 @@ public:
             previous = now;
             poll_controls();
             while (accumulator >= tick_seconds) {
-                const Input tick_input = consume_input(input_);
+                Input tick_input = consume_input(input_);
+                if (weapon_queue_ > 0 && !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
+                    !visible_match().is_ai_turn()) {
+                    tick_input.change_weapon = true;  // arsenal choice replayed as ordinary weapon cycling
+                    --weapon_queue_;
+                }
                 if (in_menu_) {
                     audio_.tick({});
                 } else {
@@ -354,13 +359,14 @@ private:
         if (player_) status = std::string(player_->finished() ? "Replay verified  |  " : "Replay  |  ") + status;
         text(palette_.text, 230, 20, status);
         const std::string commands = player_ ? "Esc exit replay" :
-            std::string("Arrows move/aim   J jump   Tab unit   W weapon   Space hold/release   ") +
+            std::string("Arrows move/aim   J jump   Tab unit   W/A weapon   Space hold/release   ") +
             (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         text(palette_.muted, 16, 45, commands);
         text(palette_.text, 16, 64, weapon_name(match.weapon()));
         rect(frame_, palette_.rock, 145, 55, 160, 10);
         rect(frame_, palette_.accent, 145, 55, static_cast<int>(160 * match.charge()), 10);
+        if (arsenal_open_ && !finished) draw_arsenal(match);
         if (finished) {
             rect(frame_, palette_.panel, 300, 200, 360, 80);
             text(palette_.accent, 325, 228, status);
@@ -429,6 +435,7 @@ private:
         if (player_ && key != XK_Escape) return;
         switch (key) {
         case XK_Escape:
+            if (down && arsenal_open_) { arsenal_open_ = false; break; }
             if (down && menu_enabled_) {
                 if (!record_path_.empty()) {
                     save_replay_file(record_path_, *tape_, match_);
@@ -464,6 +471,8 @@ private:
         case XK_Tab: set_pad(pad_r2, down); break;
         case XK_space: set_pad(pad_cross, down); break;
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
+        case XK_a: case XK_A: set_pad(pad_select, down); break;  // Select opens the arsenal
+        case XK_Return: set_pad(pad_cross, down); break;
         default: break;
         }
     }
@@ -478,6 +487,7 @@ private:
         ctx.in_menu = in_menu_;
         ctx.in_match = !in_menu_;
         ctx.match_id = match_serial_;
+        ctx.arsenal_open = arsenal_open_ && !in_menu_;
         ctx.now_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
         RawPad pad;
@@ -486,6 +496,18 @@ private:
         const auto out = mapper_.update(pad, ctx);
         const auto& match = visible_match();
         if (!in_menu_ && !player_ && match.phase() != Phase::finished) merge_input(input_, out.input);
+        if (!in_menu_ && !player_ && match.phase() != Phase::finished && !match.is_ai_turn()) {
+            const int count = selectable_weapons(match.config().rules_version);
+            if (out.toggle_arsenal) {
+                arsenal_open_ = !arsenal_open_;
+                arsenal_sel_ = static_cast<int>(match.weapon());
+            } else if (arsenal_open_) {
+                arsenal_sel_ = std::clamp(arsenal_sel_ + out.arsenal_dx + 2 * out.arsenal_dy, 0, count - 1);
+                if (out.click_down) choose_weapon(arsenal_sel_);
+            }
+        } else {
+            arsenal_open_ = false;
+        }
         if (!in_menu_) camera_.pan(out.camera_dx, out.camera_dy);
         if (in_menu_) return;
         if (camera_serial_ != match_serial_) {
@@ -503,6 +525,46 @@ private:
         last_phase_ = match.phase();
         camera_.set_target(unit_focus(match));
         camera_.update();
+    }
+
+    void choose_weapon(int target) {
+        const int count = selectable_weapons(visible_match().config().rules_version);
+        weapon_queue_ = (target - static_cast<int>(visible_match().weapon()) + count) % count;
+        arsenal_open_ = false;
+    }
+
+    static void arsenal_cell(int index, int& x, int& y, int& w, int& h) {
+        w = 220; h = 74;
+        x = screen_width / 2 - w - 6 + (index % 2) * (w + 12);
+        y = offset_y + 150 + (index / 2) * (h + 12);
+    }
+
+    void draw_arsenal(const Match& match) {
+        const int count = selectable_weapons(match.config().rules_version);
+        rect(frame_, palette_.panel, screen_width / 2 - 244, offset_y + 112, 488, 232);
+        text(palette_.accent, screen_width / 2 - 228, offset_y + 134, "ARSENAL");
+        for (int i = 0; i < count; ++i) {
+            int x, y, w, h;
+            arsenal_cell(i, x, y, w, h);
+            const auto info = weapon_info(static_cast<Weapon>(i));
+            rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.rock, x, y, w, h);
+            if (static_cast<int>(match.weapon()) == i) rect(frame_, palette_.accent, x, y, 4, h);
+            text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 12, y + 20, info.name);
+            text(palette_.muted, x + 12, y + 40, "dmg " + std::to_string(info.damage) + "  radius " +
+                 std::to_string(static_cast<int>(info.radius)) + "  speed " + std::to_string(static_cast<int>(info.speed)));
+            text(palette_.muted, x + 12, y + 60, info.note);
+        }
+        text(palette_.muted, screen_width / 2 - 228, offset_y + 336, "Arrows choose   Enter/Space/click select   A/Esc close");
+    }
+
+    void arsenal_click(int x, int y) {
+        const int count = selectable_weapons(visible_match().config().rules_version);
+        for (int i = 0; i < count; ++i) {
+            int cx, cy, w, h;
+            arsenal_cell(i, cx, cy, w, h);
+            if (x >= cx && x < cx + w && y >= cy && y < cy + h) { arsenal_sel_ = i; choose_weapon(i); return; }
+        }
+        arsenal_open_ = false;
     }
 
     static Vec2 unit_focus(const Match& match) {
@@ -534,6 +596,7 @@ private:
                 mouse_x_ = event.xbutton.x;
                 mouse_y_ = event.xbutton.y;
                 if (in_menu_) menu_pointer(event.xbutton.x, event.xbutton.y, true);
+                else if (arsenal_open_) arsenal_click(event.xbutton.x, event.xbutton.y);
                 else dragging_ = true;  // dragging the view with the mouse acts like a finger
             } else if (event.type == ButtonRelease && event.xbutton.button == Button1) {
                 dragging_ = false;
@@ -573,6 +636,8 @@ private:
     Input input_{};
     std::array<bool, 256> key_down_{};
     bool running_ = true;
+    bool arsenal_open_ = false;
+    int arsenal_sel_ = 0, weapon_queue_ = 0;
     ControlMapper mapper_;
     Camera camera_{world_width, world_height};
     int view_width_ = world_width, view_height_ = world_height;

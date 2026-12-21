@@ -78,6 +78,18 @@ void hash_double(std::uint64_t& hash, double value) {
 }
 }
 
+WeaponInfo weapon_info(Weapon weapon) {
+    const auto spec = weapon_spec(weapon);
+    const char* note = "Direct hit or terrain impact";
+    if (weapon == Weapon::mortar) note = "Heavy shell, wide crater";
+    else if (weapon == Weapon::charge) note = "Bounces, explodes after 2.5 s";
+    else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
+    else if (weapon == Weapon::fragment) note = "Secondary shot";
+    return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
+}
+
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : 4; }
+
 const char* weapon_name(Weapon weapon) {
     switch (weapon) {
     case Weapon::shell: return "Shell";
@@ -534,7 +546,7 @@ void Match::step(const Input& input) {
     }
     u.angle = std::clamp(u.angle + input.aim * 1.2, 5.0, 85.0);
     if (input.change_weapon) {
-        const int count = config_.rules_version == 1 ? 2 : 4;
+        const int count = selectable_weapons(config_.rules_version);
         weapon_ = static_cast<Weapon>((static_cast<int>(weapon_) + 1) % count);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + 0.012);
