@@ -674,3 +674,9 @@ par ficou exatamente em X,565. Ou seja, coordenadas absolutas fora da janela de
 1024 px são ignoradas, e para a linha F6 só valem X < 1024. A tentativa de ler o
 realce da célula por quadro neste varrimento falhou porque a câmera rolou (o painel
 fechou antes das leituras), então o mapa de colunas continua pendente.
+
+Seleção por F1 com o esquema de laboratório (capturas `s81` e `s82`, log do Wine):
+F1 uma vez → Mortar; F1 duas vezes → Bazooka; ou seja, o míssil guiado continua
+fora do ciclo de F1 mesmo com munição e sem tracejado. O disparo com clique em
+600,300 não mudou isso. O míssil guiado e o ataque aéreo só poderiam ser escolhidos
+pelo painel (clique em coluna que ainda não foi mapeada).
