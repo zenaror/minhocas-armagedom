@@ -15,6 +15,9 @@ public:
     PcAudio(const PcAudio&) = delete;
     PcAudio& operator=(const PcAudio&) = delete;
     void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
+    // Streams the track through a worker thread so a slow disk never stalls a tick.
+    void set_music(std::shared_ptr<MusicStream> music, int gain_percent = 35);
+    unsigned music_underruns() const;
     void tick(const std::vector<Event>& events);
     void reset();
     bool enabled() const;
@@ -27,5 +30,6 @@ private:
     AudioMixer mixer_;
     std::array<std::int16_t, audio_frames_per_tick * 2> pcm_{};
     unsigned blocks_ = 0, drops_ = 0;
+    std::shared_ptr<class BufferedMusic> music_;
 };
 }

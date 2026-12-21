@@ -32,6 +32,9 @@ int main(int argc, char** argv) {
             const auto resources = load_pc_resources(argv[2], argv[3]);
             if (resources.background)
                 std::cout << "background=" << resources.background->width << 'x' << resources.background->height << '\n';
+            if (resources.music)
+                std::cout << "music_rate=" << resources.music->source_rate() << " music_seconds="
+                          << resources.music->duration_seconds() << '\n';
             for (std::size_t i = 0; i < resources.sounds.size(); ++i)
                 if (!resources.sounds[i].empty())
                     std::cout << "sound_slot=" << i << " frames_48000=" << resources.sounds[i].size() << '\n';

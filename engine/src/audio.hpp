@@ -2,9 +2,11 @@
 #pragma once
 
 #include "world.hpp"
+#include "music.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace artillery {
@@ -21,6 +23,8 @@ public:
     void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
     void consume(const std::vector<Event>& events);
     void render(std::int16_t* stereo, std::size_t frames);
+    // Background music mixed under the effects; gain is a percentage of full scale.
+    void set_music(std::shared_ptr<MusicSource> music, int gain_percent = 35);
     void reset();
     std::size_t active_voices() const;
 
@@ -33,6 +37,8 @@ private:
     };
     std::array<std::vector<std::int16_t>, 9> effects_;
     std::array<Voice, 16> voices_{};
+    std::shared_ptr<MusicSource> music_;
+    int music_gain_ = 0;  // 0..256
 };
 
 }

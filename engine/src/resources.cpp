@@ -232,6 +232,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (!relative_resource_path(value)) throw std::runtime_error("invalid relative resource path");
         std::string* destination = nullptr;
         if (key == "image.background") destination = &manifest.background;
+        else if (key == "music.ingame") destination = &manifest.music;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
             if (index != sound_names.end()) destination = &manifest.sounds[index - sound_names.begin()];
@@ -256,6 +257,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.background);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.background);
         pack.background = decode_bitmap(*file);
+    }
+    if (!manifest.music.empty()) {
+        auto file = open(manifest.music);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.music);
+        pack.music = std::make_shared<MusicStream>(std::move(file));  // header only; audio streams later
     }
     return pack;
 }

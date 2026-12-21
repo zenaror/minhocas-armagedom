@@ -53,6 +53,10 @@ public:
             audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
             ++external_sounds_;
         }
+        if (resources.music) {
+            audio_.set_music(resources.music);
+            external_music_ = true;
+        }
         if (playback) player_.emplace(*tape_);
         else if (tape_) match_ = tape_->restore();
         else if (!record_path_.empty()) tape_.emplace(config_);
@@ -158,7 +162,7 @@ public:
         if (!record_path_.empty()) std::cout << " saved=" << record_path_;
         std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
                   << " blocks=" << audio_.blocks() << " drops=" << audio_.drops()
-                  << " external_sounds=" << external_sounds_
+                  << " external_sounds=" << external_sounds_ << " external_music=" << external_music_ << " music_underruns=" << audio_.music_underruns()
                   << " external_background=" << (background_ != 0)
                   << " scene_refreshes=" << scene_refreshes_ << " scene_pixels=" << scene_pixels_;
         if (verify_scene_) std::cout << " scene_mismatch_rows=" << scene_mismatch_rows_;
@@ -681,6 +685,7 @@ private:
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
+    bool external_music_ = false;
     Atom delete_window_{};
     Palette palette_{};
     std::uint64_t scene_revision_ = std::numeric_limits<std::uint64_t>::max();

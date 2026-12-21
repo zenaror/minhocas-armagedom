@@ -97,9 +97,27 @@ void AudioMixer::consume(const std::vector<Event>& events) {
     }
 }
 
+void AudioMixer::set_music(std::shared_ptr<MusicSource> music, int gain_percent) {
+    music_ = std::move(music);
+    music_gain_ = std::clamp(gain_percent, 0, 100) * 256 / 100;
+}
+
 void AudioMixer::render(std::int16_t* stereo, std::size_t frames) {
+    // Effects first (unchanged without music), then the music bed through the same limiter.
+    std::int16_t bed[2 * 1024];
+    std::size_t bed_at = 0, bed_len = 0;
     for (std::size_t i = 0; i < frames; ++i) {
         int left = 0, right = 0;
+        if (music_) {
+            if (bed_at == bed_len) {  // render exactly what this call needs: no skipped frames
+                bed_len = std::min<std::size_t>(1024, frames - i);
+                music_->render(bed, bed_len);
+                bed_at = 0;
+            }
+            left = bed[2 * bed_at] * music_gain_ / 256;
+            right = bed[2 * bed_at + 1] * music_gain_ / 256;
+            ++bed_at;
+        }
         for (auto& voice : voices_) {
             if (!voice.active) continue;
             const auto& samples = effects_[voice.effect];

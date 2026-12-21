@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "audio_pc.hpp"
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <iostream>
+#include <mutex>
+#include <thread>
 #include <utility>
 
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
@@ -8,6 +13,74 @@
 #endif
 
 namespace artillery {
+
+// One second of prefetched 48 kHz stereo music. The worker owns the file reads;
+// render() never blocks: on an underrun it plays silence and counts it.
+class BufferedMusic : public MusicSource {
+public:
+    explicit BufferedMusic(std::shared_ptr<MusicStream> source)
+        : source_(std::move(source)), ring_(2 * capacity_frames) {
+        worker_ = std::thread([this] { run(); });
+    }
+    ~BufferedMusic() override {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_all();
+        worker_.join();
+    }
+    void render(std::int16_t* stereo, std::size_t frames) override {
+        std::size_t done = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            done = std::min(frames, filled_);
+            for (std::size_t i = 0; i < done; ++i) {
+                stereo[2 * i] = ring_[2 * read_];
+                stereo[2 * i + 1] = ring_[2 * read_ + 1];
+                read_ = (read_ + 1) % capacity_frames;
+            }
+            filled_ -= done;
+        }
+        wake_.notify_one();
+        if (done < frames) {
+            std::fill(stereo + 2 * done, stereo + 2 * frames, std::int16_t{0});
+            ++underruns_;
+        }
+    }
+    unsigned underruns() const { return underruns_; }
+
+private:
+    static constexpr std::size_t capacity_frames = audio_sample_rate;
+    static constexpr std::size_t chunk_frames = 2048;
+    void run() {
+        std::vector<std::int16_t> chunk(2 * chunk_frames);
+        for (;;) {
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait(lock, [this] { return stop_ || capacity_frames - filled_ >= chunk_frames; });
+                if (stop_) return;
+            }
+            source_->render(chunk.data(), chunk_frames);  // file I/O happens outside the lock
+            std::lock_guard<std::mutex> lock(mutex_);
+            for (std::size_t i = 0; i < chunk_frames; ++i) {
+                ring_[2 * write_] = chunk[2 * i];
+                ring_[2 * write_ + 1] = chunk[2 * i + 1];
+                write_ = (write_ + 1) % capacity_frames;
+            }
+            filled_ += chunk_frames;
+        }
+    }
+    std::shared_ptr<MusicStream> source_;
+    std::vector<std::int16_t> ring_;
+    std::size_t read_ = 0, write_ = 0, filled_ = 0;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool stop_ = false;
+    std::atomic<unsigned> underruns_{0};
+    std::thread worker_;
+};
+
 struct PcAudio::Device {
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
     SDL_AudioStream* stream = nullptr;
@@ -42,6 +115,13 @@ PcAudio::PcAudio(bool requested) {
 }
 
 PcAudio::~PcAudio() = default;
+
+void PcAudio::set_music(std::shared_ptr<MusicStream> music, int gain_percent) {
+    music_ = std::make_shared<BufferedMusic>(std::move(music));
+    mixer_.set_music(music_, gain_percent);
+}
+
+unsigned PcAudio::music_underruns() const { return music_ ? music_->underruns() : 0; }
 bool PcAudio::enabled() const { return device_ != nullptr; }
 
 void PcAudio::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {

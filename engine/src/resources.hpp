@@ -2,6 +2,7 @@
 #pragma once
 
 #include "world.hpp"
+#include "music.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -33,12 +34,14 @@ struct ResourceManifest {
     std::array<std::string, 9> sounds;
     std::string background;
     BackgroundMode background_mode = BackgroundMode::cover;
+    std::string music;   // streamed PCM16 WAV, looped under the effects
 };
 
 struct ResourcePack {
     std::array<std::vector<std::int16_t>, 9> sounds;
     std::optional<Image> background;
     BackgroundMode background_mode = BackgroundMode::cover;
+    std::shared_ptr<MusicStream> music;
 };
 
 using ResourceOpener = std::function<std::unique_ptr<std::istream>(const std::string&)>;

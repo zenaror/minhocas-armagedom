@@ -57,6 +57,7 @@ ativa ou o projétil.
 
 - `src/controls.*` e `src/camera.*`: mapeamento portátil de controles e câmera;
   `bench/core_bench.cpp` mede o custo do núcleo por fase (`artillery_bench`).
+- `src/music.*`: música em streaming (WAV PCM16, janela de 2048 quadros, reamostra para 48 kHz e repete). No PC um worker pré-carrega 1 s; o tick nunca lê arquivo. Manifesto: `music.ingame=caminho/relativo.wav`.
 - `src/world.hpp` e `src/world.cpp`: núcleo portátil, passo fixo de 60 Hz,
   geração por seed, terreno destrutível, física, turnos, projéteis, dano,
   seleção de unidades, IA e estado observável.
