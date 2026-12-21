@@ -622,3 +622,16 @@ nome mostrado no rodapé (Jet Pack) também não mudou. Portanto o movimento rel
 chega ao host mas não ao cursor do jogo no painel. Segue sem caminho para
 selecionar e disparar míssil guiado e ataque aéreo; a medição dessas armas continua
 pendente.
+
+Por que o cursor do painel não responde (leitura do código do kit, `kit/host/dx/` e
+`input_gate.cpp`): o kit tem um caminho que escreve a posição do cursor direto no
+objeto do dispositivo de mouse do jogo (`host_gate_pointer_place`: coordenadas em
+`objeto+0x20` e `objeto+0x24`), e o DirectInput só entrega os deltas acumulados por
+`host_input_motion`. Neste laboratório, `RECOMP_HOOK_MOUSE_DEVICE_PTR` vale 0
+(`cmake/generated/game_config.h`): o endereço do objeto de mouse do Worms Armageddon
+não está configurado, então o posicionamento direto fica desligado e os comandos
+`move`/`mouse` não levam a seta do painel a um ponto conhecido. Caminho de
+continuação: localizar o objeto de mouse do WA na memória do guest (por REA/Ghidra
+ou por varredura de pares que mudam com `move`), configurar esse endereço e
+adicionar ao `pc-scripted-input.cpp` do laboratório um comando `place X Y` que o
+escreva. Só então dá para clicar nos ícones do míssil guiado e do ataque aéreo.
