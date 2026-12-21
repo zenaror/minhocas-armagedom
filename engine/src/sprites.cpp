@@ -157,6 +157,13 @@ const Sprite proj_dynamite = build<8>(std::array<const char*, 8>{{
     "oooooooo."
 }}, 4, 4);
 
+const Sprite proj_missile = build<5>(std::array<const char*, 5>{{
+    "..oooo....",
+    ".oMMMMoo..",
+    "oMHMMMMMoo",
+    ".oMMMMoo..",
+    "..oooo...."}}, 5, 2);
+
 const Sprite proj_airstrike = build<6>(std::array<const char*, 6>{{
     "..oo..",
     ".oMMo.",
@@ -232,6 +239,7 @@ const Sprite& projectile_sprite(Weapon weapon) {
     case Weapon::fragment: return proj_fragment;
     case Weapon::dynamite: return proj_dynamite;
     case Weapon::airstrike: return proj_airstrike;
+    case Weapon::missile: return proj_missile;
     }
     return proj_shell;
 }

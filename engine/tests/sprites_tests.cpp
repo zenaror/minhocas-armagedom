@@ -29,7 +29,7 @@ int main() {
     try {
         for (int facing : {-1, 1})
             for (int blink : {0, 1}) well_formed(unit_sprite(facing, blink));
-        for (int w = 0; w < 7; ++w) well_formed(projectile_sprite(static_cast<Weapon>(w)));
+        for (int w = 0; w < 8; ++w) well_formed(projectile_sprite(static_cast<Weapon>(w)));
         for (int p = 0; p < 4; ++p) well_formed(blast_sprite(p));
         const Sprite& r = unit_sprite(1, 0);
         const Sprite& l = unit_sprite(-1, 0);

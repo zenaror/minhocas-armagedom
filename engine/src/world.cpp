@@ -39,6 +39,7 @@ WeaponSpec weapon_spec(Weapon weapon) {
     case Weapon::fragment: return {0.0, 32.0, 65};
     case Weapon::dynamite: return {0.0, 88.0, 140};
     case Weapon::airstrike: return {0.0, 32.0, 65};  // five fragments falling on the target
+    case Weapon::missile: return {380.0, 45.0, 100};  // guided: steers toward the pointer while it flies
     }
     throw std::invalid_argument("invalid weapon");
 }
@@ -93,16 +94,17 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
     else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 3.5 s fuse, huge blast";
+    else if (weapon == Weapon::missile) note = "Steer it with the target cursor while it flies";
     else if (weapon == Weapon::airstrike) note = "Pick a point: five bombs fall in a row";
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : 6)); }
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : 7))); }
 Weapon selectable_weapon(std::uint16_t, int slot) {
-    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : static_cast<Weapon>(slot);
+    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : static_cast<Weapon>(slot);
 }
 int weapon_slot(Weapon weapon) {
-    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : static_cast<int>(weapon);
+    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : weapon == Weapon::missile ? 6 : static_cast<int>(weapon);
 }
 
 const char* weapon_name(Weapon weapon) {
@@ -114,6 +116,7 @@ const char* weapon_name(Weapon weapon) {
     case Weapon::fragment: return "Fragment";
     case Weapon::dynamite: return "Dynamite";
     case Weapon::airstrike: return "Air strike";
+    case Weapon::missile: return "Guided missile";
     }
     return "Unknown";
 }
@@ -358,6 +361,7 @@ void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int t
 }
 
 void Match::fire(double power) {
+    guide_valid_ = false;
     projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_));
     if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_) projectiles_.back().fuse = fuse_setting_ * 60;
     charge_ = 0;
@@ -399,7 +403,27 @@ void Match::update_projectiles() {
     next_projectiles_.clear();
     for (auto shot : projectiles_) {
         const Vec2 old = shot.position;
-        advance(shot, wind_);
+        if (shot.weapon == Weapon::missile) {  // steered flight: constant speed, turn rate limited, no gravity
+            if (guide_valid_) {
+                const double want = std::atan2(guide_y_ - shot.position.y, guide_x_ - shot.position.x);
+                const double have = std::atan2(shot.velocity.y, shot.velocity.x);
+                double turn = want - have;
+                while (turn > pi) turn -= 2 * pi;
+                while (turn < -pi) turn += 2 * pi;
+                const double heading = have + std::clamp(turn, -0.05, 0.05);
+                const double speed = std::max(240.0, std::hypot(shot.velocity.x, shot.velocity.y));
+                shot.velocity = {std::cos(heading) * speed, std::sin(heading) * speed};
+            }
+            shot.position.x += shot.velocity.x * tick_seconds;
+            shot.position.y += shot.velocity.y * tick_seconds;
+            ++shot.age;
+            if (guide_valid_ && distance(shot.position, {guide_x_, guide_y_}) < 6.0) {
+                detonate(shot.position, shot.weapon);
+                continue;
+            }
+        } else {
+            advance(shot, wind_);
+        }
         if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon))) {
             detonate(shot.position, shot.weapon);
             continue;
@@ -639,6 +663,11 @@ void Match::step(const Input& input) {
     update_units();
 
     if (phase_ == Phase::projectile) {
+        if (config_.rules_version >= 8 && input.has_target && weapon_ == Weapon::missile) {
+            guide_valid_ = true;
+            guide_x_ = input.target_x;
+            guide_y_ = input.target_y;
+        }
         update_projectiles();
         return;
     }
@@ -738,6 +767,11 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, turns_taken_);
     }
     if (config_.rules_version >= 7) hash_word(hash, fuse_setting_);
+    if (config_.rules_version >= 8) {
+        hash_word(hash, guide_valid_);
+        hash_double(hash, guide_x_);
+        hash_double(hash, guide_y_);
+    }
     if (config_.rules_version >= 5) {
         hash_word(hash, ai_cursor_);
         hash_word(hash, ai_walk_);

@@ -21,7 +21,7 @@ namespace {
 struct Scenario {
     const char* name;
     Config config;
-    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player, 4 air strike player, 5 fuse player
+    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player, 4 air strike player, 5 fuse player, 6 missile player
     int max_ticks;
     std::uint64_t hash;
     int ticks;
@@ -191,10 +191,40 @@ Input fuse_script(const Match& m, Driver& d) {
     return in;
 }
 
+// Missile player (rules 8): selects the guided missile, fires it over the
+// enemy and steers it onto the nearest one while it flies.
+Input missile_script(const Match& m, Driver& d) {
+    Input in;
+    const auto& me = m.units()[m.active_unit()];
+    const Unit* target = nullptr;
+    double best = 1e9;
+    for (const auto& u : m.units())
+        if (u.health && u.team != me.team && std::abs(u.position.x - me.position.x) < best) {
+            best = std::abs(u.position.x - me.position.x);
+            target = &u;
+        }
+    if (m.phase() == Phase::projectile) {
+        if (target && m.weapon() == Weapon::missile && (m.tick() / 40) % 3) {  // sometimes let it fly unguided
+            in.has_target = true;
+            in.target_x = static_cast<int>(target->position.x);
+            in.target_y = static_cast<int>(target->position.y);
+        }
+        return in;
+    }
+    if (m.phase() != Phase::aiming) { d.age = 0; return in; }
+    if (m.is_ai_turn()) return in;
+    ++d.age;
+    if (d.age >= 2 && d.age <= 14 && d.age % 2 == 0 && weapon_slot(m.weapon()) != 6) in.change_weapon = true;
+    if (d.age >= 16 && d.age < 40) in.aim = 1;
+    if (d.age >= 40 && d.age < 40 + (m.tick() % 40)) in.charging = true;
+    if (d.age == 90) in.release = true;
+    return in;
+}
+
 struct Result { std::uint64_t hash; int ticks, winner, phase; };
 
 struct Coverage {
-    int launches[7] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
+    int launches[8] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
 };
 
 Result run(const Scenario& s, Coverage* cover = nullptr) {
@@ -202,7 +232,7 @@ Result run(const Scenario& s, Coverage* cover = nullptr) {
     Replay tape(s.config);
     Driver driver;
     while (match.phase() != Phase::finished && match.tick() < s.max_ticks) {
-        tape.advance(match, s.scripted == 5 ? fuse_script(match, driver) : s.scripted == 4 ? airstrike_script(match, driver) : s.scripted == 3 ? dynamite_script(match, driver) :
+        tape.advance(match, s.scripted == 6 ? missile_script(match, driver) : s.scripted == 5 ? fuse_script(match, driver) : s.scripted == 4 ? airstrike_script(match, driver) : s.scripted == 3 ? dynamite_script(match, driver) :
                                 s.scripted == 2 ? seek(match, driver) : s.scripted ? script(match) : Input{});
         if (cover)
             for (const auto& e : match.events()) {
@@ -247,10 +277,10 @@ int main(int argc, char** argv) {
             Coverage cover;
             const auto r = run(s, print ? &cover : nullptr);
             if (print) {
-                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d dyn %d air %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
+                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d dyn %d air %d msl %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
                             s.name, static_cast<unsigned long long>(r.hash), r.ticks, r.winner, r.phase,
                             cover.launches[0], cover.launches[1], cover.launches[2], cover.launches[3],
-                            cover.launches[4], cover.launches[5], cover.launches[6], cover.explosions, cover.bounces, cover.splits,
+                            cover.launches[4], cover.launches[5], cover.launches[6], cover.launches[7], cover.explosions, cover.bounces, cover.splits,
                             cover.damage, cover.drowned, cover.jumps);
                 continue;
             }

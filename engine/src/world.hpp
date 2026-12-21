@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 7;
+constexpr std::uint16_t current_rules_version = 8;
 
 struct Vec2 {
     double x = 0.0;
@@ -58,7 +58,7 @@ struct Unit {
     bool grounded = false;
 };
 
-enum class Weapon { shell, mortar, charge, burst, fragment, dynamite, airstrike };
+enum class Weapon { shell, mortar, charge, burst, fragment, dynamite, airstrike, missile };
 const char* weapon_name(Weapon weapon);
 
 // Read-only description for interfaces; the simulation owns the numbers.
@@ -201,6 +201,8 @@ private:
     double wind_ = 0;
     bool switched_allowed_ = true;
     // Rules 5 AI search state (part of the state hash).
+    bool guide_valid_ = false;  // rules 8: a missile in flight steers toward this point
+    double guide_x_ = 0, guide_y_ = 0;
     int fuse_setting_ = 0;  // rules 7: seconds, 0 = default
     int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
     int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;

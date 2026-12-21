@@ -149,6 +149,13 @@ public:
                     tick_input.release = true;
                 }
                 air_target_pending_ = false;
+                if (!in_menu_ && !player_ && visible_match().phase() == Phase::projectile &&
+                    visible_match().weapon() == Weapon::missile && visible_match().config().rules_version >= 8) {
+                    const int view_left = (screen_width - view_width_) / 2;  // steer toward the pointer
+                    tick_input.has_target = true;
+                    tick_input.target_x = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
+                    tick_input.target_y = mouse_y_ - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                }
                 if (in_menu_) {
                     audio_.tick({});
                 } else {
@@ -429,7 +436,9 @@ private:
             sprite(blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
                    std::max(1, static_cast<int>(blast.radius / 7)));
         }
-        if (!player_ && match.phase() == Phase::aiming && match.weapon() == Weapon::airstrike && !match.is_ai_turn() &&
+        if (!player_ && !match.is_ai_turn() &&
+            ((match.phase() == Phase::aiming && match.weapon() == Weapon::airstrike) ||
+             (match.phase() == Phase::projectile && match.weapon() == Weapon::missile)) &&
             mouse_x_ >= view_left && mouse_x_ < view_left + view_width_) {
             rect(frame_, palette_.accent, mouse_x_ - 1, offset_y, 3, view_height_);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
@@ -644,8 +653,9 @@ private:
         ctx.arsenal_open = arsenal_open_ && !in_menu_;
         ctx.now_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
-        const bool air_ready = !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
-                               visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn();
+        const bool air_ready = !in_menu_ && !player_ && !visible_match().is_ai_turn() &&
+                               ((visible_match().phase() == Phase::aiming && visible_match().weapon() == Weapon::airstrike) ||
+                                (visible_match().phase() == Phase::projectile && visible_match().weapon() == Weapon::missile));
         ctx.target_cursor = air_ready;
         RawPad pad;
         pad.buttons = pad_buttons_;
@@ -672,7 +682,7 @@ private:
             const int view_left = (screen_width - view_width_) / 2;
             mouse_x_ = std::clamp(mouse_x_ + out.cursor_dx, view_left, view_left + view_width_ - 1);
             mouse_y_ = std::clamp(mouse_y_ + out.cursor_dy, offset_y, offset_y + view_height_ - 1);
-            if (out.target_confirm) {
+            if (out.target_confirm && visible_match().phase() == Phase::aiming) {
                 air_target_x_ = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
                 air_target_y_ = mouse_y_ - offset_y + static_cast<int>(std::lround(camera_.origin().y));
                 air_target_pending_ = true;
