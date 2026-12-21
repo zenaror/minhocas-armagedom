@@ -148,7 +148,7 @@ por disparo nas partidas da IA com as regras 10: 45 (referência: 43).
 
 ## Lacunas fechadas como diferenças aceitas (regras 10)
 
-- **Carga por tiro.** Os objetos de projétil do trace só trazem posição e
+- **Carga por tiro (superada, ver abaixo: medida e confirmada).** Os objetos de projétil do trace só trazem posição e
   velocidade; o campo de carga não aparece no registro lido, então não dá para
   separar carga de velocidade. Os três lançamentos (603, 747, 984 px/s) foram
   tratados como pontos de velocidade: o maior, escalado a 0,5, dá 492 px/s e
@@ -166,12 +166,24 @@ por disparo nas partidas da IA com as regras 10: 45 (referência: 43).
   apenas os limites dos três impactos (29–96 px escalados) e o raio de 0,6× das
   regras 10. Aceito até haver leitura do terreno escavado.
 
-### Leitura do registro de projétil (carga)
+### Carga por tiro: medida
 
-O registro do projétil (64 dwords) tem velocidade nos dwords 36/37 (16.16:
-confere com os 12,06 e 19,68 px/tick medidos) e uma tabela de parâmetros fixa da
-arma (dword 20 = 16,0; 21 = 0,8; 26..28 constantes). Nenhum dword varia entre
-tiros de modo que indique a carga; ela fica no objeto da minhoca/controlador,
-fora do que o trace lê. Como 984 px/s excede 16,0 px/tick × 50, o teto de
-velocidade da arma não é o dword 20. Sem o controlador não há como separar carga
-de velocidade; a diferença segue aceita.
+Alterando o trace para despejar o objeto inteiro da minhoca (0x1ac bytes, captura
+`gog-charge`, só números derivados aqui), o dword 12 do objeto vale 2 em
+repouso e 3 enquanto a carga é mantida, voltando a 2 no disparo (o dword 92 vai
+de 1 a 0 no mesmo tick). A duração em estado 3, com amostras de 5 ticks (±5):
+
+| Tiro | Ticks de carga | Velocidade de saída | Velocidade / tick de carga |
+| --- | --- | --- | --- |
+| 1 | 45 | 12,06 px/tick | 0,268 |
+| 2 | 55 | 14,95 px/tick | 0,272 |
+| 3 | 75 | 19,68 px/tick | 0,262 |
+
+A velocidade cresce linearmente com o tempo de carga, ~0,267 px/tick por tick
+(667 px/s por segundo de carga a 50 Hz; 333 px/s por segundo na escala do
+motor). O motor carrega 0,012 de potência por tick a 60 Hz e a bazuca equivalente
+(shell, 440 px/s) dá 317 px/s por segundo de carga: 5 % abaixo da referência,
+dentro do erro de amostragem (±10 %). A curva de carga do motor fica, portanto,
+confirmada, sem alteração. O teto de carga da referência não apareceu (o tiro 3
+ainda crescia aos 75 ticks); o do motor é 1,39 s.
+
