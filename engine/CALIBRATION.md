@@ -39,3 +39,18 @@ regras e nova tabela, nunca recalcular para esconder divergência.
 Limites: os logs de evento já coletados trazem só tempos, não posições; a
 comparação quantitativa ainda depende de capturar traces de estado. Nada aqui
 afirma equivalência com qualquer outro jogo.
+
+## Medições de referência já feitas
+
+**Queda livre de unidades (laboratório Wine, `state.jsonl`, ticks 1500–2400, amostra a cada 5 ticks).**
+`tools/fall_probe.py` mede a segunda diferença da posição vertical em ponto
+fixo 16.16: 14 janelas consecutivas dão exatamente 6,0 px por (5 ticks)², ou
+seja **0,24 px/tick²** na escala da referência. O motor usa 190 px/s² a 60 Hz =
+0,0528 px/tick² no mundo 960x540. A referência tem mundo mais largo (coordenadas
+acima de 1600 px) e a taxa de tick dela não foi medida aqui, então a razão
+direta (~4,5x) não é a diferença real; falta fixar a escala (largura do mapa e
+tick por segundo) antes de ajustar `gravity`. Diferença aceita e registrada; não
+alterada.
+
+Ainda sem medição: trajetória de projéteis (os nós de projétil não aparecem no
+`tree` dos traces atuais), vento e raios/danos por arma.
