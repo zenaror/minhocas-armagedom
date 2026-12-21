@@ -52,5 +52,23 @@ direta (~4,5x) não é a diferença real; falta fixar a escala (largura do mapa 
 tick por segundo) antes de ajustar `gravity`. Diferença aceita e registrada; não
 alterada.
 
+**Taxa de tick da referência: 50 Hz (inferida).** O log de eventos do mesmo
+jogo marca em tempo de jogo: o time azul dispara em 30,58 s e perde o controle
+em 33,48 s. No trace, a queda das unidades começa no tick 1640 e a segunda
+sequência termina por volta de 1710. A 50 Hz o disparo cai no tick ~1529 e a
+perda de controle no ~1674, coerente com a queda em 1640–1670; a 60 Hz o
+disparo cairia no tick ~1835, depois da queda, o que é impossível. Evidência
+indireta (um evento), não medição direta.
+
+**Comparação de gravidade (diferença aceita, não ajustada).** Com 50 Hz, a
+referência cai a 0,24 px/tick² x 2500 = **600 px/s²** nas coordenadas dela. O
+mundo dela é mais largo que o nosso (x chega a ~2155 no trace; a largura exata
+do mapa não foi medida). Se o mapa for o dobro do nosso, equivale a ~300 px/s²
+em 960x540, contra 190 px/s² do motor: o motor cai cerca de 0,63x mais devagar
+que o escalonado. Tolerância adotada: diferença de sensação aceita enquanto não
+houver medição de alcance de projétil; se for ajustar, mudar `gravity` e as
+velocidades das armas juntos sob uma nova versão de regras e comparar com a
+tabela de `artillery_calibrate`.
+
 Ainda sem medição: trajetória de projéteis (os nós de projétil não aparecem no
-`tree` dos traces atuais), vento e raios/danos por arma.
+`tree` dos traces atuais), vento e raios/danos por arma, largura exata do mapa.
