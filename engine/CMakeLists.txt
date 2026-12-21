@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.16)
+project(artillery_engine VERSION 0.1 LANGUAGES CXX)
+
+option(ARTILLERY_BUILD_PC "Build the X11 desktop frontend" ON)
+add_library(artillery_core src/world.cpp)
+target_include_directories(artillery_core PUBLIC src)
+target_compile_features(artillery_core PUBLIC cxx_std_17)
+target_compile_options(artillery_core PRIVATE -Wall -Wextra -Wpedantic)
+
+if(ARTILLERY_BUILD_PC)
+    find_package(X11 REQUIRED)
+    add_executable(artillery_pc src/main_x11.cpp)
+    target_link_libraries(artillery_pc PRIVATE artillery_core X11::X11)
+    target_compile_options(artillery_pc PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(artillery_tests tests/world_tests.cpp)
+    target_link_libraries(artillery_tests PRIVATE artillery_core)
+    add_test(NAME artillery_world COMMAND artillery_tests)
+endif()
