@@ -357,3 +357,27 @@ O shell das regras 10/11 tem 32 px (0,6 × 53). As **regras 12** passam o fator
 para 0,5 (shell 26,5; mortar 36; charge 32), dentro da faixa. Dano mediano por
 disparo da IA: 43 (referência 43). Regras 1–11 inalteradas; 27 cenários novos e
 `calibration_rules12.csv`; CTest 13/13.
+
+## Escala vertical: teste direto com sete disparos (ângulos de 0° a 79°)
+
+Se a referência escalasse o eixo vertical de forma diferente do horizontal
+(696 contra 1920 de mapa, razão 0,78 contra 0,5), a velocidade por tick de carga
+dependeria do ângulo: tiros quase verticais teriam módulo diferente dos
+horizontais. Velocidade de saída por tick de carga (carga lida do estado 3 do
+objeto da minhoca), com o ângulo medido do próprio vetor:
+
+| Disparo | Ângulo | Carga (ticks) | Saída (px/tick) | Por tick |
+| --- | --- | --- | --- | --- |
+| stone 1 | 57,8° | 45 | 12,06 | 0,268 |
+| stone 2 | 30,2° | 55 | 14,95 | 0,272 |
+| stone 3 | 79,4° | 75 | 19,68 | 0,262 |
+| live6 a | 4,1° | 30 | 7,98 | 0,266 |
+| live6 b | 1,5° | 45 | 12,77 | 0,284 |
+| live6 c | 0,3° | 60 | 17,56 | 0,293 |
+| live6 d | 8,5° | 20 | 4,79 | 0,239 |
+
+Média dos disparos de 30° ou mais: 0,267; média dos de até 9°: 0,270. A razão é
+0,99, e não 0,78 como seria com o eixo vertical comprimido; não há tendência
+com o ângulo. A física da referência é isotrópica e a escala única do motor
+(0,5 nos dois eixos) está sustentada por sete disparos em ângulos de 0° a 79°,
+além da gravidade vertical e do vento horizontal na mesma unidade. Item fechado.
