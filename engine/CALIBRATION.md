@@ -696,3 +696,16 @@ com os dois últimos iguais entre si, só uma não é buffer de imagem (`0x10b60
 de animação das minhocas). Nenhum dword estável distingue as duas células, então a
 célula realçada não fica gravada em memória como valor estável, ou a conversão acontece
 por quadro. Resultado nulo; o painel continua sem caminho de seleção por script.
+
+Medição da cratera direto no host do laboratório, sem Wine (`q31`): o jogo mantém três
+máscaras de bits de 1920 × 696 (240 bytes por linha). A de colisão é a do objeto
+`0x108eaa0` com bitmap em `0x2378090` nesta sequência de partida rápida: entre os
+ticks 880 e 1400 ela caiu de 658 901 para 652 594 bits (−6307) num tiro de bazuca mais o
+que veio depois, e as outras duas não mudaram. Um comando `bits ENDEREÇO BYTES CAMINHO`
+no host do laboratório (fora do Git, como `dump`/`peek`/`poke`) grava o trecho, e o
+mesmo diferencial de popcount do Wine vale aqui. Isto permitiria medir crateras de
+armas escolhidas por qualquer meio que escreva a seleção, mas a variável da arma
+selecionada não foi achada: a comparação de despejos Bazuca → Morteiro → Bazuca (`q32`)
+deu 849 páginas de 4 KB com mudanças, quase todas buffers de imagem e partículas, sem
+um dword pequeno e limpo. Os endereços são desta sequência de partida e precisam ser
+reconfirmados por execução.
