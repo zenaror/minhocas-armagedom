@@ -484,3 +484,11 @@ com quadros a cada 25 apresentações, não abriu o painel de armas em nenhum qu
 amostrado (a codificação do botão direito no `RECOMP_LIVE_INPUT` e a relação
 quadro↔tick não foram resolvidas). O raio das demais armas segue como diferença
 aceita; medi-lo precisa de uma seleção de arma que funcione no host.
+
+Observação posterior: o host recompilado traz tratamento de mouse tanto por
+mensagens de janela (`host mouse … hwnd/client`) quanto pelo dispositivo DirectInput
+(`dinput … DIMOUSESTATE`); o jogo lê os botões em partida pelo DirectInput, e a
+entrada ao vivo só foi validada para cliques de menu e teclas. É a hipótese mais
+provável de por que o clique direito não abriu o painel. Próximo passo, se for
+retomado: injetar o botão direito no estado DirectInput do host, não por mensagem
+de janela.
