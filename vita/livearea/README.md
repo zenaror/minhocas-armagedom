@@ -1,6 +1,6 @@
 # Arte da LiveArea
 
-O build padrão do port inclui ícone, fundo, cartão e imagem de abertura vindos de [art/](art/). O VitaSDK incorpora os arquivos no mesmo VPK de `Worms Armageddon` (`WAVT00005`). O perfil `STUB` gera a bolha de diagnóstico. Para atribuir uma versão à atualização, configure `-DWA_VITA_APP_VERSION=NN.NN`.
+O build padrão do port inclui ícone, fundo, cartão e imagem de abertura vindos de [art/](art/). O VitaSDK incorpora os arquivos no mesmo VPK de `Worms Armageddon` (`WAVT00005`). O perfil `STUB` gera a bolha de diagnóstico. Configure `-DWA_VITA_APP_VERSION=NN.NN` para definir o número interno da build, exibido automaticamente no rodapé do fundo da LiveArea e no `APP_VER` do VPK. Esse número é independente da versão pública da release. A arte original é mantida no repositório. O texto é gerado com Pillow (10.1 ou superior).
 
 ## Personalização
 

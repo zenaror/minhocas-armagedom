@@ -1,5 +1,6 @@
 """Apply user-provided LiveArea art to a Worms Armageddon VPK."""
 import argparse
+from copy import copy
 from io import BytesIO
 import os
 from pathlib import Path
@@ -7,6 +8,8 @@ import re
 import struct
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from stamp_build import stamp_background
 
 ART = {
     "icon0.png": (128, 128),
@@ -69,6 +72,8 @@ def package(base, art, output, version):
     if base.resolve() == output.resolve():
         raise ValueError("Choose a different output path from the base package")
     replacements = {f"sce_sys/{name}": read_art(art, name, size) for name, size in ART.items()}
+    background = "sce_sys/livearea/contents/bg0.png"
+    replacements[background] = stamp_background(replacements[background], version)
     replacements["sce_sys/livearea/contents/template.xml"] = Path(__file__).with_name("template.xml").read_bytes()
     with ZipFile(base) as source, tempfile.NamedTemporaryFile(dir=output.parent) as staged:
         metadata_path = "sce_sys/param.sfo"
@@ -76,7 +81,7 @@ def package(base, art, output, version):
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as target:
             for item in source.infolist():
                 if item.filename not in replacements:
-                    target.writestr(item, source.read(item))
+                    target.writestr(copy(item), source.read(item))
             for name, data in replacements.items():
                 target.writestr(name, data)
         with ZipFile(staged) as target:

@@ -1,4 +1,4 @@
-set(WA_VITA_APP_VERSION "00.81" CACHE STRING "Worms Armageddon Vita VPK APP_VER")
+set(WA_VITA_APP_VERSION "02.73" CACHE STRING "Worms Armageddon Vita VPK APP_VER")
 
 function(wa_create_livearea_vpk target self)
   # The SDK macro initializes this cache entry from the value it receives.
@@ -17,7 +17,16 @@ function(wa_create_livearea_vpk target self)
       set(source "${livearea_dir}/template.xml")
     endif()
     set(staged "generated/sce_sys/${path}")
-    configure_file("${source}" "${CMAKE_CURRENT_BINARY_DIR}/${staged}" COPYONLY)
+    if(path STREQUAL "livearea/contents/bg0.png")
+      set(stamp "${livearea_dir}/stamp_build.py")
+      set(destination "${CMAKE_CURRENT_BINARY_DIR}/${staged}")
+      add_custom_command(OUTPUT "${destination}"
+        COMMAND "${Python3_EXECUTABLE}" "${stamp}" "${source}" "${destination}" "${WA_VITA_APP_VERSION}"
+        DEPENDS "${source}" "${stamp}"
+        VERBATIM)
+    else()
+      configure_file("${source}" "${CMAKE_CURRENT_BINARY_DIR}/${staged}" COPYONLY)
+    endif()
     list(APPEND art_dependencies "${CMAKE_CURRENT_BINARY_DIR}/${staged}")
     # VitaSDK splits FILE operands on spaces. Use paths relative to the packager's build directory.
     string(APPEND VITA_PACK_VPK_FLAGS " -a ${staged}=sce_sys/${path}")

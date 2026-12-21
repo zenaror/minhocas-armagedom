@@ -14,7 +14,8 @@ python3 -m venv .venv
   --install "/caminho/para/Worms Armageddon" --link-only
 GHIDRA_HOME=/caminho/para/ghidra_12.1.3_PUBLIC tools/export_listings.sh
 .venv/bin/python vita/translate.py
-cmake -S vita -B build/vita -G Ninja -DPOP_TRANSLATE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake -S vita -B build/vita -G Ninja -DPOP_TRANSLATE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
 cmake --build build/vita --target wa-vita-startup.vpk
 ```
 
