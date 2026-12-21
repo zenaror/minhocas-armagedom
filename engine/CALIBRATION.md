@@ -635,3 +635,17 @@ continuação: localizar o objeto de mouse do WA na memória do guest (por REA/G
 ou por varredura de pares que mudam com `move`), configurar esse endereço e
 adicionar ao `pc-scripted-input.cpp` do laboratório um comando `place X Y` que o
 escreva. Só então dá para clicar nos ícones do míssil guiado e do ataque aéreo.
+
+Cursor do jogo localizado (lab, sem publicar o host): comparando três despejos da
+memória do guest (comandos `dump`, `peek` e `poke` que acrescentei ao
+`pc-scripted-input.cpp` do laboratório, fora do Git) antes e depois de `move 0 40` e
+`move 0 80`, um único dword acompanhou os deltas com ganho exatamente 1: o par do
+cursor está no endereço guest `0x0eff7524` (x) e `0x0eff7528` (y), começando em
+(180, 102). `move DX DY` soma 1:1 a esse par; `mouse X Y` o posiciona em valor
+absoluto. Com o painel de armas aberto (botão direito), o destaque da célula
+acompanha o par em y (linha F6 com y = 565), mas em x fica preso à última coluna para
+x ≥ ~765, e os cliques (`button 0 1/0` após `move`, ou `mouse` absoluto) não
+selecionaram o ataque aéreo: o jogo gravado confirmou `Player One fires Bazooka` no
+Wine (captura `s80`, replay do `q18`). Falta descobrir como o painel converte o par em
+coluna e em que momento aceita o clique. Sem selecionar a arma não há disparo do
+ataque aéreo nem do míssil guiado para medir.
