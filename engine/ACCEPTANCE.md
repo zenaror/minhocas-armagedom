@@ -21,7 +21,9 @@ e ad hoc.
 ## Limites registrados (estágio PC)
 
 - Áudio: validado por testes do mixer (32 explosões em 16 vozes) e do streaming de música;
-  nenhuma escuta em dispositivo real neste ambiente (o SDL sob Xvfb não abre a saída HDMI e o
+  rodada do `artillery_pc` com áudio ligado pelo driver `disk` do SDL (900 quadros, 454 blocos,
+  0 quedas, 1,46 MB S16LE 48 kHz estéreo, pico 5644, 79 014 amostras não nulas); nenhuma escuta em
+  alto-falante neste ambiente (o SDL sob Xvfb não abre a saída HDMI e o
   motor cai para silêncio sem afetar a simulação).
 - Raios do GOG: bazuca, granada e dinamite por ajuste de disco; morteiro (meio disco),
   fragmentação, míssil guiado (qualitativo) e ataque aéreo (tamanho do remendo) por limites,
