@@ -921,3 +921,15 @@ por cerca de 27 px dão cratera de pelo menos ~42 px cada uma (dimensão 85 px d
 Regras 17: raio do fragmento (usado pelo ataque aéreo) 32 → 40; o ataque aéreo deixa de ser
 diferença sem medida. A bomba de fragmentação (tolerância ≥30) também se beneficia do raio.
 CTest 18/18.
+
+## Bomba banana medida no GOG (`s129`, arma nova do arsenal das regras 18)
+
+Técnica: esquema do Quick CPU com a entrada 7 reescrita para munição 3 (`-1@poke` no lançamento,
+em `0x88db04`/`0x88dc96`/`0x8d7489` + 4×7), id de seleção forjado 8 (posição do vetor 7 + 1). O Wine
+registra `Player One fires Banana Bomb (3 sec)` aos 14,04 s. Entre os ticks 690 e 1099 o mapa perde
+27 770 px, em um remendo de 25 329 px (439 × 212 px) mais remendos de 519, 481, 362, 329, 168, 164 e
+87 px. O remendo grande é a união de várias crateras sobrepostas, então não dá disco único; dividido
+por cinco bananas ele dá cerca de 5 066 px cada, um raio equivalente de pelo menos ~40 px na escala
+do GOG (1920 de largura). O motor divide a banana em 5 filhos de raio base 40 (`fragment`): dentro
+do limite, diferença aceita com tolerância de ±40 % do raio. As demais armas novas seguem como
+valores de projeto sem calibração.
