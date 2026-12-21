@@ -582,3 +582,11 @@ dessas armas funciona neste esquema. Ainda não resolvido: posicionar a mira. Os
 comandos `mouse X Y` movem a câmera (rolagem pela borda) e não levam a mira a um
 ponto conhecido; clique com delta zero também não disparou. Sem isso não há
 cratera medida para ataque aéreo nem míssil guiado.
+
+Mira por mouse, sondagem (captura `q5`, F6 + `mouse X Y 0 0` com sincronização
+`mouse 0 0 0 0` antes): a mira se mexe com os movimentos, mas desce até a borda e
+rola a câmera, o que indica ganho do cursor bem acima de 1 pixel por unidade e
+rolagem por borda. Não consegui, por contagem de pixels de cor, isolar a posição da
+mira de forma confiável (a cor da mira se repete no HUD). Fica registrado que a
+mira responde a deltas; calibrar o ganho (por exemplo com passos de 1 a 5 unidades
+e leitura visual da mira) é o próximo passo e não foi concluído.
