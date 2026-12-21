@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "sprites.hpp"
 
+#include <sstream>
+
 #include <iostream>
 #include <stdexcept>
 
@@ -39,6 +41,39 @@ int main() {
             for (int y = 0; y < r.height; ++y) differing += r.at(x, y) != l.at(x, y);
         check(differing > 0, "facing changes the picture");
         check(unit_sprite(1, 0).pixels != unit_sprite(1, 1).pixels, "blink changes the picture");
+        // Atlas round trip: export, write as BMP, read back, import; every sprite keeps its pixels.
+        const SpriteSet& built = SpriteSet::builtin();
+        std::ostringstream bmp(std::ios::binary);
+        write_bitmap(bmp, built.to_atlas());
+        std::istringstream in(bmp.str(), std::ios::binary);
+        const Image decoded = decode_bitmap(in);
+        check(decoded.width == 192 && decoded.height == 48, "atlas size");
+        const SpriteSet loaded = SpriteSet::from_atlas(decoded);
+        for (int w = 0; w < 8; ++w) {
+            const Sprite& a = built.projectile[w];
+            const Sprite& b = loaded.projectile[w];
+            for (int y = 0; y < a.height; ++y)
+                for (int x = 0; x < a.width; ++x)
+                    check(a.at(x, y) == b.at(x - a.anchor_x + b.anchor_x, y - a.anchor_y + b.anchor_y), "projectile survives the atlas");
+        }
+        for (int f = 0; f < 2; ++f)
+            for (int bl = 0; bl < 2; ++bl) {
+                const Sprite& a = built.unit[f][bl];
+                const Sprite& b = loaded.unit[f][bl];
+                for (int y = 0; y < a.height; ++y)
+                    for (int x = 0; x < a.width; ++x)
+                        check(a.at(x, y) == b.at(x - a.anchor_x + b.anchor_x, y - a.anchor_y + b.anchor_y), "unit survives the atlas");
+            }
+        for (int p = 0; p < 4; ++p) {
+            const Sprite& a = built.blast[p];
+            const Sprite& b = loaded.blast[p];
+            for (int y = 0; y < a.height; ++y)
+                for (int x = 0; x < a.width; ++x)
+                    check(a.at(x, y) == b.at(x - a.anchor_x + b.anchor_x, y - a.anchor_y + b.anchor_y), "blast survives the atlas");
+        }
+        bool threw = false;
+        try { SpriteSet::from_atlas(Image{10, 10, std::vector<Pixel>(100)}); } catch (const std::exception&) { threw = true; }
+        check(threw, "wrong atlas size rejected");
         std::cout << "sprites passed\n";
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

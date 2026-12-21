@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "replay_file.hpp"
 #include "resources_pc.hpp"
+#include "sprites.hpp"
 #include <utility>
 
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -26,6 +28,12 @@ int main(int argc, char** argv) {
             if (argc == 6) resources = load_pc_resources(argv[4], argv[5]);
             export_replay_audio(argv[3], tape, std::move(resources));
             std::cout << "verified and exported audio: " << argv[3] << '\n';
+            return 0;
+        }
+        if (argc == 3 && std::string(argv[1]) == "atlas") {  // export the built-in sprites for repainting
+            std::ofstream file(argv[2], std::ios::binary);
+            write_bitmap(file, SpriteSet::builtin().to_atlas());
+            std::cout << "wrote " << argv[2] << " (192x48)\n";
             return 0;
         }
         if (argc == 4 && std::string(argv[1]) == "resources") {

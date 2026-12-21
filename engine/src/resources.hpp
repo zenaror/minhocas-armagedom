@@ -26,6 +26,7 @@ struct Image {
 
 // Decoders accept streams so platform adapters supply the actual files.
 Image decode_bitmap(std::istream& input);
+void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 
 enum class BackgroundMode { cover, tile };
@@ -34,6 +35,7 @@ struct ResourceManifest {
     std::array<std::string, 9> sounds;
     std::string background;
     BackgroundMode background_mode = BackgroundMode::cover;
+    std::string sprites; // 192x48 sprite atlas (see sprites.hpp)
     std::string music;   // streamed PCM16 WAV, looped under the effects
 };
 
@@ -42,6 +44,7 @@ struct ResourcePack {
     std::optional<Image> background;
     BackgroundMode background_mode = BackgroundMode::cover;
     std::shared_ptr<MusicStream> music;
+    std::optional<Image> sprites;
 };
 
 using ResourceOpener = std::function<std::unique_ptr<std::istream>(const std::string&)>;

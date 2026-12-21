@@ -55,6 +55,10 @@ public:
             audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
             ++external_sounds_;
         }
+        if (resources.sprites) {
+            sprites_ = SpriteSet::from_atlas(*resources.sprites);
+            external_sprites_ = true;
+        }
         if (resources.music) {
             audio_.set_music(resources.music);
             external_music_ = true;
@@ -181,7 +185,7 @@ public:
         if (!record_path_.empty()) std::cout << " saved=" << record_path_;
         std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
                   << " blocks=" << audio_.blocks() << " drops=" << audio_.drops()
-                  << " external_sounds=" << external_sounds_ << " external_music=" << external_music_ << " music_underruns=" << audio_.music_underruns()
+                  << " external_sounds=" << external_sounds_ << " external_music=" << external_music_ << " external_sprites=" << external_sprites_ << " music_underruns=" << audio_.music_underruns()
                   << " external_background=" << (background_ != 0)
                   << " scene_refreshes=" << scene_refreshes_ << " scene_pixels=" << scene_pixels_;
         if (verify_scene_) std::cout << " scene_mismatch_rows=" << scene_mismatch_rows_;
@@ -411,7 +415,7 @@ private:
             const int x = wx(u.position.x);
             const int y = wy(u.position.y);
             const auto team_color = palette_.teams[u.team];
-            sprite(unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, y, team_color,
+            sprite(sprites_.unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, y, team_color,
                    shades_[u.team], 1);
             rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
             rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
@@ -426,14 +430,14 @@ private:
             }
         }
         for (const auto& shot : match.projectiles()) {
-            sprite(projectile_sprite(shot.weapon), wx(shot.position.x), wy(shot.position.y), palette_.accent,
+            sprite(sprites_.projectile_sprite(shot.weapon), wx(shot.position.x), wy(shot.position.y), palette_.accent,
                    palette_.muted);
         }
         for (const auto& blast : match.blasts()) {
             const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
             const int phase = std::min(3, (19 - blast.ticks) / 5);
-            sprite(blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
+            sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
                    std::max(1, static_cast<int>(blast.radius / 7)));
         }
         if (!player_ && !match.is_ai_turn() &&
@@ -822,6 +826,8 @@ private:
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
+    bool external_sprites_ = false;
+    SpriteSet sprites_ = SpriteSet::builtin();
     Atom delete_window_{};
     Palette palette_{};
     std::uint64_t scene_revision_ = std::numeric_limits<std::uint64_t>::max();

@@ -233,6 +233,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         std::string* destination = nullptr;
         if (key == "image.background") destination = &manifest.background;
         else if (key == "music.ingame") destination = &manifest.music;
+        else if (key == "image.sprites") destination = &manifest.sprites;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
             if (index != sound_names.end()) destination = &manifest.sounds[index - sound_names.begin()];
@@ -242,6 +243,24 @@ ResourceManifest read_resource_manifest(std::istream& input) {
     }
     if (input.bad()) throw std::runtime_error("failed to read resource manifest");
     return manifest;
+}
+
+void write_bitmap(std::ostream& output, const Image& image) {
+    const std::size_t row = ((static_cast<std::size_t>(image.width) * 3 + 3) / 4) * 4;
+    const std::size_t size = 54 + row * image.height;
+    auto put = [&](std::uint64_t v, int n) { for (int i = 0; i < n; ++i) output.put(static_cast<char>((v >> (8 * i)) & 255)); };
+    output.write("BM", 2);
+    put(size, 4); put(0, 4); put(54, 4); put(40, 4);
+    put(image.width, 4); put(image.height, 4); put(1, 2); put(24, 2); put(0, 4);
+    put(row * image.height, 4); put(2835, 4); put(2835, 4); put(0, 4); put(0, 4);
+    for (unsigned y = image.height; y-- > 0;) {  // bottom-up rows
+        for (unsigned x = 0; x < image.width; ++x) {
+            const Pixel& p = image.pixels[static_cast<std::size_t>(y) * image.width + x];
+            output.put(static_cast<char>(p.blue)); output.put(static_cast<char>(p.green)); output.put(static_cast<char>(p.red));
+        }
+        for (std::size_t pad = image.width * 3; pad < row; ++pad) output.put('\0');
+    }
+    if (!output) throw std::runtime_error("failed to write bitmap");
 }
 
 ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpener& open) {
@@ -257,6 +276,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.background);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.background);
         pack.background = decode_bitmap(*file);
+    }
+    if (!manifest.sprites.empty()) {
+        auto file = open(manifest.sprites);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.sprites);
+        pack.sprites = decode_bitmap(*file);
     }
     if (!manifest.music.empty()) {
         auto file = open(manifest.music);

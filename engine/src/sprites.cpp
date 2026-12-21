@@ -2,6 +2,7 @@
 #include "sprites.hpp"
 
 #include <array>
+#include <stdexcept>
 #include <string>
 
 namespace artillery {
@@ -247,6 +248,89 @@ const Sprite& projectile_sprite(Weapon weapon) {
 const Sprite& blast_sprite(int phase) {
     static const Sprite* table[4] = {&blast_0, &blast_1, &blast_2, &blast_3};
     return *table[phase < 0 ? 0 : (phase > 3 ? 3 : phase)];
+}
+
+}
+
+namespace artillery {
+
+Pixel atlas_role_color(SpritePixel role) {
+    switch (role) {
+    case SpritePixel::outline: return {16, 16, 24, 255};
+    case SpritePixel::team: return {255, 0, 0, 255};
+    case SpritePixel::shade: return {128, 0, 0, 255};
+    case SpritePixel::highlight: return {255, 255, 255, 255};
+    case SpritePixel::dark: return {0, 0, 128, 255};
+    case SpritePixel::metal: return {128, 128, 128, 255};
+    case SpritePixel::clear: break;
+    }
+    return {255, 0, 255, 255};
+}
+
+namespace {
+const Sprite& cell_sprite(const SpriteSet& set, unsigned cell) {
+    if (cell < 4) return set.unit[cell < 2 ? 1 : 0][cell & 1];
+    if (cell < 12) return set.projectile[cell - 4];
+    return set.blast[cell - 12];
+}
+Sprite& cell_sprite(SpriteSet& set, unsigned cell) {
+    return const_cast<Sprite&>(cell_sprite(static_cast<const SpriteSet&>(set), cell));
+}
+}
+
+const SpriteSet& SpriteSet::builtin() {
+    static const SpriteSet set = [] {
+        SpriteSet s;
+        for (int f = 0; f < 2; ++f)
+            for (int b = 0; b < 2; ++b) s.unit[f][b] = artillery::unit_sprite(f ? 1 : -1, b);
+        for (int w = 0; w < 8; ++w) s.projectile[w] = artillery::projectile_sprite(static_cast<Weapon>(w));
+        for (int p = 0; p < 4; ++p) s.blast[p] = artillery::blast_sprite(p);
+        return s;
+    }();
+    return set;
+}
+
+Image SpriteSet::to_atlas() const {
+    Image image;
+    image.width = atlas_cell * atlas_columns;
+    image.height = atlas_cell * atlas_rows;
+    image.pixels.assign(static_cast<std::size_t>(image.width) * image.height, atlas_role_color(SpritePixel::clear));
+    for (unsigned cell = 0; cell < atlas_columns * atlas_rows; ++cell) {
+        const Sprite& s = cell_sprite(*this, cell);
+        const int ox = static_cast<int>((cell % atlas_columns) * atlas_cell) + static_cast<int>(atlas_cell / 2) - s.anchor_x;
+        const int oy = static_cast<int>((cell / atlas_columns) * atlas_cell) + static_cast<int>(atlas_cell / 2) - s.anchor_y;
+        for (int y = 0; y < s.height; ++y)
+            for (int x = 0; x < s.width; ++x)
+                image.pixels[static_cast<std::size_t>(oy + y) * image.width + static_cast<std::size_t>(ox + x)] =
+                    atlas_role_color(s.at(x, y));
+    }
+    return image;
+}
+
+SpriteSet SpriteSet::from_atlas(const Image& atlas) {
+    if (atlas.width != atlas_cell * atlas_columns || atlas.height != atlas_cell * atlas_rows)
+        throw std::runtime_error("sprite atlas must be 192x48");
+    SpriteSet set;
+    const SpritePixel roles[] = {SpritePixel::outline, SpritePixel::team, SpritePixel::shade, SpritePixel::highlight,
+                                 SpritePixel::dark, SpritePixel::metal};
+    for (unsigned cell = 0; cell < atlas_columns * atlas_rows; ++cell) {
+        Sprite& s = cell_sprite(set, cell);
+        s.width = s.height = static_cast<int>(atlas_cell);
+        s.anchor_x = s.anchor_y = static_cast<int>(atlas_cell / 2);
+        for (unsigned y = 0; y < atlas_cell; ++y)
+            for (unsigned x = 0; x < atlas_cell; ++x) {
+                const Pixel p = atlas.pixels[static_cast<std::size_t>((cell / atlas_columns) * atlas_cell + y) * atlas.width +
+                                             (cell % atlas_columns) * atlas_cell + x];
+                SpritePixel role = SpritePixel::clear;  // anything else, including magenta, is transparent
+                if (p.alpha >= 128)
+                    for (auto candidate : roles) {
+                        const Pixel c = atlas_role_color(candidate);
+                        if (p.red == c.red && p.green == c.green && p.blue == c.blue) role = candidate;
+                    }
+                s.pixels.push_back(role);
+            }
+    }
+    return set;
 }
 
 }

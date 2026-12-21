@@ -60,6 +60,7 @@ ativa ou o projétil.
 - Regras 7: fusível ajustável (1-5 s, tecla do ciclo no pad: L2) para Carga temporizada e Dinamite. Regras 6: arma Air strike com cursor de alvo (clique do mouse, ou Shift+setas e Espaço no teclado (Quadrado+direcional e X no pad), escolhe o ponto e chama o ataque; cinco bombas caem em escalonamento). O ponto entra no `Input` e no replay formato 3.
 - Biblioteca de replays: com `--session-dir`, o menu inicial tem Replays (as 8 gravações mais recentes, com equipes, arena, duração e regras); Enter reproduz verificando os checkpoints e Esc volta à lista.
 - `tools/portability_check.sh WORKDIR`: compila e testa o núcleo com clang e o compila para o CPU do Vita (VitaSDK, só compilação, sem dispositivo). Não substitui medição em ARM real.
+- Atlas de arte: `artillery_replay atlas saida.bmp` exporta os sprites embutidos (192x48, células 24x24, cores por papel em `atlas_role_color`); repinte e carregue com `image.sprites=arquivo.bmp` no manifesto.
 - `src/sprites.*`: arte em pixels própria (soldado com direção e piscada, projéteis por arma, quadros de explosão) como papéis de paleta, pintada pelo adaptador com a cor da equipe; sem assets externos.
 - `src/music.*`: música em streaming (WAV PCM16, janela de 2048 quadros, reamostra para 48 kHz e repete). No PC um worker pré-carrega 1 s; o tick nunca lê arquivo. Manifesto: `music.ingame=caminho/relativo.wav`.
 - `src/world.hpp` e `src/world.cpp`: núcleo portátil, passo fixo de 60 Hz,
