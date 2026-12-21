@@ -2,6 +2,7 @@
 #include "world.hpp"
 #include "replay_file.hpp"
 #include "audio_pc.hpp"
+#include "resources_pc.hpp"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -39,8 +40,13 @@ struct Palette {
 
 class Desktop {
 public:
-    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound)
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources)
         : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound) {
+        for (std::size_t i = 0; i < resources.sounds.size(); ++i) {
+            if (resources.sounds[i].empty()) continue;
+            audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
+            ++external_sounds_;
+        }
         if (playback) player_.emplace(*tape_);
         else if (tape_) match_ = tape_->restore();
         else if (!record_path_.empty()) tape_.emplace(config_);
@@ -71,11 +77,13 @@ public:
                     color("#a9c1cb"), color("#f4ce7c"),
                     {color("#ffc660"), color("#83c9ed"), color("#e7827a"),
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
+        if (resources.background) prepare_background(*resources.background, resources.background_mode);
         XMapWindow(display_, window_);
     }
 
     ~Desktop() {
         if (!display_) return;
+        if (background_) XFreePixmap(display_, background_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
         XFreeGC(display_, gc_);
@@ -117,7 +125,9 @@ public:
         if (player_) std::cout << " replay=" << (player_->finished() ? "verified" : "partial");
         if (!record_path_.empty()) std::cout << " saved=" << record_path_;
         std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
-                  << " blocks=" << audio_.blocks() << " drops=" << audio_.drops() << '\n';
+                  << " blocks=" << audio_.blocks() << " drops=" << audio_.drops()
+                  << " external_sounds=" << external_sounds_
+                  << " external_background=" << (background_ != 0) << '\n';
         return 0;
     }
 
@@ -146,14 +156,60 @@ private:
         XDrawString(display_, frame_, gc_, x, y, message.c_str(), static_cast<int>(message.size()));
     }
 
+    static unsigned long visual_channel(std::uint8_t value, unsigned long mask) {
+        if (!mask) return 0;
+        unsigned shift = 0;
+        while (!(mask & 1ul)) { mask >>= 1; ++shift; }
+        return static_cast<unsigned long>((static_cast<std::uint64_t>(value) * mask + 127) / 255) << shift;
+    }
+
+    void prepare_background(const Image& source, BackgroundMode mode) {
+        const int screen = DefaultScreen(display_);
+        const auto depth = DefaultDepth(display_, screen);
+        Visual* visual = DefaultVisual(display_, screen);
+        if (!(visual->red_mask && visual->green_mask && visual->blue_mask))
+            throw std::runtime_error("external images require a TrueColor X11 visual");
+        XImage* image = XCreateImage(display_, visual, depth, ZPixmap, 0, nullptr,
+                                     world_width, world_height, 32, 0);
+        if (!image) throw std::runtime_error("cannot create X11 background image");
+        image->data = static_cast<char*>(std::calloc(world_height, image->bytes_per_line));
+        if (!image->data) {
+            XDestroyImage(image);
+            throw std::runtime_error("cannot allocate X11 background image");
+        }
+        const double scale = std::max(world_width / static_cast<double>(source.width),
+                                      world_height / static_cast<double>(source.height));
+        const double crop_x = (source.width - world_width / scale) / 2;
+        const double crop_y = (source.height - world_height / scale) / 2;
+        for (unsigned y = 0; y < world_height; ++y) {
+            for (unsigned x = 0; x < world_width; ++x) {
+                const auto sx = mode == BackgroundMode::tile ? x % source.width :
+                    std::min(source.width - 1, static_cast<unsigned>(std::max(0.0, crop_x + x / scale)));
+                const auto sy = mode == BackgroundMode::tile ? y % source.height :
+                    std::min(source.height - 1, static_cast<unsigned>(std::max(0.0, crop_y + y / scale)));
+                const auto pixel = source.pixels[static_cast<std::size_t>(sy) * source.width + sx];
+                const auto packed = visual_channel(pixel.red, visual->red_mask) |
+                                    visual_channel(pixel.green, visual->green_mask) |
+                                    visual_channel(pixel.blue, visual->blue_mask);
+                XPutPixel(image, x, y, packed);
+            }
+        }
+        background_ = XCreatePixmap(display_, window_, world_width, world_height, depth);
+        XPutImage(display_, background_, gc_, image, 0, 0, 0, 0, world_width, world_height);
+        XDestroyImage(image);
+    }
+
     void refresh_scene() {
         const auto& match = visible_match();
-        rect(scene_, palette_.sky, 0, 0, world_width, world_height);
-        // Own geometric backdrop; kept out of the simulation and regenerated only on edits.
-        for (int i = 0; i < 70; ++i) {
-            const int x = (i * 143 + 73) % world_width;
-            const int y = (i * 89 + 31) % 230;
-            rect(scene_, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
+        if (background_) {
+            XCopyArea(display_, background_, scene_, gc_, 0, 0, world_width, world_height, 0, 0);
+        } else {
+            rect(scene_, palette_.sky, 0, 0, world_width, world_height);
+            for (int i = 0; i < 70; ++i) {
+                const int x = (i * 143 + 73) % world_width;
+                const int y = (i * 89 + 31) % 230;
+                rect(scene_, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
+            }
         }
         const auto& terrain = match.terrain();
         const auto& cells = terrain.cells();
@@ -307,6 +363,8 @@ private:
     GC gc_{};
     Pixmap frame_{};
     Pixmap scene_{};
+    Pixmap background_{};
+    unsigned external_sounds_ = 0;
     Atom delete_window_{};
     Palette palette_{};
     std::uint64_t scene_revision_ = std::numeric_limits<std::uint64_t>::max();
@@ -321,7 +379,7 @@ int main(int argc, char** argv) {
     try {
         Config config;
         int frames = 0;
-        std::string record_path, source_path;
+        std::string record_path, source_path, resource_root, manifest_path;
         bool playback = false, custom_config = false, sound = true;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -334,7 +392,9 @@ int main(int argc, char** argv) {
                 config.teams = std::stoi(argv[++i]); custom_config = true;
             } else if (arg == "--units" && i + 1 < argc) {
                 config.units_per_team = std::stoi(argv[++i]); custom_config = true;
-            } else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
+            } else if (arg == "--resources" && i + 1 < argc) resource_root = argv[++i];
+            else if (arg == "--manifest" && i + 1 < argc) manifest_path = argv[++i];
+            else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
                 if (!source_path.empty()) throw std::invalid_argument("choose one replay or resume source");
                 playback = arg == "--replay";
@@ -342,7 +402,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--resources ROOT --manifest FILE] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -357,7 +417,11 @@ int main(int argc, char** argv) {
             tape = load_replay_file(source_path);
             config = tape->config();
         }
-        Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound);
+        if (resource_root.empty() != manifest_path.empty())
+            throw std::invalid_argument("provide both a resource root and manifest");
+        ResourcePack resources;
+        if (!resource_root.empty()) resources = load_pc_resources(resource_root, manifest_path);
+        Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound, std::move(resources));
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;

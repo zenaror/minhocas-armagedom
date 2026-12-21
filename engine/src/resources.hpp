@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MPL-2.0
+#pragma once
+
+#include "world.hpp"
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <iosfwd>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace artillery {
+
+struct Pixel {
+    std::uint8_t red = 0, green = 0, blue = 0, alpha = 255;
+};
+
+struct Image {
+    unsigned width = 0, height = 0;
+    std::vector<Pixel> pixels;
+};
+
+// Decoders accept streams so platform adapters supply the actual files.
+Image decode_bitmap(std::istream& input);
+std::vector<std::int16_t> decode_wave_effect(std::istream& input);
+
+enum class BackgroundMode { cover, tile };
+
+struct ResourceManifest {
+    std::array<std::string, 9> sounds;
+    std::string background;
+    BackgroundMode background_mode = BackgroundMode::cover;
+};
+
+struct ResourcePack {
+    std::array<std::vector<std::int16_t>, 9> sounds;
+    std::optional<Image> background;
+    BackgroundMode background_mode = BackgroundMode::cover;
+};
+
+using ResourceOpener = std::function<std::unique_ptr<std::istream>(const std::string&)>;
+ResourceManifest read_resource_manifest(std::istream& input);
+ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpener& open);
+
+}

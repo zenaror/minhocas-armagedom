@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
+#include <utility>
 
 namespace artillery {
 namespace {
@@ -67,6 +69,16 @@ AudioMixer::AudioMixer() {
             samples.push_back(static_cast<std::int16_t>(sample));
         }
     }
+}
+
+void AudioMixer::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {
+    const auto index = static_cast<std::size_t>(kind);
+    if (index >= effects_.size() || samples.empty() || samples.size() > audio_sample_rate * 30)
+        throw std::invalid_argument("invalid external sound effect");
+    reset();
+    // Preserve relative dynamics with fixed headroom before mixing.
+    for (auto& sample : samples) sample = static_cast<std::int16_t>(sample / 4);
+    effects_[index] = std::move(samples);
 }
 
 void AudioMixer::consume(const std::vector<Event>& events) {

@@ -2,6 +2,7 @@
 #include "replay_file.hpp"
 #include "audio.hpp"
 #include <array>
+#include <algorithm>
 #include <limits>
 
 #include <cerrno>
@@ -9,6 +10,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <vector>
+#include <utility>
 #include <unistd.h>
 
 namespace artillery {
@@ -53,9 +55,13 @@ void save_replay_file(const std::string& path, const Replay& replay, const Match
     publish_file(path, [&](std::ostream& output) { replay.write(output, match); });
 }
 
-void export_replay_audio(const std::string& path, const Replay& replay) {
-    // The longest effect lasts 500 ms. Include a tail to render its end.
-    constexpr unsigned tail_ticks = 32;
+void export_replay_audio(const std::string& path, const Replay& replay, ResourcePack resources) {
+    // Include the complete tail of either the procedural bank or longer
+    // external samples, even if the last event occurs on the last tick.
+    std::size_t tail_frames = audio_sample_rate / 2;
+    for (const auto& samples : resources.sounds)
+        tail_frames = std::max(tail_frames, samples.size());
+    const auto tail_ticks = (tail_frames + audio_frames_per_tick - 1) / audio_frames_per_tick + 1;
     const auto data_size = (static_cast<std::uint64_t>(replay.ticks()) + tail_ticks) *
                            audio_frames_per_tick * 4;
     if (data_size > std::numeric_limits<std::uint32_t>::max() - 36)
@@ -75,6 +81,9 @@ void export_replay_audio(const std::string& path, const Replay& replay) {
         put_le(output, static_cast<std::uint32_t>(data_size), 4);
         ReplayPlayer player(replay);
         AudioMixer mixer;
+        for (std::size_t i = 0; i < resources.sounds.size(); ++i)
+            if (!resources.sounds[i].empty())
+                mixer.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
         std::array<std::int16_t, audio_frames_per_tick * 2> pcm{};
         auto render = [&] {
             mixer.render(pcm.data(), audio_frames_per_tick);
@@ -85,7 +94,7 @@ void export_replay_audio(const std::string& path, const Replay& replay) {
             mixer.consume(player.match().events());
             render();
         }
-        for (unsigned i = 0; i < tail_ticks; ++i) render();
+        for (std::size_t i = 0; i < tail_ticks; ++i) render();
     });
 }
 

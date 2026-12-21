@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "replay_file.hpp"
+#include "resources_pc.hpp"
+#include <utility>
 
 #include <iostream>
 #include <stdexcept>
@@ -17,10 +19,21 @@ int main(int argc, char** argv) {
                       << " winner=" << match.winner() << '\n';
             return 0;
         }
-        if (argc == 4 && std::string(argv[1]) == "audio") {
+        if ((argc == 4 || argc == 6) && std::string(argv[1]) == "audio") {
             const auto tape = load_replay_file(argv[2]);
-            export_replay_audio(argv[3], tape);
+            ResourcePack resources;
+            if (argc == 6) resources = load_pc_resources(argv[4], argv[5]);
+            export_replay_audio(argv[3], tape, std::move(resources));
             std::cout << "verified and exported audio: " << argv[3] << '\n';
+            return 0;
+        }
+        if (argc == 4 && std::string(argv[1]) == "resources") {
+            const auto resources = load_pc_resources(argv[2], argv[3]);
+            if (resources.background)
+                std::cout << "background=" << resources.background->width << 'x' << resources.background->height << '\n';
+            for (std::size_t i = 0; i < resources.sounds.size(); ++i)
+                if (!resources.sounds[i].empty())
+                    std::cout << "sound_slot=" << i << " frames_48000=" << resources.sounds[i].size() << '\n';
             return 0;
         }
         if (argc == 4 && std::string(argv[1]) == "demo") {
@@ -37,7 +50,7 @@ int main(int argc, char** argv) {
                       << std::dec << " winner=" << match.winner() << '\n';
             return 0;
         }
-        std::cerr << "Usage: artillery_replay verify FILE | demo SEED FILE | audio INPUT OUTPUT.wav\n";
+        std::cerr << "Usage: artillery_replay verify FILE | demo SEED FILE | audio INPUT OUTPUT.wav [ROOT MANIFEST] | resources ROOT MANIFEST\n";
         return 2;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

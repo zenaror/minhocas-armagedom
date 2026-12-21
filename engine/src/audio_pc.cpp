@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "audio_pc.hpp"
 #include <iostream>
+#include <utility>
 
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
 #include <SDL3/SDL.h>
@@ -42,6 +43,10 @@ PcAudio::PcAudio(bool requested) {
 
 PcAudio::~PcAudio() = default;
 bool PcAudio::enabled() const { return device_ != nullptr; }
+
+void PcAudio::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {
+    mixer_.replace_effect(kind, std::move(samples));
+}
 
 void PcAudio::tick(const std::vector<Event>& events) {
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO

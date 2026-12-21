@@ -18,6 +18,7 @@ constexpr unsigned audio_frames_per_tick = audio_sample_rate / 60;
 class AudioMixer {
 public:
     AudioMixer();
+    void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
     void consume(const std::vector<Event>& events);
     void render(std::int16_t* stereo, std::size_t frames);
     void reset();

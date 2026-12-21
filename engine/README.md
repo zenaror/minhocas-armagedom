@@ -41,7 +41,8 @@ observar uma partida entre equipes controladas pela IA.
 - `src/world.hpp` e `src/world.cpp`: núcleo portátil, passo fixo de 60 Hz,
   geração por seed, terreno destrutível, física, turnos, projéteis, dano,
   seleção de unidades, IA e estado observável.
-- `src/audio.hpp` e `src/audio.cpp`: eventos de simulação, banco procedural de efeitos pré-calculado, vozes e mistura PCM estéreo.
+- `src/audio.hpp` e `src/audio.cpp`: eventos de simulação, banco procedural ou externo pré-carregado, vozes e mistura PCM estéreo.
+- `src/resources.hpp` e `src/resources.cpp`: decodificadores portáteis BMP/WAV e manifesto de recursos externos; o adaptador de arquivos PC fica em `resources_pc.cpp`.
 - `src/main_x11.cpp`: adaptador PC temporário de janela, input e apresentação.
   O fundo do cenário é reconstruído quando o terreno muda.
 - `tests/world_tests.cpp`: verificação de terreno, controles, disparo,
@@ -49,7 +50,7 @@ observar uma partida entre equipes controladas pela IA.
 
 A opção `-DARTILLERY_BUILD_PC=OFF` permite compilar o núcleo sem X11. O código
 de simulação não chama APIs de janela ou áudio. Ainda faltam a arquitetura de
-recursos, treinamento, missões, arsenal adicional e os adaptadores Vita. A saída de áudio do PC é opcional via SDL3. A fidelidade de experiência será
+recursos adicionais (sprites, arquivos compactados e música), treinamento, missões, arsenal adicional e os adaptadores Vita. A saída de áudio do PC é opcional via SDL3. A fidelidade de experiência será
 avaliada por situações representativas e ajustes, incluindo conflitos densos.
 
 
@@ -103,3 +104,44 @@ Para conferir a saída PCM de um replay fora da janela:
 ```
 
 O arquivo WAV é estéreo PCM16 a 48 kHz com a cauda de áudio incluída.
+
+
+## Recursos externos
+
+O motor aceita mídia local escolhida pelo jogador, carregada durante a
+inicialização por um manifesto de caminhos relativos. A simulação continua
+independente dos recursos. Para experimentar, crie um arquivo de texto local:
+
+```ini
+# Caminhos abaixo da pasta de recursos
+image.background=images/background.bmp
+image.background_mode=tile
+sound.explosion=sounds/impact.wav
+sound.bounce=sounds/bounce.wav
+```
+
+A aplicação pode receber a pasta da instalação local do GOG como raiz, desde
+que os caminhos do manifesto correspondam aos arquivos existentes. O manifesto
+e as mídias permanecem locais.
+
+```sh
+./build/engine-pc/artillery_replay resources /caminho/dos/recursos recursos.txt
+./build/engine-pc/artillery_pc --resources /caminho/dos/recursos --manifest recursos.txt
+./build/engine-pc/artillery_replay audio partida.artr partida.wav /caminho/dos/recursos recursos.txt
+```
+
+São aceitas imagens BMP sem compressão (1, 4, 8, 24 ou 32 bits), com fundo
+em modo `tile` ou `cover` preservando proporções, e efeitos WAV PCM de 8
+ou 16 bits, mono ou estéreo, convertidos para o banco mono de 48 kHz com
+headroom fixo antes da mistura. Há uma entrada para cada evento semântico:
+`sound.launch`, `sound.bounce`, `sound.split`, `sound.explosion`,
+`sound.damage`, `sound.lost_unit`, `sound.jump`, `sound.turn_started` e
+`sound.match_finished`. Entradas omitidas usam os recursos procedurais.
+Os decodificadores limitam o tamanho de cada arquivo e verificam seus
+cabeçalhos antes de acessar os pixels ou amostras; o adaptador PC restringe
+a resolução à raiz escolhida.
+
+A versão inicial foi validada com um BMP indexado e três WAV locais da
+instalação GOG do operador. A leitura de formatos IMG/arquivos compactados,
+sprites animados e música em streaming pertence às próximas etapas. Nenhuma
+mídia importada é empacotada pela build.

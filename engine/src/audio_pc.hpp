@@ -14,6 +14,7 @@ public:
     ~PcAudio();
     PcAudio(const PcAudio&) = delete;
     PcAudio& operator=(const PcAudio&) = delete;
+    void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
     void tick(const std::vector<Event>& events);
     void reset();
     bool enabled() const;
