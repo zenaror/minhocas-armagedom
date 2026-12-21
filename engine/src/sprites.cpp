@@ -165,6 +165,56 @@ const Sprite proj_missile = build<5>(std::array<const char*, 5>{{
     ".oMMMMoo..",
     "..oooo...."}}, 5, 2);
 
+// Rules 18 arsenal: one own sprite per family of weapons.
+const Sprite proj_arrow = build<3>(std::array<const char*, 3>{{
+    "..oo....oo",
+    "oMMMMMMMHo",
+    "..oo....oo"
+}}, 5, 1);
+
+const Sprite proj_bird = build<6>(std::array<const char*, 6>{{
+    "o...oo...o",
+    ".oo.MM.oo.",
+    "..oMHMMo..",
+    "..oMMMMo..",
+    "...oMMo...",
+    "....oo...."
+}}, 5, 3);
+
+const Sprite proj_mine = build<5>(std::array<const char*, 5>{{
+    "..ooo..",
+    ".oRRRo.",
+    "oRHRRRo",
+    "oRRRRRo",
+    ".ooooo."
+}}, 3, 2);
+
+const Sprite proj_flame = build<4>(std::array<const char*, 4>{{
+    "..o.",
+    ".oRo",
+    "oRHo",
+    ".oo."
+}}, 2, 2);
+
+const Sprite proj_walker = build<5>(std::array<const char*, 5>{{
+    ".oo....",
+    "oTTooooo",
+    "oHTTTTTo",
+    "oTTTTTTo",
+    ".o.o.o.o"
+}}, 4, 2);
+
+const Sprite proj_heavy = build<8>(std::array<const char*, 8>{{
+    "..oooooo..",
+    ".oSSSSSSo.",
+    "oSSSHSSSSo",
+    "oSSSSSSSSo",
+    "oSSSSSSSSo",
+    "oSSSSSSSSo",
+    ".oSSSSSSo.",
+    "..oooooo.."
+}}, 5, 4);
+
 const Sprite proj_airstrike = build<6>(std::array<const char*, 6>{{
     "..oo..",
     ".oMMo.",
@@ -241,6 +291,13 @@ const Sprite& projectile_sprite(Weapon weapon) {
     case Weapon::dynamite: return proj_dynamite;
     case Weapon::airstrike: return proj_airstrike;
     case Weapon::missile: return proj_missile;
+    case Weapon::longbow: return proj_arrow;
+    case Weapon::pigeon: return proj_bird;
+    case Weapon::mine: case Weapon::minestrike: return proj_mine;
+    case Weapon::flame: case Weapon::molotov: case Weapon::napalm: return proj_flame;
+    case Weapon::sheep: case Weapon::supersheep: case Weapon::oldwoman: return proj_walker;
+    case Weapon::donkey: case Weapon::holy: return proj_heavy;
+    case Weapon::sheeplauncher: case Weapon::mailstrike: return proj_shell;
     default: return proj_charge;
     }
     return proj_shell;

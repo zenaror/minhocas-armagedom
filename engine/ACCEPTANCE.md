@@ -49,3 +49,7 @@ espoleta, sem proximidade; efeitos puramente visuais (laser, camuflagem) só alt
 
 IA (regras 18): além de bala, morteiro e cápsula, a IA considera arco, bala pesada e garrafa de fogo
 (armas balísticas de impacto); as demais exigem alvo ou espoleta e ficam só para o jogador.
+
+Arte (regras 18): seis sprites próprios novos para as famílias do arsenal (flecha, ave, mina, chama,
+andador, peso) além dos oito anteriores; as demais armas reutilizam o sprite da carga ou da bala.
+Sons por arma continuam compartilhados (explosão, disparo e quique).
