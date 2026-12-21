@@ -563,7 +563,10 @@ private:
         if (dragging_) { pad.touches = 1; pad.touch_id = 1; pad.touch_x = mouse_x_; pad.touch_y = mouse_y_; }
         const auto out = mapper_.update(pad, ctx);
         const auto& match = visible_match();
-        if (!in_menu_ && !player_ && match.phase() != Phase::finished) merge_input(input_, out.input);
+        if (!in_menu_ && !player_ && match.phase() != Phase::finished) {
+            merge_input(input_, out.input);
+            if (out.fuse_seconds) input_.fuse_seconds = out.fuse_seconds;
+        }
         if (!in_menu_ && !player_ && match.phase() != Phase::finished && !match.is_ai_turn()) {
             const int count = selectable_weapons(match.config().rules_version);
             if (out.toggle_arsenal) {

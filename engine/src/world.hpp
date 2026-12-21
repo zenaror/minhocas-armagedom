@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 6;
+constexpr std::uint16_t current_rules_version = 7;
 
 struct Vec2 {
     double x = 0.0;
@@ -81,6 +81,7 @@ struct Shot {
     Vec2 velocity;
     Weapon weapon = Weapon::shell;
     int age = 0;
+    int fuse = 0;  // rules 7: fuse in ticks chosen at launch, 0 = the weapon's default
 };
 
 struct Blast {
@@ -109,6 +110,8 @@ struct Input {
     bool charging = false;
     bool release = false;
     // Rules 6: world point chosen with the target cursor; an air strike needs it to fire.
+    // Rules 7: 1..5 sets the fuse of timed weapons, in seconds (0 keeps the current setting).
+    int fuse_seconds = 0;
     bool has_target = false;
     int target_x = 0, target_y = 0;
 };
@@ -198,6 +201,7 @@ private:
     double wind_ = 0;
     bool switched_allowed_ = true;
     // Rules 5 AI search state (part of the state hash).
+    int fuse_setting_ = 0;  // rules 7: seconds, 0 = default
     int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
     int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;
     double ai_best_score_ = 0, ai_best_power_ = 0.5;

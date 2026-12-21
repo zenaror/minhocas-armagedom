@@ -21,7 +21,7 @@ namespace {
 struct Scenario {
     const char* name;
     Config config;
-    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player, 4 air strike player
+    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player, 4 air strike player, 5 fuse player
     int max_ticks;
     std::uint64_t hash;
     int ticks;
@@ -168,6 +168,29 @@ Input airstrike_script(const Match& m, Driver& d) {
     return in;
 }
 
+// Fuse player (rules 7): picks a timed weapon, sets a varying fuse, throws it
+// toward the nearest enemy with a varying charge.
+Input fuse_script(const Match& m, Driver& d) {
+    Input in;
+    if (m.phase() != Phase::aiming) { d.age = 0; return in; }
+    if (m.is_ai_turn()) return in;
+    ++d.age;
+    const int pick = (m.tick() / 600) % 2 ? 4 : 2;  // dynamite or timed charge
+    if (d.age >= 2 && d.age <= 12 && d.age % 2 == 0 && weapon_slot(m.weapon()) != pick) in.change_weapon = true;
+    if (d.age == 14) in.fuse_seconds = 1 + (m.tick() / 7) % 5;
+    const auto& me = m.units()[m.active_unit()];
+    double dx = 0, best = 1e9;
+    for (const auto& u : m.units())
+        if (u.health && u.team != me.team && std::abs(u.position.x - me.position.x) < best) {
+            best = std::abs(u.position.x - me.position.x);
+            dx = u.position.x - me.position.x;
+        }
+    if (pick == 4 && d.age >= 20 && d.age < 200 && best > 50) in.move = dx < 0 ? -1 : 1;
+    if (pick == 2 && d.age >= 16 && d.age < 16 + (m.tick() % 50)) in.charging = true;
+    if (d.age == 220 || (pick == 2 && d.age == 70 + static_cast<int>(m.tick() % 50))) in.release = true;
+    return in;
+}
+
 struct Result { std::uint64_t hash; int ticks, winner, phase; };
 
 struct Coverage {
@@ -179,7 +202,7 @@ Result run(const Scenario& s, Coverage* cover = nullptr) {
     Replay tape(s.config);
     Driver driver;
     while (match.phase() != Phase::finished && match.tick() < s.max_ticks) {
-        tape.advance(match, s.scripted == 4 ? airstrike_script(match, driver) : s.scripted == 3 ? dynamite_script(match, driver) :
+        tape.advance(match, s.scripted == 5 ? fuse_script(match, driver) : s.scripted == 4 ? airstrike_script(match, driver) : s.scripted == 3 ? dynamite_script(match, driver) :
                                 s.scripted == 2 ? seek(match, driver) : s.scripted ? script(match) : Input{});
         if (cover)
             for (const auto& e : match.events()) {

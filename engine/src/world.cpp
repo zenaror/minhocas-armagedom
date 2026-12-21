@@ -274,6 +274,7 @@ void Match::start_turn(int team) {
     remaining_ = turn_duration;
     turn_age_ = 0;
     switched_allowed_ = true;
+    fuse_setting_ = 0;
     ai_walk_ = 0;
     ai_walks_ = 0;
     ai_best_score_ = 0;
@@ -358,6 +359,7 @@ void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int t
 
 void Match::fire(double power) {
     projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_));
+    if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_) projectiles_.back().fuse = fuse_setting_ * 60;
     charge_ = 0;
     phase_ = Phase::projectile;
     emit(EventKind::launch, projectiles_.back().position, weapon_, 0, active_team_);
@@ -398,7 +400,7 @@ void Match::update_projectiles() {
     for (auto shot : projectiles_) {
         const Vec2 old = shot.position;
         advance(shot, wind_);
-        if (is_fused(shot.weapon) && shot.age >= fuse_ticks(shot.weapon)) {
+        if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon))) {
             detonate(shot.position, shot.weapon);
             continue;
         }
@@ -653,6 +655,8 @@ void Match::step(const Input& input) {
         update_ai();
         return;
     }
+    if (config_.rules_version >= 7 && input.fuse_seconds >= 1 && input.fuse_seconds <= 5)
+        fuse_setting_ = input.fuse_seconds;
     if (input.switch_unit && switched_allowed_) {
         auto next = active_;
         const auto first = static_cast<std::size_t>(active_team_ * config_.units_per_team);
@@ -733,6 +737,7 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, config_.turn_limit);
         hash_word(hash, turns_taken_);
     }
+    if (config_.rules_version >= 7) hash_word(hash, fuse_setting_);
     if (config_.rules_version >= 5) {
         hash_word(hash, ai_cursor_);
         hash_word(hash, ai_walk_);
@@ -752,6 +757,7 @@ std::uint64_t Match::state_hash() const {
         hash_double(hash, shot.velocity.x);
         hash_double(hash, shot.velocity.y);
         hash_word(hash, shot.age);
+        if (config_.rules_version >= 7) hash_word(hash, shot.fuse);
         hash_word(hash, static_cast<int>(shot.weapon));
     }
     hash_word(hash, blasts_.size());

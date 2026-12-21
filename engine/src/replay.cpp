@@ -14,7 +14,8 @@ constexpr std::array<std::uint8_t, 4> magic{'A', 'R', 'T', 'R'};
 constexpr std::uint16_t legacy_format = 1;
 constexpr std::uint16_t format_version = 2;
 constexpr std::uint16_t targeted_format = 3;  // rules >= 6: runs also carry the target point
-constexpr std::uint16_t action_mask = 0x3ffu;
+constexpr std::uint16_t action_mask = 0x1fffu;  // rules 7 adds the 3-bit fuse
+constexpr std::uint16_t targeted_mask = 0x3ffu;
 constexpr std::uint16_t legacy_action_mask = 0x1ffu;
 
 std::uint16_t format_for(std::uint16_t rules) {
@@ -39,7 +40,8 @@ std::uint16_t pack(const Input& input) {
     return pack_axis(input.move) | (pack_axis(input.aim) << 2) |
            (input.jump ? 1u << 4 : 0u) | (input.switch_unit ? 1u << 5 : 0u) |
            (input.change_weapon ? 1u << 6 : 0u) | (input.charging ? 1u << 7 : 0u) |
-           (input.release ? 1u << 8 : 0u) | (input.has_target ? 1u << 9 : 0u);
+           (input.release ? 1u << 8 : 0u) | (input.has_target ? 1u << 9 : 0u) |
+           (static_cast<unsigned>(std::clamp(input.fuse_seconds, 0, 5)) << 10);
 }
 
 Input unpack(std::uint16_t bits) {
@@ -53,6 +55,8 @@ Input unpack(std::uint16_t bits) {
     input.charging = (bits & (1u << 7)) != 0;
     input.release = (bits & (1u << 8)) != 0;
     input.has_target = (bits & (1u << 9)) != 0;
+    input.fuse_seconds = (bits >> 10) & 7u;
+    if (input.fuse_seconds > 5) throw std::runtime_error("invalid replay fuse");
     return input;
 }
 
@@ -115,7 +119,8 @@ void Replay::advance(Match& match, const Input& input) {
     if (match.phase() == Phase::finished) return;
     if (ticks_ == replay_tick_limit)
         throw std::runtime_error("replay has reached its maximum duration");
-    const auto action = pack(input);
+    auto action = pack(input);
+    if (config_.rules_version < 7) action &= targeted_mask;  // older rules ignore the fuse
     // Reserve storage before changing the simulation so a failed allocation
     // cannot lose an input from an otherwise advanced match.
     if ((ticks_ + 1) % replay_checkpoint_interval == 0 &&
@@ -209,7 +214,7 @@ Replay Replay::read(std::istream& input) {
             tx = static_cast<std::uint16_t>(reader.get(2));
             ty = static_cast<std::uint16_t>(reader.get(2));
         }
-        if (action & ~(config.rules_version >= 6 ? action_mask : legacy_action_mask))
+        if (action & ~(config.rules_version >= 7 ? action_mask : config.rules_version >= 6 ? targeted_mask : legacy_action_mask))
             throw std::runtime_error("unknown replay input bits");
         const Input decoded = unpack(action);
         if (!decoded.has_target && (tx || ty)) throw std::runtime_error("target without flag");

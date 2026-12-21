@@ -32,11 +32,13 @@ void merge_input(Input& pending, const Input& next) {
     pending.switch_unit |= next.switch_unit;
     pending.change_weapon |= next.change_weapon;
     pending.release |= next.release;
+    if (next.fuse_seconds) pending.fuse_seconds = next.fuse_seconds;
 }
 
 Input consume_input(Input& pending) {
     const Input taken = pending;
     pending.jump = pending.switch_unit = pending.change_weapon = pending.release = false;
+    pending.fuse_seconds = 0;
     return taken;
 }
 
