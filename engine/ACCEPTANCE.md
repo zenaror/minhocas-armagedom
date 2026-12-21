@@ -30,3 +30,19 @@ e ad hoc.
   com tolerância ±40 % do raio (`CALIBRATION.md`); crateras sem disco único impedem ajuste.
 - Push, publicação e integração dependem de autorização; Vita/ARM e online/ad hoc ficam
   para etapas futuras.
+
+## Arsenal completo (regras 18)
+
+Pedido do Operador: cobrir todas as armas do arsenal do jogo de referência, com implementações
+próprias (`src/arsenal.inc`, tabela de dados `WeaponDef`; nomes e textos próprios). 53 armas
+selecionáveis nas regras 18 (as 8 anteriores mais 45 novas), em onze comportamentos: balística,
+com espoleta (quica, anda, voa, se divide), teleguiada, arma de fogo instantânea, corpo a corpo,
+ataque aéreo, ferramenta de terreno (viga, maçarico, furadeira), movimento (teletransporte,
+impulso, gancho, queda lenta), efeito global (tremor, chuva de blocos, perda de metade da vida,
+igualar vida, cura), turno (pular, desistir, trocar de unidade) e alternâncias (baixa gravidade,
+andar rápido, mira a laser, camuflagem). Teste `artillery_arsenal`: cada arma é usada em uma
+partida própria, duas vezes, com o mesmo hash, e emite o evento de disparo; 27 de 53 têm efeito
+visível no cenário padrão (mira para cima, sem inimigo ao alcance, para as demais). Diferenças
+aceitas: valores de projeto sem calibração pelo GOG (exceto as armas já medidas); cordas,
+jetpack e paraquedas são versões simplificadas (salto/impulso e queda lenta), minas explodem por
+espoleta, sem proximidade; efeitos puramente visuais (laser, camuflagem) só alternam um estado.

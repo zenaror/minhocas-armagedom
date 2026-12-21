@@ -64,6 +64,10 @@ struct WeaponSpec {
 };
 
 WeaponSpec weapon_spec(Weapon weapon) {
+    if (static_cast<int>(weapon) > static_cast<int>(Weapon::cluster)) {
+        const auto& def = weapon_def(weapon);
+        return {def.speed, def.radius, def.damage};
+    }
     switch (weapon) {
     case Weapon::shell: return {440.0, 53.0, 120};
     case Weapon::mortar: return {325.0, 72.0, 120};
@@ -72,7 +76,9 @@ WeaponSpec weapon_spec(Weapon weapon) {
     case Weapon::fragment: return {0.0, 32.0, 65};
     case Weapon::dynamite: return {0.0, 88.0, 140};
     case Weapon::airstrike: return {0.0, 32.0, 65};  // five fragments falling on the target
+    case Weapon::cluster: return {250.0, 40.0, 65};  // rules 18: bounces, then splits into fragments
     case Weapon::missile: return {380.0, 45.0, 100};  // guided: steers toward the pointer while it flies
+    default: break;
     }
     throw std::invalid_argument("invalid weapon");
 }
@@ -94,8 +100,11 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
     return radius_for(rules, base);
 }
 
-bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite; }
-int fuse_ticks(Weapon weapon) { return weapon == Weapon::dynamite ? 210 : 150; }
+bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite || weapon_def(weapon).kind == Behaviour::fused; }
+int fuse_ticks(Weapon weapon) {
+    const int own = weapon_def(weapon).fuse;
+    return own ? own : (weapon == Weapon::dynamite ? 210 : 150);
+}
 
 Shot launch(const Unit& u, double power, Weapon weapon, std::uint16_t rules) {
     if (weapon == Weapon::dynamite) {  // rules 4: tossed a short way in front of the unit
@@ -144,17 +153,19 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
     else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 3.5 s fuse, huge blast";
+    else if (weapon == Weapon::cluster) note = "Bounces, splits into 5 fragments after 2.5 s";
     else if (weapon == Weapon::missile) note = "Steer it with the target cursor while it flies";
     else if (weapon == Weapon::airstrike) note = "Pick a point: five bombs fall in a row";
+    if (static_cast<int>(weapon) > static_cast<int>(Weapon::cluster)) note = weapon_def(weapon).note;
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : 7))); }
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : (rules_version < 18 ? 7 : static_cast<int>(Weapon::flame) - 1)))); }
 Weapon selectable_weapon(std::uint16_t, int slot) {
-    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : static_cast<Weapon>(slot);
+    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : slot >= 7 ? static_cast<Weapon>(slot + 1) : static_cast<Weapon>(slot);
 }
 int weapon_slot(Weapon weapon) {
-    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : weapon == Weapon::missile ? 6 : static_cast<int>(weapon);
+    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : weapon == Weapon::missile ? 6 : static_cast<int>(weapon) >= static_cast<int>(Weapon::cluster) ? static_cast<int>(weapon) - 1 : static_cast<int>(weapon);
 }
 
 const char* weapon_name(Weapon weapon) {
@@ -167,7 +178,10 @@ const char* weapon_name(Weapon weapon) {
     case Weapon::dynamite: return "Dynamite";
     case Weapon::airstrike: return "Air strike";
     case Weapon::missile: return "Guided missile";
+    case Weapon::cluster: return "Cluster bomb";
+    default: break;
     }
+    if (static_cast<int>(weapon) > static_cast<int>(Weapon::cluster)) return weapon_def(weapon).name;
     return "Unknown";
 }
 
@@ -284,6 +298,7 @@ void validate_match_config(const Config& config) {
 
 Match::Match(Config config) : config_(config), terrain_(config.seed, config.arena) {
     validate_match_config(config);
+    rng_ = config.seed ^ 0x9e3779b9u;
     projectiles_.reserve(5);
     next_projectiles_.reserve(5);
     blasts_.reserve(5);
@@ -328,6 +343,7 @@ void Match::start_turn(int team) {
     turn_age_ = 0;
     switched_allowed_ = true;
     fuse_setting_ = 0;
+    low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = false;
     ai_walk_ = 0;
     ai_walks_ = 0;
     ai_best_score_ = 0;
@@ -386,7 +402,8 @@ bool Match::body_clear(Vec2 p) const {
 void Match::update_units() {
     for (auto& unit : units_) {
         if (!unit.health) continue;
-        unit.vertical_velocity += gravity_for(config_.rules_version) * tick_seconds;
+        unit.vertical_velocity += gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0) * tick_seconds;
+        if (slow_fall_ && unit.vertical_velocity > 90.0) unit.vertical_velocity = 90.0;
         const double dy = unit.vertical_velocity * tick_seconds;
         const int substeps = std::max(1, static_cast<int>(std::ceil(std::abs(dy))));
         unit.grounded = false;
@@ -453,7 +470,7 @@ void Match::update_projectiles() {
     next_projectiles_.clear();
     for (auto shot : projectiles_) {
         const Vec2 old = shot.position;
-        if (shot.weapon == Weapon::missile) {  // steered flight: constant speed, turn rate limited, no gravity
+        if (weapon_steered(shot.weapon)) {  // steered flight: constant speed, turn rate limited, no gravity
             if (guide_valid_) {
                 const double want = std::atan2(guide_y_ - shot.position.y, guide_x_ - shot.position.x);
                 const double have = std::atan2(shot.velocity.y, shot.velocity.x);
@@ -471,11 +488,19 @@ void Match::update_projectiles() {
                 detonate(shot.position, shot.weapon);
                 continue;
             }
+        } else if (weapon_def(shot.weapon).flies) {  // rules 18: straight flight, no gravity
+            shot.position.x += shot.velocity.x * tick_seconds;
+            shot.position.y += shot.velocity.y * tick_seconds;
+            ++shot.age;
         } else {
             advance(shot, wind_, config_.rules_version);
         }
         if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon))) {
-            detonate(shot.position, shot.weapon);
+            if (weapon_def(shot.weapon).count > 0) {  // rules 18: no central blast, the children scatter
+                scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
+            } else {
+                detonate(shot.position, shot.weapon);
+            }
             continue;
         }
         const int steps = std::max(1, static_cast<int>(std::ceil(distance(old, shot.position))));
@@ -486,7 +511,7 @@ void Match::update_projectiles() {
             const Vec2 p{old.x + (shot.position.x - old.x) * t,
                          old.y + (shot.position.y - old.y) * t};
             bool hit_unit = false;
-            if (!is_fused(shot.weapon)) {
+            if (!is_fused(shot.weapon) || weapon_def(shot.weapon).impact) {
                 for (std::size_t u = 0; u < units_.size(); ++u) {
                     if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
                     if (std::fabs(p.x - units_[u].position.x) >= unit_radius ||
@@ -503,7 +528,17 @@ void Match::update_projectiles() {
                 break;
             }
             if (terrain_.solid(p)) {
-                if (is_fused(shot.weapon)) {
+                if (is_fused(shot.weapon) && weapon_def(shot.weapon).walks) {  // rules 18: walkers follow the ground
+                    const double dir = shot.velocity.x < 0 ? -1.0 : 1.0;
+                    const bool blocked = terrain_.solid({p.x, previous.y});
+                    shot.position = previous;
+                    shot.velocity.y = 0.0;
+                    shot.velocity.x = dir * 45.0;
+                    if (blocked) {
+                        if (!terrain_.solid({previous.x, previous.y - 3.0})) shot.position.y -= 3.0;
+                        else shot.velocity.x = -dir * 45.0;
+                    }
+                } else if (is_fused(shot.weapon) && !weapon_def(shot.weapon).impact) {
                     // Probe each axis at the last free point, preserving the
                     // fuse across a bounce. A corner can reflect both axes.
                     const bool horizontal = terrain_.solid({p.x, previous.y});
@@ -517,6 +552,8 @@ void Match::update_projectiles() {
                         emit(EventKind::bounce, previous, shot.weapon);
                 } else {
                     detonate(p, shot.weapon);
+                    if (weapon_def(shot.weapon).split_on_impact)
+                        scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
                     terminated = true;
                 }
                 break;
@@ -693,7 +730,7 @@ void Match::walk_active(int direction) {
     auto& u = units_[active_];
     switched_allowed_ = false;
     u.facing = direction < 0 ? -1 : 1;
-    const double dx = u.facing * 1.15;
+    const double dx = u.facing * (fast_walk_ ? 2.3 : 1.15);
     for (int lift = 0; lift <= (u.grounded ? 4 : 0); ++lift) {
         Vec2 p{u.position.x + dx, u.position.y - lift};
         if (body_clear(p)) {
@@ -713,7 +750,7 @@ void Match::step(const Input& input) {
     update_units();
 
     if (phase_ == Phase::projectile) {
-        if (config_.rules_version >= 8 && input.has_target && weapon_ == Weapon::missile) {
+        if (config_.rules_version >= 8 && input.has_target && weapon_steered(weapon_)) {
             guide_valid_ = true;
             guide_x_ = input.target_x;
             guide_y_ = input.target_y;
@@ -758,7 +795,11 @@ void Match::step(const Input& input) {
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + charge_step_for(config_.rules_version));
     if (input.release) {
-        if (weapon_ == Weapon::airstrike) {
+        const auto kind = weapon_def(weapon_).kind;
+        if (config_.rules_version >= 18 && kind != Behaviour::ballistic && kind != Behaviour::fused &&
+            kind != Behaviour::steered) {
+            use_arsenal(input);
+        } else if (weapon_ == Weapon::airstrike) {
             if (input.has_target) call_airstrike(std::clamp(input.target_x, 0, world_width - 1));
         } else {
             fire(std::max(0.17, charge_));
@@ -834,6 +875,11 @@ std::uint64_t Match::state_hash() const {
         hash_double(hash, ai_best_score_);
         hash_double(hash, ai_best_power_);
     }
+    if (config_.rules_version >= 18) {
+        hash_word(hash, rng_);
+        hash_word(hash, (low_gravity_ ? 1u : 0u) | (fast_walk_ ? 2u : 0u) | (laser_ ? 4u : 0u) |
+                        (invisible_ ? 8u : 0u) | (slow_fall_ ? 16u : 0u));
+    }
     hash_word(hash, projectiles_.size());
     for (const auto& shot : projectiles_) {
         hash_double(hash, shot.position.x);
@@ -853,5 +899,7 @@ std::uint64_t Match::state_hash() const {
     }
     return hash;
 }
+
+#include "arsenal.inc"
 
 } // namespace artillery

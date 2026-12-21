@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 17;
+constexpr std::uint16_t current_rules_version = 18;
 
 struct Vec2 {
     double x = 0.0;
@@ -41,6 +41,7 @@ public:
     // upper neighbour should grow it by one pixel. Not part of the state hash.
     Rect dirty_rect() const;
     void clear_dirty() const;
+    void fill_rect(int x0, int y0, int x1, int y1);  // rules 18: girders add terrain
 
 private:
     std::vector<std::uint8_t> cells_;
@@ -58,7 +59,40 @@ struct Unit {
     bool grounded = false;
 };
 
-enum class Weapon { shell, mortar, charge, burst, fragment, dynamite, airstrike, missile };
+// Rules 18 arsenal: ids after `cluster` are appended so every earlier id keeps its value.
+// `flame` is internal (secondary shot), never selectable.
+enum class Weapon {
+    shell, mortar, charge, burst, fragment, dynamite, airstrike, missile, cluster,
+    banana, holy, superbanana, mine, sheep, supersheep, molotov, oldwoman, donkey,
+    longbow, pigeon, sheeplauncher,
+    shotgun, handgun, uzi, minigun,
+    firepunch, dragonball, kamikaze, prod, bat, axe,
+    napalm, mailstrike, minestrike,
+    girder, blowtorch, drill,
+    teleport, jetpack, rope, bungee, parachute,
+    earthquake, armageddon, nuclear, scales, sanctuary,
+    skip, surrender, selectworm,
+    lowgravity, fastwalk, laser, invisible,
+    flame
+};
+enum class Behaviour { ballistic, fused, steered, gun, melee, strike, terrain, move, global, turn, toggle };
+// Data for the arsenal weapons (rules 18). Radii are on the 1920-wide reference scale like the rest.
+struct WeaponDef {
+    const char* name;
+    const char* note;
+    Behaviour kind;
+    double speed;
+    double radius;
+    int damage;
+    int fuse;               // ticks, fused weapons
+    int count;              // pellets, bombs or children
+    double spread;          // gun spread, radians
+    Weapon child;           // secondary shot (split, strike drop)
+    bool walks, flies, impact, split_on_impact;
+};
+const WeaponDef& weapon_def(Weapon weapon);
+bool weapon_needs_target(Weapon weapon);
+bool weapon_steered(Weapon weapon);
 const char* weapon_name(Weapon weapon);
 
 // Read-only description for interfaces; the simulation owns the numbers.
@@ -174,6 +208,11 @@ private:
     void update_ai_sliced();  // rules 5: weapon choice, walking, search spread over ticks
     void walk_active(int direction);
     void call_airstrike(int x);
+    void use_arsenal(const Input& input);  // rules 18: guns, melee, strikes, tools, global effects
+    void scatter(const Shot& carrier, std::vector<Shot>& next, Weapon child, int count);
+    void damage_unit(Unit& unit, Weapon weapon, int amount, double push);
+    void shoot(const WeaponDef& def, Weapon weapon);
+    std::uint32_t random();
     void reset_ai_search();
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
@@ -200,6 +239,8 @@ private:
     double charge_ = 0;
     double wind_ = 0;
     bool switched_allowed_ = true;
+    std::uint32_t rng_ = 0;
+    bool low_gravity_ = false, fast_walk_ = false, laser_ = false, invisible_ = false, slow_fall_ = false;
     // Rules 5 AI search state (part of the state hash).
     bool guide_valid_ = false;  // rules 8: a missile in flight steers toward this point
     double guide_x_ = 0, guide_y_ = 0;

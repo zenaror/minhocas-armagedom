@@ -241,6 +241,7 @@ const Sprite& projectile_sprite(Weapon weapon) {
     case Weapon::dynamite: return proj_dynamite;
     case Weapon::airstrike: return proj_airstrike;
     case Weapon::missile: return proj_missile;
+    default: return proj_charge;
     }
     return proj_shell;
 }

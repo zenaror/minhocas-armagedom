@@ -146,7 +146,7 @@ public:
                     --weapon_queue_;
                 }
                 if (air_target_pending_ && !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
-                    visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn()) {
+                    weapon_needs_target(visible_match().weapon()) && !visible_match().is_ai_turn()) {
                     tick_input.has_target = true;  // click = pick the point and call the strike
                     tick_input.target_x = air_target_x_;
                     tick_input.target_y = air_target_y_;
@@ -154,7 +154,7 @@ public:
                 }
                 air_target_pending_ = false;
                 if (!in_menu_ && !player_ && visible_match().phase() == Phase::projectile &&
-                    visible_match().weapon() == Weapon::missile && visible_match().config().rules_version >= 8) {
+                    weapon_steered(visible_match().weapon()) && visible_match().config().rules_version >= 8) {
                     const int view_left = (screen_width - view_width_) / 2;  // steer toward the pointer
                     tick_input.has_target = true;
                     tick_input.target_x = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
@@ -441,8 +441,8 @@ private:
                    std::max(1, static_cast<int>(blast.radius / 7)));
         }
         if (!player_ && !match.is_ai_turn() &&
-            ((match.phase() == Phase::aiming && match.weapon() == Weapon::airstrike) ||
-             (match.phase() == Phase::projectile && match.weapon() == Weapon::missile)) &&
+            ((match.phase() == Phase::aiming && weapon_needs_target(match.weapon())) ||
+             (match.phase() == Phase::projectile && weapon_steered(match.weapon()))) &&
             mouse_x_ >= view_left && mouse_x_ < view_left + view_width_) {
             rect(frame_, palette_.accent, mouse_x_ - 1, offset_y, 3, view_height_);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
@@ -658,8 +658,8 @@ private:
         ctx.now_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
         const bool air_ready = !in_menu_ && !player_ && !visible_match().is_ai_turn() &&
-                               ((visible_match().phase() == Phase::aiming && visible_match().weapon() == Weapon::airstrike) ||
-                                (visible_match().phase() == Phase::projectile && visible_match().weapon() == Weapon::missile));
+                               ((visible_match().phase() == Phase::aiming && weapon_needs_target(visible_match().weapon())) ||
+                                (visible_match().phase() == Phase::projectile && weapon_steered(visible_match().weapon())));
         ctx.target_cursor = air_ready;
         RawPad pad;
         pad.buttons = pad_buttons_;
@@ -717,6 +717,8 @@ private:
         arsenal_open_ = false;
     }
 
+    static constexpr int arsenal_page = 8;
+
     static void arsenal_cell(int index, int& x, int& y, int& w, int& h) {
         w = 220; h = 74;
         x = screen_width / 2 - w - 6 + (index % 2) * (w + 12);
@@ -727,9 +729,10 @@ private:
         const int count = selectable_weapons(match.config().rules_version);
         rect(frame_, palette_.panel, screen_width / 2 - 244, offset_y + 112, 488, 232);
         text(palette_.accent, screen_width / 2 - 228, offset_y + 134, "ARSENAL");
-        for (int i = 0; i < count; ++i) {
+        const int first = (arsenal_sel_ / arsenal_page) * arsenal_page;
+        for (int i = first; i < std::min(count, first + arsenal_page); ++i) {
             int x, y, w, h;
-            arsenal_cell(i, x, y, w, h);
+            arsenal_cell(i - first, x, y, w, h);
             const auto info = weapon_info(selectable_weapon(match.config().rules_version, i));
             rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.rock, x, y, w, h);
             if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x, y, 4, h);
@@ -738,14 +741,16 @@ private:
                  std::to_string(static_cast<int>(info.radius)) + "  speed " + std::to_string(static_cast<int>(info.speed)));
             text(palette_.muted, x + 12, y + 60, info.note);
         }
-        text(palette_.muted, screen_width / 2 - 228, offset_y + 336, "Arrows choose   Enter/Space/click select   A/Esc close");
+        text(palette_.muted, screen_width / 2 - 228, offset_y + 336, "Arrows choose   Enter/Space/click select   A/Esc close   page " +
+             std::to_string(arsenal_sel_ / arsenal_page + 1) + "/" + std::to_string((count + arsenal_page - 1) / arsenal_page));
     }
 
     void arsenal_click(int x, int y) {
         const int count = selectable_weapons(visible_match().config().rules_version);
-        for (int i = 0; i < count; ++i) {
+        const int first = (arsenal_sel_ / arsenal_page) * arsenal_page;
+        for (int i = first; i < std::min(count, first + arsenal_page); ++i) {
             int cx, cy, w, h;
-            arsenal_cell(i, cx, cy, w, h);
+            arsenal_cell(i - first, cx, cy, w, h);
             if (x >= cx && x < cx + w && y >= cy && y < cy + h) { arsenal_sel_ = i; choose_weapon(i); return; }
         }
         arsenal_open_ = false;
@@ -782,7 +787,7 @@ private:
                 if (in_menu_) menu_pointer(event.xbutton.x, event.xbutton.y, true);
                 else if (arsenal_open_) arsenal_click(event.xbutton.x, event.xbutton.y);
                 else if (!player_ && visible_match().phase() == Phase::aiming &&
-                         visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn()) {
+                         weapon_needs_target(visible_match().weapon()) && !visible_match().is_ai_turn()) {
                     const int view_left = (screen_width - view_width_) / 2;
                     air_target_x_ = event.xbutton.x - view_left + static_cast<int>(std::lround(camera_.origin().x));
                     air_target_y_ = event.xbutton.y - offset_y + static_cast<int>(std::lround(camera_.origin().y));
