@@ -9,10 +9,14 @@ src, dst = sys.argv[1], sys.argv[2]
 shutil.copytree(src, dst, symlinks=False)
 base_file = glob.glob(dst + "/User/Schemes/*Pro.wsc")[0]
 b = bytearray(open(base_file, "rb").read())
-base = len(b) - 45 * 4          # tabela: 45 armas x 4 bytes (munição, ?, atraso, ?)
+base = len(b) - 45 * 4          # tabela: 45 armas x 4 bytes (munição primeiro; o significado dos outros três não foi confirmado)
 for i in range(45):
-    if b[base + 4 * i] == 0:
+    if i == 0:
+        b[base] = 10
+    elif b[base + 4 * i] == 0:
         b[base + 4 * i] = 3
-    b[base + 4 * i + 2] = 0
+    # Zerar os três bytes restantes tirou o tracejado do míssil guiado e do ataque
+    # aéreo no painel; zerar só o terceiro não bastou.
+    b[base + 4 * i + 1] = b[base + 4 * i + 2] = b[base + 4 * i + 3] = 0
 for f in glob.glob(dst + "/User/Schemes/*.wsc"):
     open(f, "wb").write(b)

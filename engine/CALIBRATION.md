@@ -657,3 +657,13 @@ ataque aéreo aparecem tracejados no painel, mesmo com munição 3 e atraso 0 na
 regravada (campos da tabela: munição, ?, atraso, ?, confirmados só em parte). O
 tracejado pode indicar arma indisponível por outra regra do esquema ou do estado do
 turno; não foi esclarecido. Continuam sem seleção confirmada.
+
+Ícones tracejados resolvidos (`q22`): zerar os três bytes que não são munição na tabela
+de armas do esquema de laboratório fez o míssil guiado (F1) e o ataque aéreo (F6)
+aparecerem coloridos no painel; zerar só o terceiro byte não bastou. `make_scheme_lab.py`
+foi ajustado. Mesmo assim F6 seguido de clique absoluto no mapa (`q23`) não trocou a
+arma: a mira da bazuca continuou. Varredura de x absoluto sobre a linha F6 (`q24`): o
+painel fecha quando o cursor sai da sua área e a seta/realce segue o cursor só dentro
+dela, preso à última coluna para x alto; o mapa de colunas ainda não foi obtido, então
+o clique na coluna 1 da linha F6 ou F1 não foi confirmado. Segue sem disparo do ataque
+aéreo e do míssil guiado.
