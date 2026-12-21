@@ -555,6 +555,9 @@ private:
         ctx.arsenal_open = arsenal_open_ && !in_menu_;
         ctx.now_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
+        const bool air_ready = !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
+                               visible_match().weapon() == Weapon::airstrike && !visible_match().is_ai_turn();
+        ctx.target_cursor = air_ready;
         RawPad pad;
         pad.buttons = pad_buttons_;
         if (dragging_) { pad.touches = 1; pad.touch_id = 1; pad.touch_x = mouse_x_; pad.touch_y = mouse_y_; }
@@ -572,6 +575,16 @@ private:
             }
         } else {
             arsenal_open_ = false;
+        }
+        if (air_ready) {  // Square+dpad moves the cursor, X calls the strike (same point as a click)
+            const int view_left = (screen_width - view_width_) / 2;
+            mouse_x_ = std::clamp(mouse_x_ + out.cursor_dx, view_left, view_left + view_width_ - 1);
+            mouse_y_ = std::clamp(mouse_y_ + out.cursor_dy, offset_y, offset_y + view_height_ - 1);
+            if (out.target_confirm) {
+                air_target_x_ = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
+                air_target_y_ = mouse_y_ - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                air_target_pending_ = true;
+            }
         }
         if (!in_menu_) camera_.pan(out.camera_dx, out.camera_dy);
         if (in_menu_) return;

@@ -57,7 +57,7 @@ ativa ou o projétil.
 
 - `src/controls.*` e `src/camera.*`: mapeamento portátil de controles e câmera;
   `bench/core_bench.cpp` mede o custo do núcleo por fase (`artillery_bench`).
-- Regras 6: arma Air strike com cursor de alvo (clique do mouse no PC escolhe o ponto e chama o ataque; cinco bombas caem em escalonamento). O ponto entra no `Input` e no replay formato 3.
+- Regras 6: arma Air strike com cursor de alvo (clique do mouse, ou Shift+setas e Espaço no teclado (Quadrado+direcional e X no pad), escolhe o ponto e chama o ataque; cinco bombas caem em escalonamento). O ponto entra no `Input` e no replay formato 3.
 - `src/music.*`: música em streaming (WAV PCM16, janela de 2048 quadros, reamostra para 48 kHz e repete). No PC um worker pré-carrega 1 s; o tick nunca lê arquivo. Manifesto: `music.ingame=caminho/relativo.wav`.
 - `src/world.hpp` e `src/world.cpp`: núcleo portátil, passo fixo de 60 Hz,
   geração por seed, terreno destrutível, física, turnos, projéteis, dano,
