@@ -33,7 +33,7 @@ observar uma partida entre equipes controladas pela IA.
 | Tab | Trocar de unidade antes do deslocamento |
 | W | Selecionar uma das duas armas iniciais |
 | Espaço | Segurar para carregar, soltar para disparar |
-| R | Começar uma partida em novo terreno |
+| R | Começar uma partida em novo terreno (fora de gravação/replay) |
 | Esc | Fechar |
 
 ## Organização
@@ -48,6 +48,35 @@ observar uma partida entre equipes controladas pela IA.
 
 A opção `-DARTILLERY_BUILD_PC=OFF` permite compilar o núcleo sem X11. O código
 de simulação não chama APIs de janela ou áudio. Ainda faltam a arquitetura de
-recursos, áudio, persistência de partidas/replays, treinamento, missões,
-arsenal adicional e os adaptadores Vita. A fidelidade de experiência será
+recursos, áudio, treinamento, missões, arsenal adicional e os adaptadores Vita. A fidelidade de experiência será
 avaliada por situações representativas e ajustes, incluindo conflitos densos.
+
+
+## Replays e retomada de partidas
+
+O núcleo grava ações semânticas por tick em um formato próprio (`.artr`) com
+configuração inicial, sequências compactadas, checkpoints periódicos e hash
+final. A leitura valida os limites, a versão das regras, a integridade dos
+dados e o estado reconstruído. A gravação de uma partida em andamento também
+serve como save: a retomada reexecuta a sequência a partir da seed e continua
+a simulação do mesmo ponto. O formato não exige um arquivo de memória do host.
+
+```sh
+# Abrir jogo e gravar; Esc termina e salva a sessão.
+./build/engine-pc/artillery_pc --seed 4 --record partida.artr
+# Reproduzir no laboratório PC.
+./build/engine-pc/artillery_pc --replay partida.artr
+# Retomar uma sessão parcial e salvar a continuação em outro arquivo.
+./build/engine-pc/artillery_pc --resume partida.artr --record continuacao.artr
+# Verificar sem janela ou criar um cenário completo IA vs IA.
+./build/engine-pc/artillery_replay verify continuacao.artr
+./build/engine-pc/artillery_replay demo 4 duelo.artr
+```
+
+O adaptador PC publica arquivos completos e recusa substituir um destino
+existente. A gravação é finalizada na saída normal, com limite de dois milhões
+de ticks; não há recuperação de gravação não finalizada após queda do
+processo ou perda de energia. A comparação de hash foi qualificada na mesma
+build PC. A portabilidade numérica entre x86 e ARM e a compatibilidade entre
+versões distintas de regras ainda requerem validação. Formato e regras têm
+versões independentes, para que alterações incompatíveis sejam identificadas.

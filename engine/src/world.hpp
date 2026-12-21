@@ -75,10 +75,16 @@ struct Config {
     bool ai_first_team = false;
 };
 
+inline bool operator==(const Config& a, const Config& b) {
+    return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
+           a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team;
+}
+
 class Match {
 public:
     explicit Match(Config config = {});
     void step(const Input& input = {});
+    const Config& config() const { return config_; }
     const Terrain& terrain() const { return terrain_; }
     const std::vector<Unit>& units() const { return units_; }
     const std::optional<Shot>& projectile() const { return projectile_; }

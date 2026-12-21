@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "world.hpp"
+#include "replay_file.hpp"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -15,6 +16,9 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <optional>
+#include <filesystem>
+#include <utility>
 #include <string>
 #include <stdexcept>
 #include <thread>
@@ -34,7 +38,11 @@ struct Palette {
 
 class Desktop {
 public:
-    explicit Desktop(Config config) : config_(config), match_(config) {
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path)
+        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)) {
+        if (playback) player_.emplace(*tape_);
+        else if (tape_) match_ = tape_->restore();
+        else if (!record_path_.empty()) tape_.emplace(config_);
         display_ = XOpenDisplay(nullptr);
         if (!display_) return;
         const int screen = DefaultScreen(display_);
@@ -87,7 +95,9 @@ public:
             accumulator += std::min(0.20, std::chrono::duration<double>(now - previous).count());
             previous = now;
             while (accumulator >= tick_seconds) {
-                match_.step(input_);
+                if (player_) player_->advance();
+                else if (!record_path_.empty()) tape_->advance(match_, input_);
+                else match_.step(input_);
                 input_.jump = input_.switch_unit = input_.change_weapon = input_.release = false;
                 accumulator -= tick_seconds;
             }
@@ -95,12 +105,19 @@ public:
             ++frames;
             std::this_thread::sleep_for(std::chrono::milliseconds(8));
         }
-        std::cout << "PC frames=" << frames << " ticks=" << match_.tick()
-                  << " state=" << std::hex << match_.state_hash() << std::dec << '\n';
+        if (!record_path_.empty()) save_replay_file(record_path_, *tape_, match_);
+        const auto& match = visible_match();
+        std::cout << "PC frames=" << frames << " ticks=" << match.tick()
+                  << " state=" << std::hex << match.state_hash() << std::dec;
+        if (player_) std::cout << " replay=" << (player_->finished() ? "verified" : "partial");
+        if (!record_path_.empty()) std::cout << " saved=" << record_path_;
+        std::cout << '\n';
         return 0;
     }
 
 private:
+    const Match& visible_match() const { return player_ ? player_->match() : match_; }
+
     unsigned long color(const char* value) {
         XColor exact{}, pixel{};
         if (!XAllocNamedColor(display_, DefaultColormap(display_, DefaultScreen(display_)),
@@ -124,6 +141,7 @@ private:
     }
 
     void refresh_scene() {
+        const auto& match = visible_match();
         rect(scene_, palette_.sky, 0, 0, world_width, world_height);
         // Own geometric backdrop; kept out of the simulation and regenerated only on edits.
         for (int i = 0; i < 70; ++i) {
@@ -131,7 +149,7 @@ private:
             const int y = (i * 89 + 31) % 230;
             rect(scene_, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
         }
-        const auto& terrain = match_.terrain();
+        const auto& terrain = match.terrain();
         const auto& cells = terrain.cells();
         for (int y = 0; y < world_height; ++y) {
             int x = 0;
@@ -153,24 +171,29 @@ private:
     }
 
     void draw() {
-        if (scene_revision_ != match_.terrain().revision()) refresh_scene();
+        const auto& match = visible_match();
+        if (scene_revision_ != match.terrain().revision()) refresh_scene();
         XCopyArea(display_, scene_, frame_, gc_, 0, 0, world_width, world_height, 0, offset_y);
         rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
         text(palette_.accent, 16, 20, "ARTILLERY LAB");
-        const bool finished = match_.phase() == Phase::finished;
+        const bool finished = match.phase() == Phase::finished;
         std::string status;
         if (finished) {
-            status = match_.winner() < 0 ? "Draw" : "Team " + std::to_string(match_.winner() + 1) + " wins";
-            status += "  |  R: restart";
+            status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
+            if (!player_ && record_path_.empty()) status += "  |  R: restart";
         } else {
-            status = "Team " + std::to_string(match_.active_team() + 1) +
-                (match_.is_ai_turn() ? " / CPU" : " / Player");
-            status += "  |  " + std::to_string((match_.turn_ticks() + 59) / 60) + "s";
-            status += "  |  Wind " + std::to_string(static_cast<int>(match_.wind()));
+            status = "Team " + std::to_string(match.active_team() + 1) +
+                (match.is_ai_turn() ? " / CPU" : " / Player");
+            status += "  |  " + std::to_string((match.turn_ticks() + 59) / 60) + "s";
+            status += "  |  Wind " + std::to_string(static_cast<int>(match.wind()));
         }
+        if (player_) status = std::string(player_->finished() ? "Replay verified  |  " : "Replay  |  ") + status;
         text(palette_.text, 230, 20, status);
-        text(palette_.muted, 16, 45, "Arrows move/aim   J jump   Tab unit   W weapon   Space hold/release   R restart   Esc exit");
-        const auto& units = match_.units();
+        const std::string commands = player_ ? "Esc exit replay" :
+            std::string("Arrows move/aim   J jump   Tab unit   W weapon   Space hold/release   ") +
+            (record_path_.empty() ? "R restart   Esc exit" : "Esc save & exit");
+        text(palette_.muted, 16, 45, commands);
+        const auto& units = match.units();
         for (std::size_t i = 0; i < units.size(); ++i) {
             const auto& u = units[i];
             if (u.health <= 0) continue;
@@ -184,7 +207,7 @@ private:
             rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
             rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
             text(palette_.text, x - 8, y - 29, std::to_string(u.health));
-            if (i == match_.active_unit() && match_.phase() == Phase::aiming) {
+            if (i == match.active_unit() && match.phase() == Phase::aiming) {
                 const double a = u.angle * pi / 180.0;
                 const int tx = x + static_cast<int>(std::cos(a) * 32 * u.facing);
                 const int ty = y - static_cast<int>(std::sin(a) * 32);
@@ -193,32 +216,34 @@ private:
                 circle(palette_.accent, tx, ty, 3);
             }
         }
-        if (const auto& shot = match_.projectile()) {
+        if (const auto& shot = match.projectile()) {
             circle(palette_.accent, static_cast<int>(shot->position.x),
                    offset_y + static_cast<int>(shot->position.y), 4);
         }
-        if (const auto& blast = match_.blast()) {
+        if (const auto& blast = match.blast()) {
             const int radius = static_cast<int>(blast->radius * (19 - blast->ticks) / 18);
             circle(palette_.accent, static_cast<int>(blast->position.x),
                    offset_y + static_cast<int>(blast->position.y), std::max(1, radius));
         }
-        text(palette_.text, 16, 64, match_.weapon() == Weapon::shell ? "Shell" : "Mortar");
+        text(palette_.text, 16, 64, match.weapon() == Weapon::shell ? "Shell" : "Mortar");
         rect(frame_, palette_.rock, 85, 55, 160, 10);
-        rect(frame_, palette_.accent, 85, 55, static_cast<int>(160 * match_.charge()), 10);
+        rect(frame_, palette_.accent, 85, 55, static_cast<int>(160 * match.charge()), 10);
         if (finished) {
             rect(frame_, palette_.panel, 300, 200, 360, 80);
             text(palette_.accent, 325, 228, status);
-            text(palette_.muted, 325, 250, "New terrain each restart");
+            text(palette_.muted, 325, 250, player_ ? "Replay complete" :
+                 (record_path_.empty() ? "New terrain each restart" : "Esc saves the recording"));
         }
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
     }
 
     void key(KeySym key, bool down) {
+        if (player_ && key != XK_Escape) return;
         switch (key) {
         case XK_Escape: if (down) running_ = false; break;
         case XK_r: case XK_R:
-            if (down) {
+            if (down && record_path_.empty()) {
                 ++config_.seed;
                 match_ = Match(config_);
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
@@ -266,6 +291,9 @@ private:
 
     Config config_;
     Match match_;
+    std::optional<Replay> tape_;
+    std::optional<ReplayPlayer> player_;
+    std::string record_path_;
     Display* display_ = nullptr;
     Window window_{};
     GC gc_{};
@@ -285,21 +313,42 @@ int main(int argc, char** argv) {
     try {
         Config config;
         int frames = 0;
+        std::string record_path, source_path;
+        bool playback = false, custom_config = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
-            if (arg == "--demo") config.ai_first_team = true;
-            else if (arg == "--hotseat") config.ai_opponents = false;
-            else if (arg == "--seed" && i + 1 < argc) config.seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-            else if (arg == "--teams" && i + 1 < argc) config.teams = std::stoi(argv[++i]);
-            else if (arg == "--units" && i + 1 < argc) config.units_per_team = std::stoi(argv[++i]);
+            if (arg == "--demo") { config.ai_first_team = true; custom_config = true; }
+            else if (arg == "--hotseat") { config.ai_opponents = false; custom_config = true; }
+            else if (arg == "--seed" && i + 1 < argc) {
+                config.seed = static_cast<std::uint32_t>(std::stoul(argv[++i])); custom_config = true;
+            } else if (arg == "--teams" && i + 1 < argc) {
+                config.teams = std::stoi(argv[++i]); custom_config = true;
+            } else if (arg == "--units" && i + 1 < argc) {
+                config.units_per_team = std::stoi(argv[++i]); custom_config = true;
+            } else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
+            else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
+                if (!source_path.empty()) throw std::invalid_argument("choose one replay or resume source");
+                playback = arg == "--replay";
+                source_path = argv[++i];
+            }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
         if (frames < 0) throw std::invalid_argument("frame limit must be nonnegative");
-        Desktop desktop(config);
+        if (playback && !record_path.empty())
+            throw std::invalid_argument("playback cannot record a new session");
+        if (!record_path.empty() && std::filesystem::exists(record_path))
+            throw std::invalid_argument("recording destination already exists");
+        std::optional<Replay> tape;
+        if (!source_path.empty()) {
+            if (custom_config) throw std::invalid_argument("replay defines its own match configuration");
+            tape = load_replay_file(source_path);
+            config = tape->config();
+        }
+        Desktop desktop(config, std::move(tape), playback, std::move(record_path));
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;
