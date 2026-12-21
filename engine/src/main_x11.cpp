@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "world.hpp"
+#include "sprites.hpp"
 #include "replay_file.hpp"
 #include "audio_pc.hpp"
 #include "resources_pc.hpp"
@@ -27,6 +28,7 @@
 #include <string>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 using namespace artillery;
 
@@ -92,6 +94,7 @@ public:
                     color("#a9c1cb"), color("#f4ce7c"),
                     {color("#ffc660"), color("#83c9ed"), color("#e7827a"),
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
+        shades_ = {color("#b27a2c"), color("#3f84a8"), color("#a8443d"), color("#5d9a4e"), color("#7c5ab0"), color("#a95b8c")};
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         XMapWindow(display_, window_);
     }
@@ -191,6 +194,29 @@ private:
     void rect(Drawable dst, unsigned long color, int x, int y, int w, int h) {
         XSetForeground(display_, gc_, color);
         XFillRectangle(display_, dst, gc_, x, y, static_cast<unsigned>(w), static_cast<unsigned>(h));
+    }
+
+    // Paints a sprite with its roles mapped to colours; runs become rectangles.
+    void sprite(const Sprite& s, int x, int y, unsigned long team, unsigned long shade, int scale = 1) {
+        const unsigned long roles[7] = {0, palette_.panel, team, shade, palette_.text, palette_.sky, palette_.muted};
+        std::vector<XRectangle> runs[7];
+        for (int row = 0; row < s.height; ++row) {
+            for (int col = 0; col < s.width;) {
+                const auto role = static_cast<int>(s.at(col, row));
+                int end = col + 1;
+                while (end < s.width && static_cast<int>(s.at(end, row)) == role) ++end;
+                if (role) runs[role].push_back({static_cast<short>(x + (col - s.anchor_x) * scale),
+                                                static_cast<short>(y + (row - s.anchor_y) * scale),
+                                                static_cast<unsigned short>((end - col) * scale),
+                                                static_cast<unsigned short>(scale)});
+                col = end;
+            }
+        }
+        for (int role = 1; role < 7; ++role) {
+            if (runs[role].empty()) continue;
+            XSetForeground(display_, gc_, roles[role]);
+            XFillRectangles(display_, frame_, gc_, runs[role].data(), static_cast<int>(runs[role].size()));
+        }
     }
 
     void circle(unsigned long color, int x, int y, int radius) {
@@ -377,10 +403,8 @@ private:
             const int x = wx(u.position.x);
             const int y = wy(u.position.y);
             const auto team_color = palette_.teams[u.team];
-            circle(palette_.panel, x, y, 12);
-            circle(team_color, x, y, 9);
-            rect(frame_, palette_.panel, x - 6, y - 2, 12, 4);
-            rect(frame_, palette_.text, x + (u.facing > 0 ? 2 : -5), y - 1, 3, 2);
+            sprite(unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, y, team_color,
+                   shades_[u.team], 1);
             rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
             rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
             text(palette_.text, x - 8, y - 29, std::to_string(u.health));
@@ -394,12 +418,15 @@ private:
             }
         }
         for (const auto& shot : match.projectiles()) {
-            circle(palette_.accent, wx(shot.position.x), wy(shot.position.y),
-                   shot.weapon == Weapon::fragment ? 3 : 4);
+            sprite(projectile_sprite(shot.weapon), wx(shot.position.x), wy(shot.position.y), palette_.accent,
+                   palette_.muted);
         }
         for (const auto& blast : match.blasts()) {
             const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
+            const int phase = std::min(3, (19 - blast.ticks) / 5);
+            sprite(blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
+                   std::max(1, static_cast<int>(blast.radius / 7)));
         }
         if (!player_ && match.phase() == Phase::aiming && match.weapon() == Weapon::airstrike && !match.is_ai_turn() &&
             mouse_x_ >= view_left && mouse_x_ < view_left + view_width_) {
@@ -728,6 +755,7 @@ private:
     std::array<bool, 256> key_down_{};
     bool running_ = true;
     bool arsenal_open_ = false;
+    std::array<unsigned long, 6> shades_{};
     int arsenal_sel_ = 0, weapon_queue_ = 0;
     bool air_target_pending_ = false;
     int air_target_x_ = 0, air_target_y_ = 0;
