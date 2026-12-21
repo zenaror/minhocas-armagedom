@@ -37,13 +37,19 @@ WeaponSpec weapon_spec(Weapon weapon) {
     case Weapon::charge: return {260.0, 64.0, 110};
     case Weapon::burst: return {345.0, 35.0, 75};
     case Weapon::fragment: return {0.0, 32.0, 65};
+    case Weapon::dynamite: return {0.0, 88.0, 140};
     }
     throw std::invalid_argument("invalid weapon");
 }
 
 double shot_radius(Weapon weapon) { return weapon_spec(weapon).radius; }
 
+bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite; }
+int fuse_ticks(Weapon weapon) { return weapon == Weapon::dynamite ? 210 : 150; }
+
 Shot launch(const Unit& u, double power, Weapon weapon) {
+    if (weapon == Weapon::dynamite)  // rules 4: tossed a short way in front of the unit
+        return {{u.position.x + u.facing * 6.0, u.position.y - 4.0}, {u.facing * 32.0, -44.0}, weapon, 0};
     const double angle = u.angle * pi / 180.0;
     const Vec2 direction{u.facing * std::cos(angle), -std::sin(angle)};
     const double speed = weapon_spec(weapon).speed * power + 60.0;
@@ -85,10 +91,13 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::charge) note = "Bounces, explodes after 2.5 s";
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
+    else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 3.5 s fuse, huge blast";
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : 4; }
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : 5); }
+Weapon selectable_weapon(std::uint16_t, int slot) { return slot == 4 ? Weapon::dynamite : static_cast<Weapon>(slot); }
+int weapon_slot(Weapon weapon) { return weapon == Weapon::dynamite ? 4 : static_cast<int>(weapon); }
 
 const char* weapon_name(Weapon weapon) {
     switch (weapon) {
@@ -97,6 +106,7 @@ const char* weapon_name(Weapon weapon) {
     case Weapon::charge: return "Timed charge";
     case Weapon::burst: return "Burst capsule";
     case Weapon::fragment: return "Fragment";
+    case Weapon::dynamite: return "Dynamite";
     }
     return "Unknown";
 }
@@ -364,7 +374,7 @@ void Match::update_projectiles() {
     for (auto shot : projectiles_) {
         const Vec2 old = shot.position;
         advance(shot, wind_);
-        if (shot.weapon == Weapon::charge && shot.age >= 150) {
+        if (is_fused(shot.weapon) && shot.age >= fuse_ticks(shot.weapon)) {
             detonate(shot.position, shot.weapon);
             continue;
         }
@@ -376,7 +386,7 @@ void Match::update_projectiles() {
             const Vec2 p{old.x + (shot.position.x - old.x) * t,
                          old.y + (shot.position.y - old.y) * t};
             bool hit_unit = false;
-            if (shot.weapon != Weapon::charge) {
+            if (!is_fused(shot.weapon)) {
                 for (std::size_t u = 0; u < units_.size(); ++u) {
                     if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
                     if (std::fabs(p.x - units_[u].position.x) >= unit_radius ||
@@ -393,7 +403,7 @@ void Match::update_projectiles() {
                 break;
             }
             if (terrain_.solid(p)) {
-                if (shot.weapon == Weapon::charge) {
+                if (is_fused(shot.weapon)) {
                     // Probe each axis at the last free point, preserving the
                     // fuse across a bounce. A corner can reflect both axes.
                     const bool horizontal = terrain_.solid({p.x, previous.y});
@@ -547,7 +557,7 @@ void Match::step(const Input& input) {
     u.angle = std::clamp(u.angle + input.aim * 1.2, 5.0, 85.0);
     if (input.change_weapon) {
         const int count = selectable_weapons(config_.rules_version);
-        weapon_ = static_cast<Weapon>((static_cast<int>(weapon_) + 1) % count);
+        weapon_ = selectable_weapon(config_.rules_version, (weapon_slot(weapon_) + 1) % count);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + 0.012);
     if (input.release) fire(std::max(0.17, charge_));

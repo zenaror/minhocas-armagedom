@@ -500,7 +500,7 @@ private:
             const int count = selectable_weapons(match.config().rules_version);
             if (out.toggle_arsenal) {
                 arsenal_open_ = !arsenal_open_;
-                arsenal_sel_ = static_cast<int>(match.weapon());
+                arsenal_sel_ = weapon_slot(match.weapon());
             } else if (arsenal_open_) {
                 arsenal_sel_ = std::clamp(arsenal_sel_ + out.arsenal_dx + 2 * out.arsenal_dy, 0, count - 1);
                 if (out.click_down) choose_weapon(arsenal_sel_);
@@ -529,7 +529,7 @@ private:
 
     void choose_weapon(int target) {
         const int count = selectable_weapons(visible_match().config().rules_version);
-        weapon_queue_ = (target - static_cast<int>(visible_match().weapon()) + count) % count;
+        weapon_queue_ = (target - weapon_slot(visible_match().weapon()) + count) % count;
         arsenal_open_ = false;
     }
 
@@ -546,9 +546,9 @@ private:
         for (int i = 0; i < count; ++i) {
             int x, y, w, h;
             arsenal_cell(i, x, y, w, h);
-            const auto info = weapon_info(static_cast<Weapon>(i));
+            const auto info = weapon_info(selectable_weapon(match.config().rules_version, i));
             rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.rock, x, y, w, h);
-            if (static_cast<int>(match.weapon()) == i) rect(frame_, palette_.accent, x, y, 4, h);
+            if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x, y, 4, h);
             text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 12, y + 20, info.name);
             text(palette_.muted, x + 12, y + 40, "dmg " + std::to_string(info.damage) + "  radius " +
                  std::to_string(static_cast<int>(info.radius)) + "  speed " + std::to_string(static_cast<int>(info.speed)));

@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 3;
+constexpr std::uint16_t current_rules_version = 4;
 
 struct Vec2 {
     double x = 0.0;
@@ -47,7 +47,7 @@ struct Unit {
     bool grounded = false;
 };
 
-enum class Weapon { shell, mortar, charge, burst, fragment };
+enum class Weapon { shell, mortar, charge, burst, fragment, dynamite };
 const char* weapon_name(Weapon weapon);
 
 // Read-only description for interfaces; the simulation owns the numbers.
@@ -61,6 +61,8 @@ struct WeaponInfo {
 WeaponInfo weapon_info(Weapon weapon);
 // Weapons the player can select under a rules version (the cycle used by change_weapon).
 int selectable_weapons(std::uint16_t rules_version);
+Weapon selectable_weapon(std::uint16_t rules_version, int slot);
+int weapon_slot(Weapon weapon);
 enum class Phase { aiming, projectile, settling, finished };
 
 struct Shot {

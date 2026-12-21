@@ -6,6 +6,7 @@
 #include "golden_tapes.hpp"
 #include "replay.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -20,7 +21,7 @@ namespace {
 struct Scenario {
     const char* name;
     Config config;
-    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy of the match)
+    int scripted;      // 0 idle, 1 fixed script, 2 search player (plans on a copy), 3 dynamite player
     int max_ticks;
     std::uint64_t hash;
     int ticks;
@@ -57,6 +58,7 @@ Input script(const Match& m) {
 // Search player: tries a grid of facing/aim/weapon/charge plans on copies of the
 // match and plays the one that hurts the other teams most. Fully deterministic.
 struct Driver {
+    int age = 0;
     std::vector<Input> plan;
     std::size_t index = 0;
     bool fired = false;
@@ -84,7 +86,7 @@ std::vector<Input> make_plan(int facing, int aim_dir, int aim_ticks, int weapon_
 
 std::vector<Input> best_plan(const Match& start) {
     const int team = start.active_team();
-    const int presses = start.config().rules_version == 1 ? 2 : 4;
+    const int presses = selectable_weapons(start.config().rules_version);
     const int base = health_balance(start, team);
     int best_score = base;
     std::vector<Input> best = make_plan(1, 1, 0, 0, 40);
@@ -121,10 +123,30 @@ Input seek(const Match& m, Driver& d) {
     return d.index < d.plan.size() ? d.plan[d.index++] : Input{};
 }
 
+// Dynamite player (rules 4): selects Dynamite, walks toward the nearest enemy,
+// drops it and stays; the blast radius also catches its owner now and then.
+Input dynamite_script(const Match& m, Driver& d) {
+    Input in;
+    if (m.phase() != Phase::aiming) { d.age = 0; return in; }
+    if (m.is_ai_turn()) return in;
+    ++d.age;
+    if (d.age == 2 || d.age == 4 || d.age == 6 || d.age == 8) in.change_weapon = true;
+    const auto& me = m.units()[m.active_unit()];
+    double best = 1e9, dx = 0;
+    for (const auto& u : m.units())
+        if (u.health && u.team != me.team && std::abs(u.position.x - me.position.x) < best) {
+            best = std::abs(u.position.x - me.position.x);
+            dx = u.position.x - me.position.x;
+        }
+    if (d.age >= 10 && d.age < 260 && best > 40) in.move = dx < 0 ? -1 : 1;
+    if (d.age == 260) in.release = true;
+    return in;
+}
+
 struct Result { std::uint64_t hash; int ticks, winner, phase; };
 
 struct Coverage {
-    int launches[5] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
+    int launches[6] = {}, explosions = 0, bounces = 0, splits = 0, drowned = 0, damage = 0, jumps = 0;
 };
 
 Result run(const Scenario& s, Coverage* cover = nullptr) {
@@ -132,7 +154,8 @@ Result run(const Scenario& s, Coverage* cover = nullptr) {
     Replay tape(s.config);
     Driver driver;
     while (match.phase() != Phase::finished && match.tick() < s.max_ticks) {
-        tape.advance(match, s.scripted == 2 ? seek(match, driver) : s.scripted ? script(match) : Input{});
+        tape.advance(match, s.scripted == 3 ? dynamite_script(match, driver) :
+                                s.scripted == 2 ? seek(match, driver) : s.scripted ? script(match) : Input{});
         if (cover)
             for (const auto& e : match.events()) {
                 switch (e.kind) {
@@ -176,10 +199,10 @@ int main(int argc, char** argv) {
             Coverage cover;
             const auto r = run(s, print ? &cover : nullptr);
             if (print) {
-                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
+                std::printf("    {\"%s\", 0x%016llxull, %d, %d, %d}, // shell %d mortar %d charge %d burst %d frag %d dyn %d expl %d bounce %d split %d dmg %d lost %d jump %d\n",
                             s.name, static_cast<unsigned long long>(r.hash), r.ticks, r.winner, r.phase,
                             cover.launches[0], cover.launches[1], cover.launches[2], cover.launches[3],
-                            cover.launches[4], cover.explosions, cover.bounces, cover.splits,
+                            cover.launches[4], cover.launches[5], cover.explosions, cover.bounces, cover.splits,
                             cover.damage, cover.drowned, cover.jumps);
                 continue;
             }
