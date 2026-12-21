@@ -82,5 +82,32 @@ jogadores humanos e CPU nível ~5), então o número indica a direção, não um
 exato. Botão de calibração: `damage` e `radius` em `weapon_spec`
 (`src/world.cpp`), sob nova versão de regras.
 
-Ainda sem medição: trajetória de projéteis (os nós de projétil não aparecem no
-`tree` dos traces atuais), vento, alcance e largura exata do mapa.
+**Tiro denso capturado no Wine (50 Hz confirmado).** O replay "stone" tem 15421
+ticks e dura 5:08,44 no log: 15421/308,44 = 50,0 Hz, o que confirma a taxa. A
+captura `state-reference/gog-shot` (cópia do harness `gog-full`, executada sob
+Xvfb com o prefixo Wine isolado e uma cópia do replay no diretório de trabalho,
+sem tocar a instalação original) acrescenta ao trace uma leitura por tick das
+tarefas de tipo 11 (projéteis). Dois tiros apareceram: um explodiu no tick 732
+(o log marca 14,64 s = tick 732) e um segundo voou do tick 1576 ao 1635.
+`tools/shot_probe.py` resume o segundo, sem expor dados brutos:
+
+| Grandeza (tiro de bazuca, ticks 1576–1635) | Referência | Motor (regras 8) |
+| --- | --- | --- |
+| Gravidade | 0,24 px/tick² = 600 px/s² (igual à das unidades) | 190 px/s² |
+| Aceleração horizontal constante (vento do turno) | −0,257 px/tick² | vento ±12 px/s² |
+| Velocidade inicial (carga desconhecida) | 12,06 px/tick = 603 px/s, a 57,8° | 60–500 px/s |
+| Voo | 59 ticks (1,18 s), ápice 222 px acima da boca | — |
+
+Leitura: o projétil cai com a mesma aceleração da unidade, como no motor, e a
+referência tem vento fortíssimo em relação à gravidade neste turno (razão ~1,07
+contra ~0,06 do motor); o vento medido é de um único turno e não indica o
+máximo. A razão velocidade/gravidade da amostra é ~1,0 s (alcance plano
+v²/g ≈ 606 px na escala dela), contra 2,6 s do motor (500²/190 ≈ 1316 px em um
+mundo de 960): com a carga desconhecida isto é um limite inferior do alcance
+máximo da referência, não uma igualdade. Diferenças aceitas e não ajustadas;
+próximos passos de calibração: capturar outros tiros (a carga e o vento do
+turno também podem ser lidos), medir a largura do mapa e então reescalar
+`gravity`, vento e velocidades sob nova versão de regras.
+
+Ainda sem medição: carga/potência de cada tiro, vento por turno, raios de
+explosão e largura exata do mapa.
