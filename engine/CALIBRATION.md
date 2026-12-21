@@ -649,3 +649,11 @@ selecionaram o ataque aéreo: o jogo gravado confirmou `Player One fires Bazooka
 Wine (captura `s80`, replay do `q18`). Falta descobrir como o painel converte o par em
 coluna e em que momento aceita o clique. Sem selecionar a arma não há disparo do
 ataque aéreo nem do míssil guiado para medir.
+
+F6 com o esquema de laboratório (`q21`): F6 no tick 250 seguido de `mouse 500 250 0 1/0`
+(clique absoluto no mapa) não disparou ataque aéreo: a mira de apontar da bazuca
+continuou visível, o turno seguiu e a câmera só rolou. Os ícones do míssil guiado e do
+ataque aéreo aparecem tracejados no painel, mesmo com munição 3 e atraso 0 na tabela
+regravada (campos da tabela: munição, ?, atraso, ?, confirmados só em parte). O
+tracejado pode indicar arma indisponível por outra regra do esquema ou do estado do
+turno; não foi esclarecido. Continuam sem seleção confirmada.
