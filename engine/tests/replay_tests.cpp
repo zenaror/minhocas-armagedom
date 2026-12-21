@@ -46,6 +46,21 @@ Input scripted_input(int tick) {
 
 int main() {
     try {
+        // Rules-1 fixtures: recordings made by the previous native build,
+        // including a complete AI match and a real keyboard-controlled shot.
+        const std::string legacy[] = {
+            "415254520100010004000000020203c90300000100000001000000c9030000000058020000290a25b6edd1a83d41085ae71099b4a58804e9835ace86e1",
+            "41525452010001000d0000000202008b0000000a000000000000002400000000000100000020001000000001000100000000000d00000004000100000000000100000040003000000080000100000000011500000000001d6ad6d6a9e9f0a9537db03188a874d4"
+        };
+        const std::uint64_t expected[] = {0xa5b49910e75a0841ull, 0xa9f0e9a9d6d66a1dull};
+        for (std::size_t index = 0; index < 2; ++index) {
+            std::string bytes;
+            for (std::size_t i = 0; i < legacy[index].size(); i += 2)
+                bytes.push_back(static_cast<char>(std::stoul(legacy[index].substr(i, 2), nullptr, 16)));
+            auto old = decode(bytes);
+            check(old.config().rules_version == 1, "legacy rules preserved");
+            check(old.restore().state_hash() == expected[index], "legacy replay compatibility");
+        }
         Config config;
         config.seed = 13;
         config.ai_opponents = false;

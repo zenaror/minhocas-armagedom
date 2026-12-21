@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "replay_file.hpp"
+#include "audio.hpp"
+#include <array>
+#include <limits>
 
 #include <cerrno>
 #include <cstring>
@@ -16,7 +19,9 @@ Replay load_replay_file(const std::string& path) {
     return Replay::read(input);
 }
 
-void save_replay_file(const std::string& path, const Replay& replay, const Match& match) {
+namespace {
+template<typename Write>
+void publish_file(const std::string& path, Write write) {
     // Keep the old destination untouched. Publish only a fully written file.
     const std::string pattern = path + ".part.XXXXXX";
     std::vector<char> tmp(pattern.begin(), pattern.end());
@@ -27,7 +32,7 @@ void save_replay_file(const std::string& path, const Replay& replay, const Match
     try {
         std::ofstream output(tmp.data(), std::ios::binary | std::ios::trunc);
         if (!output) throw std::runtime_error("cannot open replay temporary file");
-        replay.write(output, match);
+        write(output);
         output.close();
         if (!output) throw std::runtime_error("failed to close replay file");
         if (link(tmp.data(), path.c_str()) != 0)
@@ -37,6 +42,51 @@ void save_replay_file(const std::string& path, const Replay& replay, const Match
         throw;
     }
     unlink(tmp.data());
+}
+
+void put_le(std::ostream& output, std::uint32_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) output.put(static_cast<char>(value >> (8 * i)));
+}
+}
+
+void save_replay_file(const std::string& path, const Replay& replay, const Match& match) {
+    publish_file(path, [&](std::ostream& output) { replay.write(output, match); });
+}
+
+void export_replay_audio(const std::string& path, const Replay& replay) {
+    // The longest effect lasts 500 ms. Include a tail to render its end.
+    constexpr unsigned tail_ticks = 32;
+    const auto data_size = (static_cast<std::uint64_t>(replay.ticks()) + tail_ticks) *
+                           audio_frames_per_tick * 4;
+    if (data_size > std::numeric_limits<std::uint32_t>::max() - 36)
+        throw std::runtime_error("recording exceeds the WAV size limit");
+    publish_file(path, [&](std::ostream& output) {
+        output.write("RIFF", 4);
+        put_le(output, static_cast<std::uint32_t>(data_size + 36), 4);
+        output.write("WAVEfmt ", 8);
+        put_le(output, 16, 4);
+        put_le(output, 1, 2); // PCM
+        put_le(output, 2, 2);
+        put_le(output, audio_sample_rate, 4);
+        put_le(output, audio_sample_rate * 4, 4);
+        put_le(output, 4, 2);
+        put_le(output, 16, 2);
+        output.write("data", 4);
+        put_le(output, static_cast<std::uint32_t>(data_size), 4);
+        ReplayPlayer player(replay);
+        AudioMixer mixer;
+        std::array<std::int16_t, audio_frames_per_tick * 2> pcm{};
+        auto render = [&] {
+            mixer.render(pcm.data(), audio_frames_per_tick);
+            for (auto sample : pcm) put_le(output, static_cast<std::uint16_t>(sample), 2);
+            if (!output) throw std::runtime_error("failed to write audio data");
+        };
+        while (player.advance()) {
+            mixer.consume(player.match().events());
+            render();
+        }
+        for (unsigned i = 0; i < tail_ticks; ++i) render();
+    });
 }
 
 }

@@ -10,6 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
+constexpr std::uint16_t current_rules_version = 2;
 
 struct Vec2 {
     double x = 0.0;
@@ -41,7 +42,8 @@ struct Unit {
     bool grounded = false;
 };
 
-enum class Weapon { shell, mortar };
+enum class Weapon { shell, mortar, charge, burst, fragment };
+const char* weapon_name(Weapon weapon);
 enum class Phase { aiming, projectile, settling, finished };
 
 struct Shot {
@@ -55,6 +57,17 @@ struct Blast {
     Vec2 position;
     double radius = 0;
     int ticks = 0;
+};
+
+enum class EventKind { launch, bounce, split, explosion, damage, lost_unit, jump, turn_started, match_finished };
+
+struct Event {
+    EventKind kind;
+    int tick;
+    Vec2 position;
+    Weapon weapon = Weapon::shell;
+    int amount = 0;
+    int team = -1;
 };
 
 struct Input {
@@ -73,11 +86,13 @@ struct Config {
     int units_per_team = 2;
     bool ai_opponents = true;
     bool ai_first_team = false;
+    std::uint16_t rules_version = current_rules_version;
 };
 
 inline bool operator==(const Config& a, const Config& b) {
     return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
-           a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team;
+           a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team &&
+           a.rules_version == b.rules_version;
 }
 
 class Match {
@@ -87,8 +102,9 @@ public:
     const Config& config() const { return config_; }
     const Terrain& terrain() const { return terrain_; }
     const std::vector<Unit>& units() const { return units_; }
-    const std::optional<Shot>& projectile() const { return projectile_; }
-    const std::optional<Blast>& blast() const { return blast_; }
+    const std::vector<Shot>& projectiles() const { return projectiles_; }
+    const std::vector<Blast>& blasts() const { return blasts_; }
+    const std::vector<Event>& events() const { return events_; }
     Phase phase() const { return phase_; }
     std::size_t active_unit() const { return active_; }
     int active_team() const { return active_team_; }
@@ -107,7 +123,10 @@ private:
     void update_units();
     void fire(double power);
     void detonate(Vec2 position, Weapon weapon);
-    void update_projectile();
+    void update_projectiles();
+    void split(const Shot& carrier, std::vector<Shot>& next);
+    void emit(EventKind kind, Vec2 position, Weapon weapon = Weapon::shell,
+              int amount = 0, int team = -1);
     void update_ai();
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
     bool body_clear(Vec2 position) const;
@@ -121,8 +140,10 @@ private:
     int winner_ = -1;
     Phase phase_ = Phase::aiming;
     Weapon weapon_ = Weapon::shell;
-    std::optional<Shot> projectile_;
-    std::optional<Blast> blast_;
+    std::vector<Shot> projectiles_;
+    std::vector<Shot> next_projectiles_;
+    std::vector<Blast> blasts_;
+    std::vector<Event> events_;
     int tick_ = 0;
     int remaining_ = 0;
     int settle_ticks_ = 0;

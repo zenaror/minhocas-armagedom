@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "world.hpp"
 #include "replay_file.hpp"
+#include "audio_pc.hpp"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -38,8 +39,8 @@ struct Palette {
 
 class Desktop {
 public:
-    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path)
-        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)) {
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound)
+        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound) {
         if (playback) player_.emplace(*tape_);
         else if (tape_) match_ = tape_->restore();
         else if (!record_path_.empty()) tape_.emplace(config_);
@@ -95,9 +96,13 @@ public:
             accumulator += std::min(0.20, std::chrono::duration<double>(now - previous).count());
             previous = now;
             while (accumulator >= tick_seconds) {
+                const int before = visible_match().tick();
                 if (player_) player_->advance();
                 else if (!record_path_.empty()) tape_->advance(match_, input_);
                 else match_.step(input_);
+                const auto& after = visible_match();
+                if (after.tick() != before) audio_.tick(after.events());
+                else audio_.tick({});
                 input_.jump = input_.switch_unit = input_.change_weapon = input_.release = false;
                 accumulator -= tick_seconds;
             }
@@ -111,7 +116,8 @@ public:
                   << " state=" << std::hex << match.state_hash() << std::dec;
         if (player_) std::cout << " replay=" << (player_->finished() ? "verified" : "partial");
         if (!record_path_.empty()) std::cout << " saved=" << record_path_;
-        std::cout << '\n';
+        std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
+                  << " blocks=" << audio_.blocks() << " drops=" << audio_.drops() << '\n';
         return 0;
     }
 
@@ -216,18 +222,18 @@ private:
                 circle(palette_.accent, tx, ty, 3);
             }
         }
-        if (const auto& shot = match.projectile()) {
-            circle(palette_.accent, static_cast<int>(shot->position.x),
-                   offset_y + static_cast<int>(shot->position.y), 4);
+        for (const auto& shot : match.projectiles()) {
+            circle(palette_.accent, static_cast<int>(shot.position.x),
+                   offset_y + static_cast<int>(shot.position.y), shot.weapon == Weapon::fragment ? 3 : 4);
         }
-        if (const auto& blast = match.blast()) {
-            const int radius = static_cast<int>(blast->radius * (19 - blast->ticks) / 18);
-            circle(palette_.accent, static_cast<int>(blast->position.x),
-                   offset_y + static_cast<int>(blast->position.y), std::max(1, radius));
+        for (const auto& blast : match.blasts()) {
+            const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
+            circle(palette_.accent, static_cast<int>(blast.position.x),
+                   offset_y + static_cast<int>(blast.position.y), std::max(1, radius));
         }
-        text(palette_.text, 16, 64, match.weapon() == Weapon::shell ? "Shell" : "Mortar");
-        rect(frame_, palette_.rock, 85, 55, 160, 10);
-        rect(frame_, palette_.accent, 85, 55, static_cast<int>(160 * match.charge()), 10);
+        text(palette_.text, 16, 64, weapon_name(match.weapon()));
+        rect(frame_, palette_.rock, 145, 55, 160, 10);
+        rect(frame_, palette_.accent, 145, 55, static_cast<int>(160 * match.charge()), 10);
         if (finished) {
             rect(frame_, palette_.panel, 300, 200, 360, 80);
             text(palette_.accent, 325, 228, status);
@@ -247,6 +253,7 @@ private:
                 ++config_.seed;
                 match_ = Match(config_);
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+                audio_.reset();
                 input_ = {};
                 left_ = right_ = up_ = down_ = false;
             }
@@ -294,6 +301,7 @@ private:
     std::optional<Replay> tape_;
     std::optional<ReplayPlayer> player_;
     std::string record_path_;
+    PcAudio audio_;
     Display* display_ = nullptr;
     Window window_{};
     GC gc_{};
@@ -314,10 +322,11 @@ int main(int argc, char** argv) {
         Config config;
         int frames = 0;
         std::string record_path, source_path;
-        bool playback = false, custom_config = false;
+        bool playback = false, custom_config = false, sound = true;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
-            if (arg == "--demo") { config.ai_first_team = true; custom_config = true; }
+            if (arg == "--mute") sound = false;
+            else if (arg == "--demo") { config.ai_first_team = true; custom_config = true; }
             else if (arg == "--hotseat") { config.ai_opponents = false; custom_config = true; }
             else if (arg == "--seed" && i + 1 < argc) {
                 config.seed = static_cast<std::uint32_t>(std::stoul(argv[++i])); custom_config = true;
@@ -333,7 +342,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -348,7 +357,7 @@ int main(int argc, char** argv) {
             tape = load_replay_file(source_path);
             config = tape->config();
         }
-        Desktop desktop(config, std::move(tape), playback, std::move(record_path));
+        Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound);
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;

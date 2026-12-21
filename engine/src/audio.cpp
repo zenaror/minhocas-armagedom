@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "audio.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace artillery {
+namespace {
+struct Effect {
+    unsigned duration_ms;
+    int start_hz, end_hz, gain, noise_weight;
+};
+
+Effect effect(EventKind kind) {
+    switch (kind) {
+    case EventKind::launch: return {180, 250, 80, 4100, 70};
+    case EventKind::bounce: return {95, 220, 95, 2200, 20};
+    case EventKind::split: return {150, 720, 430, 3000, 15};
+    case EventKind::explosion: return {420, 125, 38, 6800, 190};
+    case EventKind::damage: return {85, 410, 120, 1900, 95};
+    case EventKind::lost_unit: return {300, 390, 85, 3000, 15};
+    case EventKind::jump: return {115, 300, 500, 1700, 0};
+    case EventKind::turn_started: return {100, 580, 720, 1300, 0};
+    case EventKind::match_finished: return {500, 440, 660, 3000, 0};
+    }
+    return {0, 0, 0, 0, 0};
+}
+
+std::int16_t compress(int sample) {
+    // Linear until 6 dB below full scale, soft-knee thereafter. Combining
+    // several explosive voices cannot wrap or hard-clip the signed output.
+    constexpr int threshold = 16000;
+    constexpr int headroom = 15000;
+    const int sign = sample < 0 ? -1 : 1;
+    int magnitude = std::abs(sample);
+    if (magnitude > threshold) {
+        const auto delta = static_cast<std::int64_t>(magnitude - threshold);
+        magnitude = threshold + static_cast<int>(delta * headroom / (delta + headroom));
+    }
+    return static_cast<std::int16_t>(sign * magnitude);
+}
+}
+
+AudioMixer::AudioMixer() {
+    // Synthesis is preparation work, never repeated for explosions in-play.
+    for (std::size_t i = 0; i < effects_.size(); ++i) {
+        const auto spec = effect(static_cast<EventKind>(i));
+        const int duration = static_cast<int>(spec.duration_ms * audio_sample_rate / 1000);
+        std::uint32_t phase = 0;
+        std::uint32_t noise_state = static_cast<std::uint32_t>(i + 1) * 1013904223u;
+        auto& samples = effects_[i];
+        samples.reserve(duration);
+        for (int age = 0; age < duration; ++age) {
+            const int remaining = duration - age;
+            const int hz = spec.start_hz + (spec.end_hz - spec.start_hz) * age / duration;
+            phase += static_cast<std::uint32_t>((static_cast<std::uint64_t>(hz) << 32) / audio_sample_rate);
+            const int position = static_cast<int>(phase >> 16);
+            const int triangle = 32767 - 2 * std::abs(position - 32768);
+            noise_state = noise_state * 1664525u + 1013904223u;
+            const int noise = static_cast<int>(noise_state >> 16) - 32768;
+            const int waveform = (triangle * (256 - spec.noise_weight) + noise * spec.noise_weight) / 256;
+            const int attack = std::min(64, age);
+            const int envelope = static_cast<int>(static_cast<std::int64_t>(remaining) * remaining * 1024 /
+                (duration * static_cast<std::int64_t>(duration)));
+            const int sample = static_cast<int>(static_cast<std::int64_t>(waveform) * spec.gain *
+                attack * envelope / (32768ll * 64 * 1024));
+            samples.push_back(static_cast<std::int16_t>(sample));
+        }
+    }
+}
+
+void AudioMixer::consume(const std::vector<Event>& events) {
+    for (const auto& event : events) {
+        const auto index = static_cast<std::size_t>(event.kind);
+        if (index >= effects_.size() || effects_[index].empty()) continue;
+        auto slot = std::find_if(voices_.begin(), voices_.end(),
+            [](const Voice& v) { return !v.active; });
+        if (slot == voices_.end()) {
+            slot = std::min_element(voices_.begin(), voices_.end(), [this](const Voice& a, const Voice& b) {
+                return effects_[a.effect].size() - a.cursor < effects_[b.effect].size() - b.cursor;
+            });
+        }
+        const auto x = std::clamp(static_cast<int>(event.position.x), 0, world_width);
+        *slot = {index, 0, 32 + 192 * x / world_width, true};
+    }
+}
+
+void AudioMixer::render(std::int16_t* stereo, std::size_t frames) {
+    for (std::size_t i = 0; i < frames; ++i) {
+        int left = 0, right = 0;
+        for (auto& voice : voices_) {
+            if (!voice.active) continue;
+            const auto& samples = effects_[voice.effect];
+            const int sample = samples[voice.cursor++];
+            voice.active = voice.cursor < samples.size();
+            left += sample * (256 - voice.pan) / 256;
+            right += sample * voice.pan / 256;
+        }
+        stereo[2 * i] = compress(left);
+        stereo[2 * i + 1] = compress(right);
+    }
+}
+
+void AudioMixer::reset() { voices_ = {}; }
+
+std::size_t AudioMixer::active_voices() const {
+    return static_cast<std::size_t>(std::count_if(voices_.begin(), voices_.end(),
+        [](const Voice& v) { return v.active; }));
+}
+
+}

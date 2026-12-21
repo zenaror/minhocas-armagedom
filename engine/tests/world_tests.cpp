@@ -53,7 +53,7 @@ int main() {
         action.release = true;
         game.step(action);
         duplicate.step(action);
-        check(game.projectile().has_value(), "release launches projectile");
+        check(!game.projectiles().empty(), "release launches projectile");
         for (int tick = 0; tick < 1000 && game.active_team() == 0; ++tick) {
             game.step();
             duplicate.step();
@@ -80,6 +80,53 @@ int main() {
         }), "winner resolved after elimination");
         std::cout << "AI duel: ticks=" << duel.tick() << " winner=" << duel.winner()
                   << " terrain_edits=" << duel.terrain().revision() << '\n';
+        // Rules 2: the timed charge must bounce then detonate, and the
+        // burst capsule must spawn five independently resolved fragments.
+        for (Weapon weapon : {Weapon::charge, Weapon::burst}) {
+            Config arsenal;
+            arsenal.seed = 4;
+            arsenal.ai_opponents = false;
+            Match round(arsenal), copy(arsenal);
+            auto step = [&](Input input = {}) { round.step(input); copy.step(input); };
+            for (int i = 0; i < static_cast<int>(weapon); ++i) {
+                Input select; select.change_weapon = true; step(select);
+            }
+            check(round.weapon() == weapon, "weapon selection");
+            if (weapon == Weapon::charge) {
+                Input aim; aim.aim = -1;
+                for (int i = 0; i < 30; ++i) step(aim);
+            }
+            Input load; load.charging = true;
+            for (int i = 0; i < 60; ++i) step(load);
+            Input fire; fire.release = true; step(fire);
+            check(!round.events().empty() && round.events().front().kind == EventKind::launch,
+                  "launch event");
+            int bounces = 0, splits = 0, explosions = 0;
+            std::size_t peak_shots = 0;
+            for (int i = 0; i < 800 && round.active_team() == 0 && round.phase() != Phase::finished; ++i) {
+                step();
+                peak_shots = std::max(peak_shots, round.projectiles().size());
+                for (const auto& event : round.events()) {
+                    bounces += event.kind == EventKind::bounce;
+                    splits += event.kind == EventKind::split;
+                    explosions += event.kind == EventKind::explosion;
+                }
+                check(round.events().size() == copy.events().size(), "event length differs");
+                for (std::size_t j = 0; j < round.events().size(); ++j) {
+                    const auto& a = round.events()[j]; const auto& b = copy.events()[j];
+                    check(a.kind == b.kind && a.tick == b.tick && a.weapon == b.weapon &&
+                          a.position.x == b.position.x && a.position.y == b.position.y &&
+                          a.amount == b.amount && a.team == b.team, "event sequence differs");
+                }
+            }
+            check(round.state_hash() == copy.state_hash(), "arsenal deterministic");
+            check(round.active_team() == 1 || round.phase() == Phase::finished, "arsenal turn did not end");
+            if (weapon == Weapon::charge) check(bounces > 0 && explosions == 1, "timed charge mechanics");
+            else check(splits == 1 && explosions == 5 && peak_shots == 5, "burst mechanics");
+            check(round.terrain().revision() > 0, "weapon should deform terrain");
+            std::cout << weapon_name(weapon) << " bounces=" << bounces << " splits=" << splits
+                      << " explosions=" << explosions << " simultaneous=" << peak_shots << '\n';
+        }
         for (int teams : {2, 6}) {
             for (unsigned seed : {1u, 4u, 13u}) {
                 ai.seed = seed;

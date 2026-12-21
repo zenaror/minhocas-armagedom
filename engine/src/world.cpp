@@ -24,14 +24,29 @@ double distance(Vec2 a, Vec2 b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
 
-double shot_radius(Weapon weapon) {
-    return weapon == Weapon::shell ? 53.0 : 72.0;
+struct WeaponSpec {
+    double speed;
+    double radius;
+    int damage;
+};
+
+WeaponSpec weapon_spec(Weapon weapon) {
+    switch (weapon) {
+    case Weapon::shell: return {440.0, 53.0, 120};
+    case Weapon::mortar: return {325.0, 72.0, 120};
+    case Weapon::charge: return {260.0, 64.0, 110};
+    case Weapon::burst: return {345.0, 35.0, 75};
+    case Weapon::fragment: return {0.0, 32.0, 65};
+    }
+    throw std::invalid_argument("invalid weapon");
 }
+
+double shot_radius(Weapon weapon) { return weapon_spec(weapon).radius; }
 
 Shot launch(const Unit& u, double power, Weapon weapon) {
     const double angle = u.angle * pi / 180.0;
     const Vec2 direction{u.facing * std::cos(angle), -std::sin(angle)};
-    const double speed = (weapon == Weapon::shell ? 440.0 : 325.0) * power + 60.0;
+    const double speed = weapon_spec(weapon).speed * power + 60.0;
     return {{u.position.x + direction.x * 14.0, u.position.y + direction.y * 14.0},
             {direction.x * speed, direction.y * speed}, weapon, 0};
 }
@@ -61,6 +76,17 @@ void hash_double(std::uint64_t& hash, double value) {
     std::memcpy(&bits, &value, sizeof(bits));
     hash_word(hash, bits);
 }
+}
+
+const char* weapon_name(Weapon weapon) {
+    switch (weapon) {
+    case Weapon::shell: return "Shell";
+    case Weapon::mortar: return "Mortar";
+    case Weapon::charge: return "Timed charge";
+    case Weapon::burst: return "Burst capsule";
+    case Weapon::fragment: return "Fragment";
+    }
+    return "Unknown";
 }
 
 Terrain::Terrain(std::uint32_t seed)
@@ -120,6 +146,12 @@ Match::Match(Config config) : config_(config), terrain_(config.seed) {
     if (config.teams < 2 || config.teams > 6 || config.units_per_team < 1 ||
         config.units_per_team > 4)
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
+    if (config.rules_version < 1 || config.rules_version > current_rules_version)
+        throw std::invalid_argument("unsupported simulation rules");
+    projectiles_.reserve(5);
+    next_projectiles_.reserve(5);
+    blasts_.reserve(5);
+    events_.reserve(160);
     next_unit_.resize(config.teams);
     for (int team = 0; team < config.teams; ++team) {
         next_unit_[team] = units_.size();
@@ -159,6 +191,7 @@ void Match::start_turn(int team) {
     switched_allowed_ = true;
     std::uint32_t state = config_.seed ^ (static_cast<std::uint32_t>(tick_) * 31u);
     wind_ = static_cast<int>(random_word(state) % 25u) - 12;
+    emit(EventKind::turn_started, units_[active_].position, weapon_, 0, team);
 }
 
 void Match::end_turn() {
@@ -175,6 +208,7 @@ void Match::end_turn() {
     if (surviving_teams <= 1) {
         winner_ = last_team;
         phase_ = Phase::finished;
+        emit(EventKind::match_finished, {}, weapon_, 0, winner_);
         return;
     }
     int team = active_team_;
@@ -210,57 +244,118 @@ void Match::update_units() {
             }
             unit.position = proposed;
         }
-        if (unit.position.y >= world_height - 6) unit.health = 0;
+        if (unit.position.y >= world_height - 6) {
+            unit.health = 0;
+            emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
+        }
     }
 }
 
+void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int team) {
+    events_.push_back({kind, tick_, position, weapon, amount, team});
+}
+
 void Match::fire(double power) {
-    projectile_ = launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_);
+    projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_));
     charge_ = 0;
     phase_ = Phase::projectile;
+    emit(EventKind::launch, projectiles_.back().position, weapon_, 0, active_team_);
 }
 
 void Match::detonate(Vec2 position, Weapon weapon) {
-    const double radius = shot_radius(weapon);
+    const auto spec = weapon_spec(weapon);
+    const double radius = spec.radius;
     terrain_.carve(position, radius);
+    emit(EventKind::explosion, position, weapon, static_cast<int>(radius));
     for (auto& unit : units_) {
         if (!unit.health) continue;
         const double d = distance(position, unit.position);
         if (d < radius + unit_radius) {
-            const int damage = static_cast<int>(120 * (1.0 - d / (radius + unit_radius)));
+            const int damage = static_cast<int>(spec.damage * (1.0 - d / (radius + unit_radius)));
+            const int actual_damage = std::min(unit.health, damage);
             unit.health = std::max(0, unit.health - damage);
+            if (actual_damage) emit(EventKind::damage, unit.position, weapon, actual_damage, unit.team);
             if (unit.health) unit.vertical_velocity = -70 * (1.0 - d / (radius + unit_radius));
+            else emit(EventKind::lost_unit, unit.position, weapon, 0, unit.team);
         }
     }
-    blast_ = Blast{position, radius, 18};
-    projectile_.reset();
-    phase_ = Phase::settling;
-    settle_ticks_ = settle_duration;
+    blasts_.push_back({position, radius, 18});
 }
 
-void Match::update_projectile() {
-    const Vec2 old = projectile_->position;
-    advance(*projectile_, wind_);
-    const Shot shot = *projectile_;
-    const int steps = std::max(1, static_cast<int>(std::ceil(distance(old, shot.position))));
-    for (int i = 1; i <= steps; ++i) {
-        const double t = static_cast<double>(i) / steps;
-        const Vec2 p{old.x + (shot.position.x - old.x) * t,
-                     old.y + (shot.position.y - old.y) * t};
-        bool hit_unit = false;
-        for (std::size_t u = 0; u < units_.size(); ++u) {
-            if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
-            if (distance(p, units_[u].position) < unit_radius) {
-                hit_unit = true;
+void Match::split(const Shot& carrier, std::vector<Shot>& next) {
+    for (int i = -2; i <= 2; ++i) {
+        next.push_back({carrier.position,
+            {carrier.velocity.x * 0.5 + i * 42.0, std::min(carrier.velocity.y, 0.0) - 32.0},
+            Weapon::fragment, 0});
+    }
+    emit(EventKind::split, carrier.position, Weapon::burst, 5);
+}
+
+void Match::update_projectiles() {
+    // A single deterministic pass; secondary shots start moving next tick.
+    next_projectiles_.clear();
+    for (auto shot : projectiles_) {
+        const Vec2 old = shot.position;
+        advance(shot, wind_);
+        if (shot.weapon == Weapon::charge && shot.age >= 150) {
+            detonate(shot.position, shot.weapon);
+            continue;
+        }
+        const int steps = std::max(1, static_cast<int>(std::ceil(distance(old, shot.position))));
+        Vec2 previous = old;
+        bool terminated = false;
+        for (int i = 1; i <= steps; ++i) {
+            const double t = static_cast<double>(i) / steps;
+            const Vec2 p{old.x + (shot.position.x - old.x) * t,
+                         old.y + (shot.position.y - old.y) * t};
+            bool hit_unit = false;
+            if (shot.weapon != Weapon::charge) {
+                for (std::size_t u = 0; u < units_.size(); ++u) {
+                    if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
+                    if (distance(p, units_[u].position) < unit_radius) {
+                        hit_unit = true;
+                        break;
+                    }
+                }
+            }
+            if (outside(p) || hit_unit) {
+                detonate(p, shot.weapon);
+                terminated = true;
                 break;
             }
+            if (terrain_.solid(p)) {
+                if (shot.weapon == Weapon::charge) {
+                    // Probe each axis at the last free point, preserving the
+                    // fuse across a bounce. A corner can reflect both axes.
+                    const bool horizontal = terrain_.solid({p.x, previous.y});
+                    const bool vertical = terrain_.solid({previous.x, p.y});
+                    if (horizontal || !vertical) shot.velocity.x *= -0.62;
+                    else shot.velocity.x *= 0.75;
+                    if (vertical || !horizontal) shot.velocity.y *= -0.55;
+                    else shot.velocity.y *= 0.75;
+                    shot.position = previous;
+                    if (distance({}, shot.velocity) > 12.0)
+                        emit(EventKind::bounce, previous, shot.weapon);
+                } else {
+                    detonate(p, shot.weapon);
+                    terminated = true;
+                }
+                break;
+            }
+            previous = p;
         }
-        if (terrain_.solid(p) || hit_unit || outside(p)) {
-            detonate(p, shot.weapon);
-            return;
+        if (!terminated) {
+            if (shot.age >= 600) detonate(shot.position, shot.weapon);
+            else if (shot.weapon == Weapon::burst && shot.age >= 12 && shot.velocity.y >= 0.0)
+                split(shot, next_projectiles_);
+            else next_projectiles_.push_back(shot);
         }
     }
-    if (shot.age >= 600) detonate(shot.position, shot.weapon);
+    projectiles_.swap(next_projectiles_);
+    if (projectiles_.empty()) {
+        phase_ = Phase::settling;
+        settle_ticks_ = settle_duration;
+    }
 }
 
 Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double power) const {
@@ -325,13 +420,16 @@ void Match::update_ai() {
 }
 
 void Match::step(const Input& input) {
+    events_.clear();
     if (phase_ == Phase::finished) return;
     ++tick_;
-    if (blast_ && --blast_->ticks <= 0) blast_.reset();
+    for (auto& blast : blasts_) --blast.ticks;
+    blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
+        [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
     update_units();
 
     if (phase_ == Phase::projectile) {
-        update_projectile();
+        update_projectiles();
         return;
     }
     if (phase_ == Phase::settling) {
@@ -371,9 +469,13 @@ void Match::step(const Input& input) {
         u.vertical_velocity = -111;
         u.grounded = false;
         switched_allowed_ = false;
+        emit(EventKind::jump, u.position, weapon_, 0, u.team);
     }
     u.angle = std::clamp(u.angle + input.aim * 1.2, 5.0, 85.0);
-    if (input.change_weapon) weapon_ = weapon_ == Weapon::shell ? Weapon::mortar : Weapon::shell;
+    if (input.change_weapon) {
+        const int count = config_.rules_version == 1 ? 2 : 4;
+        weapon_ = static_cast<Weapon>((static_cast<int>(weapon_) + 1) % count);
+    }
     if (input.charging) charge_ = std::min(1.0, charge_ + 0.012);
     if (input.release) fire(std::max(0.17, charge_));
 }
@@ -408,21 +510,24 @@ std::uint64_t Match::state_hash() const {
     hash_word(hash, switched_allowed_);
     hash_double(hash, charge_);
     hash_double(hash, wind_);
-    hash_word(hash, projectile_.has_value());
-    if (projectile_) {
-        hash_double(hash, projectile_->position.x);
-        hash_double(hash, projectile_->position.y);
-        hash_double(hash, projectile_->velocity.x);
-        hash_double(hash, projectile_->velocity.y);
-        hash_word(hash, projectile_->age);
-        hash_word(hash, static_cast<int>(projectile_->weapon));
+    // Preserve the original rules-1 digest for archived recordings. Rule 2
+    // includes the version and all simultaneous shots and blasts.
+    if (config_.rules_version >= 2) hash_word(hash, config_.rules_version);
+    hash_word(hash, projectiles_.size());
+    for (const auto& shot : projectiles_) {
+        hash_double(hash, shot.position.x);
+        hash_double(hash, shot.position.y);
+        hash_double(hash, shot.velocity.x);
+        hash_double(hash, shot.velocity.y);
+        hash_word(hash, shot.age);
+        hash_word(hash, static_cast<int>(shot.weapon));
     }
-    hash_word(hash, blast_.has_value());
-    if (blast_) {
-        hash_double(hash, blast_->position.x);
-        hash_double(hash, blast_->position.y);
-        hash_double(hash, blast_->radius);
-        hash_word(hash, blast_->ticks);
+    hash_word(hash, blasts_.size());
+    for (const auto& blast : blasts_) {
+        hash_double(hash, blast.position.x);
+        hash_double(hash, blast.position.y);
+        hash_double(hash, blast.radius);
+        hash_word(hash, blast.ticks);
     }
     return hash;
 }

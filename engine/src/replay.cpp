@@ -11,7 +11,6 @@ namespace artillery {
 namespace {
 constexpr std::array<std::uint8_t, 4> magic{'A', 'R', 'T', 'R'};
 constexpr std::uint16_t format_version = 1;
-constexpr std::uint16_t rules_version = 1;
 constexpr std::uint16_t action_mask = 0x1ffu;
 
 std::uint16_t pack_axis(int axis) {
@@ -50,7 +49,8 @@ Input unpack(std::uint16_t bits) {
 
 void validate_config(const Config& config) {
     if (config.teams < 2 || config.teams > 6 || config.units_per_team < 1 ||
-        config.units_per_team > 4)
+        config.units_per_team > 4 || config.rules_version < 1 ||
+        config.rules_version > current_rules_version)
         throw std::runtime_error("invalid replay match configuration");
 }
 
@@ -135,7 +135,7 @@ void Replay::write(std::ostream& output, const Match& end) const {
     Writer writer(output);
     for (auto byte : magic) writer.put(byte, 1);
     writer.put(format_version, 2);
-    writer.put(rules_version, 2);
+    writer.put(config_.rules_version, 2);
     writer.put(config_.seed, 4);
     writer.put(config_.teams, 1);
     writer.put(config_.units_per_team, 1);
@@ -159,9 +159,10 @@ Replay Replay::read(std::istream& input) {
     Reader reader(input);
     for (auto byte : magic)
         if (reader.get(1) != byte) throw std::runtime_error("not an artillery replay");
-    if (reader.get(2) != format_version || reader.get(2) != rules_version)
-        throw std::runtime_error("unsupported replay format or simulation rules version");
+    if (reader.get(2) != format_version)
+        throw std::runtime_error("unsupported replay format");
     Config config;
+    config.rules_version = static_cast<std::uint16_t>(reader.get(2));
     config.seed = static_cast<std::uint32_t>(reader.get(4));
     config.teams = static_cast<int>(reader.get(1));
     config.units_per_team = static_cast<int>(reader.get(1));
