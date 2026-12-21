@@ -3,12 +3,13 @@
 
 #include "world.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace artillery {
 
-enum class MenuPage { home, custom, challenges };
+enum class MenuPage { home, custom, challenges, replays };
 enum class MenuKey { up, down, left, right, confirm, back };
 
 struct MenuEntry {
@@ -20,6 +21,7 @@ struct MenuEntry {
 struct MenuResult {
     std::optional<Config> start;
     bool quit = false;
+    std::optional<std::size_t> play_replay = std::nullopt;  // index into the list given to set_replays
 };
 
 // Platform-neutral focus, selection, settings and match construction. The PC
@@ -36,6 +38,8 @@ public:
     MenuResult activate(std::size_t index, int adjustment = 0);
     void focus(std::size_t index);
     void home();
+    // Recorded matches the adapter found; shown on the Replays page.
+    void set_replays(std::vector<MenuEntry> items);
 
 private:
     void show(MenuPage page);
@@ -49,6 +53,7 @@ private:
     std::vector<MenuEntry> entries_;
     std::uint32_t seed_;
     Config custom_;
+    std::vector<MenuEntry> replays_;
 };
 
 }

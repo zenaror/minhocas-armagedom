@@ -86,6 +86,19 @@ int main() {
         check(restored.state_hash() == challenge.state_hash() && restored.config() == challenge.config(),
               "challenge replay retains scenario and outcome");
         menu.press(MenuKey::back);
+        check(menu.page() == MenuPage::home, "back from challenges");
+        check(menu.entries()[4].label == "Replays" && menu.entries()[4].detail == "None recorded yet",
+              "replay library starts empty");
+        menu.activate(4);
+        check(menu.page() == MenuPage::home, "empty library does not open");
+        menu.set_replays({{"first", "2 teams"}, {"second", "3 teams"}});
+        check(menu.entries()[4].detail == "2 recorded", "library count shown");
+        menu.activate(4);
+        check(menu.page() == MenuPage::replays && menu.entries().size() == 3, "library page lists items plus back");
+        const auto picked = menu.activate(1);
+        check(picked.play_replay && *picked.play_replay == 1 && !picked.start, "picking a replay returns its index");
+        menu.activate(2);
+        check(menu.page() == MenuPage::home, "library back");
         check(menu.press(MenuKey::back).quit, "home exit");
         std::cout << "Quick / custom 6x3 / practice unlimited / challenge limit and replay verified\n";
     } catch (const std::exception& error) {

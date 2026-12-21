@@ -125,6 +125,7 @@ public:
         using clock = std::chrono::steady_clock;
         auto previous = clock::now();
         double accumulator = 0;
+        refresh_replays();
         int frames = 0;
         while (running_ && (!frame_limit || frames < frame_limit)) {
             events();
@@ -357,7 +358,7 @@ private:
         text(palette_.text, menu_left, 47, "ARTILLERY LAB");
         if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : "Choose a challenge");
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : "Choose a challenge"));
         text(palette_.muted, menu_left, 80, section);
         const auto& entries = menu_.entries();
         for (std::size_t i = 0; i < entries.size(); ++i) {
@@ -469,7 +470,56 @@ private:
         XFlush(display_);
     }
 
+    // Lists the session recordings (newest first) for the Replays page.
+    void refresh_replays() {
+        replay_files_.clear();
+        std::vector<MenuEntry> items;
+        if (session_dir_.empty()) { menu_.set_replays({}); return; }
+        std::error_code error;
+        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
+        for (const auto& entry : std::filesystem::directory_iterator(session_dir_, error))
+            if (entry.is_regular_file() && entry.path().extension() == ".artr")
+                found.push_back({entry.last_write_time(), entry.path()});
+        std::sort(found.rbegin(), found.rend());
+        if (found.size() > 8) found.resize(8);  // the page shows the eight most recent
+        for (const auto& item : found) {
+            try {
+                const Replay replay = load_replay_file(item.second.string());
+                items.push_back({item.second.stem().string().substr(0, 28),
+                                 std::to_string(replay.config().teams) + " teams / " +
+                                 arena_name(replay.config().arena) + " / " +
+                                 std::to_string(replay.ticks() / 60) + " s / rules " +
+                                 std::to_string(replay.config().rules_version)});
+                replay_files_.push_back(item.second.string());
+            } catch (const std::exception&) {}  // damaged files are simply not listed
+        }
+        menu_.set_replays(std::move(items));
+    }
+
+    void play_library_replay(std::size_t index) {
+        if (index >= replay_files_.size()) return;
+        try {
+            tape_.emplace(load_replay_file(replay_files_[index]));
+            player_.emplace(*tape_);
+        } catch (const std::exception& error) {
+            std::cout << "cannot play replay: " << error.what() << std::endl;
+            tape_.reset();
+            player_.reset();
+            return;
+        }
+        library_playback_ = true;
+        config_ = tape_->config();
+        scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+        ++match_serial_;
+        audio_.reset();
+        input_ = {};
+        pad_buttons_ = 0;
+        in_menu_ = false;
+        std::cout << "playing " << replay_files_[index] << std::endl;
+    }
+
     void apply_menu(MenuResult result) {
+        if (result.play_replay) { play_library_replay(*result.play_replay); return; }
         if (result.quit) {
             running_ = false;
         } else if (result.start) {
@@ -527,10 +577,22 @@ private:
         if (player_ && key != XK_Escape) return;
         switch (key) {
         case XK_Escape:
+            if (down && player_ && library_playback_) {  // leave a library replay, back to the list
+                player_.reset();
+                tape_.reset();
+                library_playback_ = false;
+                menu_.home();
+                input_ = {};
+                audio_.reset();
+                pad_buttons_ = 0;
+                in_menu_ = true;
+                break;
+            }
             if (down && arsenal_open_) { arsenal_open_ = false; break; }
             if (down && menu_enabled_) {
                 if (!record_path_.empty()) {
                     save_replay_file(record_path_, *tape_, match_);
+                    refresh_replays();
                     std::cout << "saved session " << record_path_ << std::endl;
                     record_path_.clear();
                     tape_.reset();
@@ -733,6 +795,8 @@ private:
     bool menu_enabled_ = false;
     bool in_menu_ = false;
     std::string session_dir_;
+    std::vector<std::string> replay_files_;
+    bool library_playback_ = false;
     unsigned session_count_ = 0;
     Display* display_ = nullptr;
     Window window_{};

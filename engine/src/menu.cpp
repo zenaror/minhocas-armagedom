@@ -2,6 +2,7 @@
 #include "menu.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace artillery {
 namespace {
@@ -47,6 +48,15 @@ void Menu::show(MenuPage page) {
 
 void Menu::home() { show(MenuPage::home); }
 
+void Menu::set_replays(std::vector<MenuEntry> items) {
+    replays_ = std::move(items);
+    if (page_ == MenuPage::home || page_ == MenuPage::replays) {
+        const auto keep = focused_;
+        rebuild();
+        focused_ = std::min(keep, entries_.size() - 1);
+    }
+}
+
 void Menu::rebuild() {
     switch (page_) {
     case MenuPage::home:
@@ -54,6 +64,7 @@ void Menu::rebuild() {
                     {"Custom match", "Configure teams, units and terrain"},
                     {"Practice range", "Stationary targets / no turn timer"},
                     {"Challenges", "Limited turns / scenario objectives"},
+                    {"Replays", replays_.empty() ? "None recorded yet" : std::to_string(replays_.size()) + " recorded"},
                     {"Exit", "Close the laboratory"}};
         break;
     case MenuPage::custom:
@@ -64,6 +75,10 @@ void Menu::rebuild() {
                     {"Terrain seed", std::to_string(custom_.seed), true},
                     {"Start match", "Deploy"},
                     {"Back", "Return to game selection"}};
+        break;
+    case MenuPage::replays:
+        entries_ = replays_;
+        entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::challenges:
         entries_ = {{"Ridge shot", "One target / four turns / ridges"},
@@ -97,19 +112,29 @@ MenuResult Menu::confirm() {
             Config config;
             config.seed = next_seed();
             config.arena = static_cast<Arena>(config.seed % 3);
-            return {config, false};
+            return {config, false, std::nullopt};
         }
         case 1: show(MenuPage::custom); break;
-        case 2: return {practice(next_seed()), false};
+        case 2: return {practice(next_seed()), false, std::nullopt};
         case 3: show(MenuPage::challenges); break;
-        case 4: return {{}, true};
+        case 4:
+            if (!replays_.empty()) show(MenuPage::replays);
+            break;
+        case 5: return {{}, true, std::nullopt};
         }
     } else if (page_ == MenuPage::custom) {
         if (focused_ < 5) adjust(1);
-        else if (focused_ == 5) return {custom_, false};
+        else if (focused_ == 5) return {custom_, false, std::nullopt};
         else home();
+    } else if (page_ == MenuPage::replays) {
+        if (focused_ < replays_.size()) {
+            MenuResult result;
+            result.play_replay = focused_;
+            return result;
+        }
+        home();
     } else {
-        if (focused_ < 2) return {challenge(focused_), false};
+        if (focused_ < 2) return {challenge(focused_), false, std::nullopt};
         home();
     }
     return {};
@@ -127,7 +152,7 @@ MenuResult Menu::press(MenuKey key) {
     case MenuKey::right: adjust(1); break;
     case MenuKey::confirm: return confirm();
     case MenuKey::back:
-        if (page_ == MenuPage::home) return {{}, true};
+        if (page_ == MenuPage::home) return {{}, true, std::nullopt};
         home();
         break;
     }
