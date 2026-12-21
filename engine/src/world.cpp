@@ -367,6 +367,8 @@ void Match::update_projectiles() {
             if (shot.weapon != Weapon::charge) {
                 for (std::size_t u = 0; u < units_.size(); ++u) {
                     if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
+                    if (std::fabs(p.x - units_[u].position.x) >= unit_radius ||
+                        std::fabs(p.y - units_[u].position.y) >= unit_radius) continue;
                     if (distance(p, units_[u].position) < unit_radius) {
                         hit_unit = true;
                         break;
@@ -428,8 +430,12 @@ Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double 
                          old.y + (s.position.y - old.y) * t};
             if (terrain_.solid(p) || outside(p)) return p;
             for (const auto& target : units_) {
-                if (target.health && (&target != &unit || s.age >= 12) &&
-                    distance(p, target.position) < unit_radius) return p;
+                if (!target.health || (&target == &unit && s.age < 12)) continue;
+                // Axis test first: hypot(dx, dy) >= max(|dx|, |dy|), so it never
+                // rejects a hit and skips most of the square roots.
+                if (std::fabs(p.x - target.position.x) >= unit_radius ||
+                    std::fabs(p.y - target.position.y) >= unit_radius) continue;
+                if (distance(p, target.position) < unit_radius) return p;
             }
         }
     }
