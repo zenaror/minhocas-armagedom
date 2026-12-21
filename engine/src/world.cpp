@@ -77,7 +77,13 @@ WeaponSpec weapon_spec(Weapon weapon) {
     throw std::invalid_argument("invalid weapon");
 }
 
-double shot_radius(Weapon weapon, std::uint16_t rules) { return radius_for(rules, weapon_spec(weapon).radius); }
+// Rules 15: a thrown reference grenade (Quick CPU, weapon chosen with F2) left a 3900 px crater that a disc
+// fits at 46.5-50.8 px on the reference map, the same as the bazooka; the charge was at 64 px, so its base
+// radius drops to 50.
+double shot_radius(Weapon weapon, std::uint16_t rules) {
+    const double base = (rules >= 15 && weapon == Weapon::charge) ? 50.0 : weapon_spec(weapon).radius;
+    return radius_for(rules, base);
+}
 
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite; }
 int fuse_ticks(Weapon weapon) { return weapon == Weapon::dynamite ? 210 : 150; }

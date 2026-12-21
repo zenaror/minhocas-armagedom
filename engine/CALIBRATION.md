@@ -502,3 +502,27 @@ por deltas DirectInput e o painel o ancora na borda direita, então a posição
 absoluta pedida não corresponde à do cursor do jogo. Falta calibrar o mapeamento
 posição→delta (ou usar as teclas de função F1–F12 do painel). O raio das demais
 armas continua sem medida.
+
+## Seleção de arma resolvida: teclas F1–F12; granada medida; regras 15
+
+O painel de armas não precisa de mouse: as teclas de função do jogo (DIK F1 = 0x3b,
+F2 = 0x3c, F3 = 0x3d, …) selecionam a arma, e repetir a tecla passa para a seguinte
+do grupo. Os registros de evento confirmam: F2 → "Grenade (3 sec, min bounce)",
+F2 duas vezes → "Cluster Bomb", F1 → "Mortar", F3 → "Shotgun". O controlador
+aceita eventos de tecla por tick em `EXTRA="300@key 3c 1;304@key 3c 0"`.
+
+Granada (partida rápida, disparo em 340–375, fusível de 3 s): cratera de 3900 px
+(máscara inteira em 325 e 600), centro em (530, 163), todo o sólido dentro de 30
+px removido; ajuste de disco: **raio 46,5–50,8 px na referência (centro 48)**,
+igual ao da bazuca (46–58). A bomba de fragmentação gera várias crateras (não
+circular) e o morteiro não alterou a máscara na janela (não explodiu em terreno
+no intervalo capturado), portanto ficam sem medida.
+
+O `charge` do motor (arremesso com fusível, a contrapartida da granada) estava com
+raio-base 64 px, 25–35 % acima do medido. **Regras 15**: raio-base 50 px para o
+`charge` (shell continua 53, já dentro de 46–58). Regras 1–14 inalteradas; 27
+cenários novos, `calibration_rules15.csv`, CTest 16/16, dano mediano da IA 43
+(igual à referência). Limites restantes: mortar (72) e as armas próprias sem
+equivalente direto (burst, fragment, dynamite, missile, airstrike) seguem por
+escala relativa; morteiro e bomba de fragmentação ficam para uma nova captura
+(janela de tick maior para o morteiro; contagem de crateras para a bomba).
