@@ -547,3 +547,10 @@ sem alteração nas três capturas, então ele não pôde ser medido neste contr
 sem medida direta: morteiro, bomba de fragmentação (várias crateras), míssil guiado e
 ataque aéreo (exigem alvo por mouse), `burst` e `fragment` (armas próprias). Radios
 medidos no GOG: bazuca ≈ 52, granada ≈ 48, dinamite ≈ 82–104 (ref).
+
+Morteiro com mira baixa (4 ticks para cima) e cargas de 12, 25 e 40 ticks: as três
+capturas deram a mesma alteração, 1496 px removidos, caixa 60 × 39, não circular
+(65 % do sólido em 30 px). O resultado idêntico e o formato mostram que o morteiro
+do jogo se divide em vários fragmentos pequenos que explodem juntos, então um único
+disco não descreve a cratera; ela só dá o piso de ~30 px por fragmento. O raio-base
+do morteiro do motor (72) fica sem medida direta; é diferença aceita.
