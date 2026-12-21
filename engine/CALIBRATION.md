@@ -886,3 +886,12 @@ ataque aéreo é o id 26, já testado: recusado mesmo com a entrada 25 do esquem
 A recusa vem, portanto, de outro teste de disponibilidade em `FUN_005225e0` (não da
 munição nem do id), possivelmente restrição por tipo de mapa. O motor mantém o raio 32 do
 ataque aéreo como diferença aceita (tolerância ±40 %).
+
+Disponibilidade da arma (`FUN_005225e0`, Ghidra): a seleção só passa se o vetor de munição do
+mundo (`mundo+0x1eb4`, 142 posições por equipe) tiver valor diferente de zero para o id e se
+o vetor de atrasos (`mundo+0x1fd0`) estiver zerado (ou o jogo estiver fora do intervalo de
+turno inicial). Último teste (`s124`): entrada 25 do esquema com `0a 02 00 00` (munição 10,
+mesmos bytes das armas comuns) e id 26 forjado: ainda dispara `Bazooka`. Logo a entrada do
+esquema não é o que falta; o vetor de munição do ataque aéreo é preenchido por outra regra
+(candidatos: opção do esquema de supercrates/armas especiais, ou restrição do mapa), que não
+foi localizada. Ataque aéreo segue como diferença aceita (raio 32, ±40 %).
