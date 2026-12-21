@@ -31,6 +31,10 @@ double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
 // remove a wider extent than its diameter, so the radius is at least 64 px on the 1920-wide map: 32 px
 // here, which is the 0.6 of rules 10-11 again (the 0.5 of rules 12 sat below that bound).
 double radius_for(std::uint16_t rules, double base) {
+    // Rules 14: least-squares disc fits of three whole-mask craters (w11, w12, w14) give a radius of
+    // 46-58 px on the reference map (centre ~50, 25-27 px here): factor 0.5 again. The wider extents
+    // that motivated rules 13 (128 px, 115 px) came from non-circular craters, not from the blast.
+    if (rules >= 14) return base * 0.5;
     if (rules >= 13) return base * 0.6;
     return rules >= 12 ? base * 0.5 : (rules >= 10 ? base * 0.6 : base);
 }

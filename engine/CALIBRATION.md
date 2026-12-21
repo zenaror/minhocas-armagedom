@@ -422,3 +422,27 @@ medianas anteriores (43 na bazuca). A mediana do motor (45) cai dentro dessa
 faixa de 37–57. O alcance de dano em função da distância não pôde ser extraído
 (a posição exata do centro de cada explosão não está no traço), então o raio
 continua sendo o piso de 64 px medido pelas crateras.
+
+## Ajuste de disco às crateras: raio medido, regras 14
+
+O piso de 64 px das regras 13 vinha da largura máxima da caixa (128 px no q1,
+115 px de altura no w13). Isso supõe que cada cratera é um único disco. Um ajuste
+de disco às máscaras inteiras (`tools/crater_disc_fit.py`: para cada centro
+candidato, o raio mínimo que cobre 97 % dos pixels removidos e o raio máximo que
+não engole mais de 3 % do sólido restante) dá:
+
+| Partida | Removidos | Raio viável (px, referência) |
+| --- | --- | --- |
+| w11 | 3392 | 48–58,5 (centro 52) |
+| w14 | 3034 | 46–51,6 (centro 50) |
+| w12 | 1957 | 34–55 (cratera cortada pela borda do mapa/terreno) |
+| w13 | 3297 | nenhum disco: não circular (115 px de altura: mais de um evento/queda de terreno) |
+
+Duas crateras limpas fecham em 46–58 (centro 50) e a terceira é compatível. Ou
+seja, as caixas largas eram crateras não circulares, não o raio da explosão, e as
+regras 13 estavam acima do medido; as regras 12 (0,5, 53 px na referência) já
+estavam dentro da faixa, só que justificadas por um método enviesado. As **regras
+14** voltam ao fator 0,5 com a justificativa do ajuste de disco (shell 26,5;
+mortar 36; charge 32). Regras 1–13 inalteradas; 27 cenários, `calibration_rules14.csv`,
+CTest 15/15. Limite: o ajuste usa três crateras e a mesma arma (bazuca); as demais
+armas seguem por escala relativa ao shell.
