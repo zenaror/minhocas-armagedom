@@ -725,3 +725,12 @@ F1 três vezes com 40 ticks de intervalo (esquema de laboratório, `s83`, log do
 disparo de Mortar, de modo que o ciclo de F1 é só Bazuca ↔ Morteiro, com o míssil guiado
 fora dele mesmo habilitado no painel. O míssil guiado e o ataque aéreo ficam sem caminho
 de seleção por tecla ou por script.
+
+Comando de seleção de arma no replay `.WAgame` (comparação `s81`/`s82`/`s83`): o corpo
+do replay traz registros `33 11 <id> 01` a cada troca de arma, com id 3 para o Morteiro
+e 1 para a Bazuca (mesma numeração dos dwords em memória). Forjar o id 2 (míssil guiado)
+no lugar do 1 em `s82` (`s84`) foi aceito, mas o Wine acusou `Checksum Mismatch in Frame
+702` no tick da troca e a vez terminou por perda de controle antes do disparo: os
+registros `0c1e` carregam somas de verificação do estado, de modo que um replay forjado
+precisaria recalcular essas somas para seguir adiante. Não foi feito; as armas guiadas
+seguem sem medição de raio.
