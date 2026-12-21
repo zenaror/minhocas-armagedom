@@ -6,7 +6,9 @@ option(ARTILLERY_PC_AUDIO "Enable optional SDL3 PC audio playback" ON)
 add_library(artillery_core src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp)
 target_include_directories(artillery_core PUBLIC src)
 target_compile_features(artillery_core PUBLIC cxx_std_17)
-target_compile_options(artillery_core PRIVATE -Wall -Wextra -Wpedantic)
+# Fused multiply-add changes double results (seen with -march=native: replay hash
+# diverges); keep the simulation bit-stable across CPUs and compilers.
+target_compile_options(artillery_core PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
 
 if(ARTILLERY_BUILD_PC)
     find_package(X11 REQUIRED)
@@ -57,4 +59,11 @@ if(BUILD_TESTING)
     add_executable(artillery_menu_tests tests/menu_tests.cpp)
     target_link_libraries(artillery_menu_tests PRIVATE artillery_core)
     add_test(NAME artillery_menu COMMAND artillery_menu_tests)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(artillery_golden_tests tests/golden_tests.cpp)
+    target_link_libraries(artillery_golden_tests PRIVATE artillery_core)
+    target_include_directories(artillery_golden_tests PRIVATE tests)
+    add_test(NAME artillery_golden COMMAND artillery_golden_tests)
 endif()
