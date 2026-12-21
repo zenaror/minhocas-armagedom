@@ -165,3 +165,13 @@ por disparo nas partidas da IA com as regras 10: 45 (referência: 43).
   campos diferente do das unidades e não deram um raio confiável; ficam valendo
   apenas os limites dos três impactos (29–96 px escalados) e o raio de 0,6× das
   regras 10. Aceito até haver leitura do terreno escavado.
+
+### Leitura do registro de projétil (carga)
+
+O registro do projétil (64 dwords) tem velocidade nos dwords 36/37 (16.16:
+confere com os 12,06 e 19,68 px/tick medidos) e uma tabela de parâmetros fixa da
+arma (dword 20 = 16,0; 21 = 0,8; 26..28 constantes). Nenhum dword varia entre
+tiros de modo que indique a carga; ela fica no objeto da minhoca/controlador,
+fora do que o trace lê. Como 984 px/s excede 16,0 px/tick × 50, o teto de
+velocidade da arma não é o dword 20. Sem o controlador não há como separar carga
+de velocidade; a diferença segue aceita.
