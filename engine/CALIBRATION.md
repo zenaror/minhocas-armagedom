@@ -294,3 +294,14 @@ sem cratera. As janelas de carga (estado 3) nos ticks 125–150, 275–405 e
 roteiro por quadros não acerta o disparo. Fechar isso exige um controlador que
 envie as teclas por tick lido do traço (`RECOMP_LIVE_INPUT`). Raio e escala
 vertical seguem com as amostras anteriores.
+
+### Controlador por tick e segunda tentativa no Artillery Range
+
+`tools/lab_live_controller.py` envia teclas ao host recompilado (`RECOMP_LIVE_INPUT`)
+conforme o tick lido do traço; a latência é de dezenas de ticks (o traço tem
+buffer de bloco), então as durações pedidas viram 40–115 ticks reais e só a
+captura no Wine as mede. Com mira para cima, 8 cargas de 40 a 85 ticks produziram
+projéteis a 14,7–23,4 px/tick (vertical), em linha com a curva medida (teto 24),
+mas os objetos de tipo 11 dessa fase persistem 150 a 1500 ticks e o terreno ficou
+fixo em 695595 pixels: nenhum deles detonou no terreno da captura. Sem cratera
+nova, o raio segue em 2 impactos e a escala vertical em 3 tiros.
