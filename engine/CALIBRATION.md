@@ -754,3 +754,22 @@ esmaecido do painel. Editar o esquema dentro do replay dá `Checksum Mismatch in
 cópia `build/scheme-lab/`, então não foi possível habilitar essas duas armas por este
 caminho. A bomba de fragmentação, porém, passa a ser selecionável e disparável: falta
 só medir a cratera no Wine, o que o rastreador `trace.py` faz por diferencial de popcount.
+
+## Bomba de fragmentação medida por replay forjado (`s87`) e controle de granada (`s85`)
+
+Método: replay gravado do Quick CPU com o registro `33 11 <id> 01` trocado (id 7 =
+Cluster Bomb, id 6 = Grenade), rodado no Wine com o rastreador `trace.py` ajustado para
+tirar a máscara de colisão nos ticks 690 (antes do disparo) e 1099, limite de 1100 ticks.
+O `Checksum Mismatch` aparece só depois do disparo; a arma e o tiro são os escolhidos.
+- Controle, granada: 3891 px removidos, disco único com r entre 45,6 e 51,4 px; o
+  melhor centro dá 49,6 a 50,5. Reproduz a faixa 46,5–50,8 já medida e o raio-base 50 das
+  regras 15, o que valida o método.
+- Bomba de fragmentação: 3447 px removidos em duas manchas independentes: 2130 px
+  (caixa 124 × 60, r equivalente 26,0) e 1317 px (caixa 82 × 19, achatada pela plataforma,
+  r equivalente 20,5). Cada fragmento faz uma cratera de raio ≥ 30 px (altura de 60 px
+  com terreno por baixo) e as manchas largas são sobreposições de dois ou três disparos
+  vizinhos; um único disco não explica nenhuma delas. O raio-base 32 de `fragment` das
+  regras 15 fica coerente com esse limite inferior; não é uma medida de disco isolado.
+Os ids 2 e 26 seguem ignorados por estarem esmaecidos no esquema embutido (editar o
+esquema muda a soma e dá `Mismatch` no frame 0), então míssil guiado e ataque aéreo
+continuam sem medida; o morteiro (id 3) já disparado antes não deu cratera limpa.
