@@ -21,9 +21,18 @@ ctest --test-dir build/engine-pc --output-on-failure
 ./build/engine-pc/artillery_pc
 ```
 
-O executável aceita `--seed N`, `--teams 2..6` e `--units 1..4`. Use
-`--hotseat` para jogar com equipes humanas no mesmo PC ou `--demo` para
-observar uma partida entre equipes controladas pela IA.
+Sem parâmetros de partida, o executável abre a seleção de jogos própria do
+laboratório. Partida rápida usa uma seed variável, partida personalizada
+permite até seis equipes com quatro unidades, treino oferece alvos imóveis
+sem cronômetro e desafios têm condições de vitória ou derrota com limite de
+turnos. Há três estilos de arena procedural: Rolling, Basin e Ridges.
+
+O menu usa setas, Enter, Esc e clique. O modelo de navegação é independente
+do X11 e poderá receber os comandos de pad e toque do Vita.
+
+O executável também aceita `--seed N`, `--teams 2..6` e `--units 1..4` para
+iniciar diretamente uma partida. Use `--hotseat` para equipes humanas no
+mesmo PC ou `--demo` para observar equipes controladas pela IA.
 
 | Comando | Ação |
 | --- | --- |
@@ -34,7 +43,7 @@ observar uma partida entre equipes controladas pela IA.
 | W | Alternar entre quatro armas |
 | Espaço | Segurar para carregar, soltar para disparar |
 | R | Começar uma partida em novo terreno (fora de gravação/replay) |
-| Esc | Fechar |
+| Esc | Voltar ao menu ou fechar uma sessão direta |
 
 ## Organização
 
@@ -43,6 +52,7 @@ observar uma partida entre equipes controladas pela IA.
   seleção de unidades, IA e estado observável.
 - `src/audio.hpp` e `src/audio.cpp`: eventos de simulação, banco procedural ou externo pré-carregado, vozes e mistura PCM estéreo.
 - `src/resources.hpp` e `src/resources.cpp`: decodificadores portáteis BMP/WAV e manifesto de recursos externos; o adaptador de arquivos PC fica em `resources_pc.cpp`.
+- `src/menu.hpp` e `src/menu.cpp`: modelo portátil de seleção de modos e configuração de partidas.
 - `src/main_x11.cpp`: adaptador PC temporário de janela, input e apresentação.
   O fundo do cenário é reconstruído quando o terreno muda.
 - `tests/world_tests.cpp`: verificação de terreno, controles, disparo,
@@ -50,7 +60,7 @@ observar uma partida entre equipes controladas pela IA.
 
 A opção `-DARTILLERY_BUILD_PC=OFF` permite compilar o núcleo sem X11. O código
 de simulação não chama APIs de janela ou áudio. Ainda faltam a arquitetura de
-recursos adicionais (sprites, arquivos compactados e música), treinamento, missões, arsenal adicional e os adaptadores Vita. A saída de áudio do PC é opcional via SDL3. A fidelidade de experiência será
+recursos adicionais (sprites, arquivos compactados e música), variedade de exercícios e desafios, arsenal adicional, melhorias de IA e os adaptadores Vita. A saída de áudio do PC é opcional via SDL3. A fidelidade de experiência será
 avaliada por situações representativas e ajustes, incluindo conflitos densos.
 
 
@@ -61,7 +71,8 @@ configuração inicial, sequências compactadas, checkpoints periódicos e hash
 final. A leitura valida os limites, a versão das regras, a integridade dos
 dados e o estado reconstruído. A gravação de uma partida em andamento também
 serve como save: a retomada reexecuta a sequência a partir da seed e continua
-a simulação do mesmo ponto. O formato não exige um arquivo de memória do host.
+a simulação do mesmo ponto. O formato não exige um arquivo de memória do host. O formato 2 registra
+também a arena e modo de jogo, com leitura das gravações anteriores.
 
 ```sh
 # Abrir jogo e gravar; Esc termina e salva a sessão.
@@ -77,7 +88,10 @@ a simulação do mesmo ponto. O formato não exige um arquivo de memória do hos
 
 O adaptador PC publica arquivos completos e recusa substituir um destino
 existente. A gravação é finalizada na saída normal, com limite de dois milhões
-de ticks; não há recuperação de gravação não finalizada após queda do
+de ticks. Para guardar automaticamente cada partida aberta pelo menu,
+passe `--session-dir DIRETORIO_EXISTENTE`; a saída para o menu salva
+uma fita distinta, sem sobrescrever gravações. Ainda não há seleção de
+arquivos de replay pela interface. Não há recuperação de gravação não finalizada após queda do
 processo ou perda de energia. A comparação de hash foi qualificada na mesma
 build PC. A portabilidade numérica entre x86 e ARM e a compatibilidade entre
 versões distintas de regras ainda requerem validação. Formato e regras têm
@@ -86,7 +100,7 @@ versões independentes, para que alterações incompatíveis sejam identificadas
 
 ## Arsenal e áudio
 
-A versão 2 das regras inclui quatro armas: Shell (impacto direto), Mortar
+As regras a partir da versão 2 incluem quatro armas: Shell (impacto direto), Mortar
 (cratera maior e velocidade menor), Timed charge (ricochete no terreno e
 fusível de 2,5 s) e Burst capsule (abre na descida e solta cinco fragmentos
 independentes). Os replays de regras 1 continuam usando as duas armas e a
@@ -145,3 +159,13 @@ A versão inicial foi validada com um BMP indexado e três WAV locais da
 instalação GOG do operador. A leitura de formatos IMG/arquivos compactados,
 sprites animados e música em streaming pertence às próximas etapas. Nenhuma
 mídia importada é empacotada pela build.
+
+
+## Desafios iniciais
+
+- Ridge shot: acertar um alvo nas colinas escarpadas em até quatro turnos.
+- Basin clearing: eliminar dois alvos no vale em até seis turnos.
+
+São cenários próprios do motor. O treino usa o mesmo núcleo sem oponentes
+ativos e sem cronômetro. A versão 3 de regras inclui esses modos e os estilos
+de terreno. Os replays de regras 1 e 2 mantêm a simulação e o hash anteriores.

@@ -10,7 +10,8 @@
 namespace artillery {
 namespace {
 constexpr std::array<std::uint8_t, 4> magic{'A', 'R', 'T', 'R'};
-constexpr std::uint16_t format_version = 1;
+constexpr std::uint16_t legacy_format = 1;
+constexpr std::uint16_t format_version = 2;
 constexpr std::uint16_t action_mask = 0x1ffu;
 
 std::uint16_t pack_axis(int axis) {
@@ -45,13 +46,6 @@ Input unpack(std::uint16_t bits) {
     input.charging = (bits & (1u << 7)) != 0;
     input.release = (bits & (1u << 8)) != 0;
     return input;
-}
-
-void validate_config(const Config& config) {
-    if (config.teams < 2 || config.teams > 6 || config.units_per_team < 1 ||
-        config.units_per_team > 4 || config.rules_version < 1 ||
-        config.rules_version > current_rules_version)
-        throw std::runtime_error("invalid replay match configuration");
 }
 
 // Explicit little-endian encoding, independent of structure layout or host ABI.
@@ -104,7 +98,7 @@ void verify_state(const Match& match, std::uint64_t expected) {
 }
 
 Replay::Replay(Config config) : config_(config) {
-    validate_config(config_);
+    validate_match_config(config_);
 }
 
 void Replay::advance(Match& match, const Input& input) {
@@ -134,12 +128,17 @@ void Replay::write(std::ostream& output, const Match& end) const {
         throw std::invalid_argument("replay and end state are out of sync");
     Writer writer(output);
     for (auto byte : magic) writer.put(byte, 1);
-    writer.put(format_version, 2);
+    writer.put(config_.rules_version < 3 ? legacy_format : format_version, 2);
     writer.put(config_.rules_version, 2);
     writer.put(config_.seed, 4);
     writer.put(config_.teams, 1);
     writer.put(config_.units_per_team, 1);
     writer.put((config_.ai_opponents ? 1u : 0u) | (config_.ai_first_team ? 2u : 0u), 1);
+    if (config_.rules_version >= 3) {
+        writer.put(static_cast<unsigned>(config_.arena), 1);
+        writer.put(static_cast<unsigned>(config_.mode), 1);
+        writer.put(config_.turn_limit, 1);
+    }
     writer.put(ticks_, 4);
     writer.put(runs_.size(), 4);
     writer.put(checkpoints_.size(), 4);
@@ -159,10 +158,13 @@ Replay Replay::read(std::istream& input) {
     Reader reader(input);
     for (auto byte : magic)
         if (reader.get(1) != byte) throw std::runtime_error("not an artillery replay");
-    if (reader.get(2) != format_version)
+    const auto format = reader.get(2);
+    if (format != legacy_format && format != format_version)
         throw std::runtime_error("unsupported replay format");
     Config config;
     config.rules_version = static_cast<std::uint16_t>(reader.get(2));
+    if ((format == legacy_format) != (config.rules_version < 3))
+        throw std::runtime_error("incompatible replay format and rules");
     config.seed = static_cast<std::uint32_t>(reader.get(4));
     config.teams = static_cast<int>(reader.get(1));
     config.units_per_team = static_cast<int>(reader.get(1));
@@ -170,6 +172,11 @@ Replay Replay::read(std::istream& input) {
     if (flags & ~3ull) throw std::runtime_error("unknown replay configuration flags");
     config.ai_opponents = (flags & 1) != 0;
     config.ai_first_team = (flags & 2) != 0;
+    if (format == format_version) {
+        config.arena = static_cast<Arena>(reader.get(1));
+        config.mode = static_cast<MatchMode>(reader.get(1));
+        config.turn_limit = static_cast<int>(reader.get(1));
+    }
     Replay replay(config);
     replay.ticks_ = static_cast<std::uint32_t>(reader.get(4));
     const auto run_count = reader.get(4);

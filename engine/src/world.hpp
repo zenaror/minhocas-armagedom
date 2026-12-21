@@ -10,16 +10,21 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 2;
+constexpr std::uint16_t current_rules_version = 3;
 
 struct Vec2 {
     double x = 0.0;
     double y = 0.0;
 };
 
+enum class Arena { rolling, basin, ridges };
+enum class MatchMode { skirmish, practice, challenge };
+const char* arena_name(Arena arena);
+const char* mode_name(MatchMode mode);
+
 class Terrain {
 public:
-    explicit Terrain(std::uint32_t seed);
+    explicit Terrain(std::uint32_t seed, Arena arena = Arena::rolling);
     bool solid(int x, int y) const;
     bool solid(Vec2 p) const;
     int surface(int x) const;
@@ -87,12 +92,18 @@ struct Config {
     bool ai_opponents = true;
     bool ai_first_team = false;
     std::uint16_t rules_version = current_rules_version;
+    Arena arena = Arena::rolling;
+    MatchMode mode = MatchMode::skirmish;
+    int turn_limit = 0;
 };
+
+void validate_match_config(const Config& config);
 
 inline bool operator==(const Config& a, const Config& b) {
     return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
            a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team &&
-           a.rules_version == b.rules_version;
+           a.rules_version == b.rules_version && a.arena == b.arena &&
+           a.mode == b.mode && a.turn_limit == b.turn_limit;
 }
 
 class Match {
@@ -110,6 +121,7 @@ public:
     int active_team() const { return active_team_; }
     int winner() const { return winner_; } // -1 is a draw or no winner yet.
     int turn_ticks() const { return remaining_; }
+    int turns_taken() const { return turns_taken_; }
     int tick() const { return tick_; }
     double charge() const { return charge_; }
     double wind() const { return wind_; }
@@ -148,6 +160,7 @@ private:
     int remaining_ = 0;
     int settle_ticks_ = 0;
     int turn_age_ = 0;
+    int turns_taken_ = 0;
     double charge_ = 0;
     double wind_ = 0;
     bool switched_allowed_ = true;

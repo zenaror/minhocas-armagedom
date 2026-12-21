@@ -3,6 +3,7 @@
 #include "replay_file.hpp"
 #include "audio_pc.hpp"
 #include "resources_pc.hpp"
+#include "menu.hpp"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -32,6 +33,7 @@ constexpr int screen_width = world_width;
 constexpr int screen_height = world_height + 72;
 constexpr int offset_y = 72;
 constexpr double pi = 3.14159265358979323846;
+constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
 
 struct Palette {
     unsigned long sky, star, soil, rock, grass, water, panel, text, muted, accent;
@@ -40,8 +42,10 @@ struct Palette {
 
 class Desktop {
 public:
-    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources)
-        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound) {
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir)
+        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
+          menu_(static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())),
+          menu_enabled_(menu_enabled), in_menu_(menu_enabled), session_dir_(std::move(session_dir)) {
         for (std::size_t i = 0; i < resources.sounds.size(); ++i) {
             if (resources.sounds[i].empty()) continue;
             audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
@@ -63,12 +67,16 @@ public:
         hints.min_height = hints.max_height = screen_height;
         XSetWMNormalHints(display_, window_, &hints);
         XSelectInput(display_, window_, ExposureMask | KeyPressMask | KeyReleaseMask |
-                                         StructureNotifyMask | FocusChangeMask);
+                                         StructureNotifyMask | FocusChangeMask | ButtonPressMask | PointerMotionMask);
         delete_window_ = XInternAtom(display_, "WM_DELETE_WINDOW", False);
         XSetWMProtocols(display_, window_, &delete_window_, 1);
         Bool supported = False;
         XkbSetDetectableAutoRepeat(display_, True, &supported);
         gc_ = XCreateGC(display_, window_, 0, nullptr);
+        default_font_ = XLoadQueryFont(display_, "fixed");
+        if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+        menu_font_ = XLoadQueryFont(display_, "9x15bold");
+        title_font_ = XLoadQueryFont(display_, "12x24");
         const auto depth = DefaultDepth(display_, screen);
         frame_ = XCreatePixmap(display_, window_, screen_width, screen_height, depth);
         scene_ = XCreatePixmap(display_, window_, world_width, world_height, depth);
@@ -86,6 +94,9 @@ public:
         if (background_) XFreePixmap(display_, background_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
+        if (title_font_) XFreeFont(display_, title_font_);
+        if (menu_font_) XFreeFont(display_, menu_font_);
+        if (default_font_) XFreeFont(display_, default_font_);
         XFreeGC(display_, gc_);
         XDestroyWindow(display_, window_);
         XCloseDisplay(display_);
@@ -104,13 +115,17 @@ public:
             accumulator += std::min(0.20, std::chrono::duration<double>(now - previous).count());
             previous = now;
             while (accumulator >= tick_seconds) {
-                const int before = visible_match().tick();
-                if (player_) player_->advance();
-                else if (!record_path_.empty()) tape_->advance(match_, input_);
-                else match_.step(input_);
-                const auto& after = visible_match();
-                if (after.tick() != before) audio_.tick(after.events());
-                else audio_.tick({});
+                if (in_menu_) {
+                    audio_.tick({});
+                } else {
+                    const int before = visible_match().tick();
+                    if (player_) player_->advance();
+                    else if (!record_path_.empty()) tape_->advance(match_, input_);
+                    else match_.step(input_);
+                    const auto& after = visible_match();
+                    if (after.tick() != before) audio_.tick(after.events());
+                    else audio_.tick({});
+                }
                 input_.jump = input_.switch_unit = input_.change_weapon = input_.release = false;
                 accumulator -= tick_seconds;
             }
@@ -232,7 +247,39 @@ private:
         scene_revision_ = terrain.revision();
     }
 
+    void draw_menu() {
+        rect(frame_, palette_.sky, 0, 0, screen_width, screen_height);
+        rect(frame_, palette_.panel, 0, 0, screen_width, 114);
+        rect(frame_, palette_.accent, menu_left, 110, menu_width, 3);
+        if (title_font_) XSetFont(display_, gc_, title_font_->fid);
+        text(palette_.text, menu_left, 47, "ARTILLERY LAB");
+        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
+        const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : "Choose a challenge");
+        text(palette_.muted, menu_left, 80, section);
+        const auto& entries = menu_.entries();
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            const int y = menu_top + static_cast<int>(i) * menu_row;
+            const bool selected = i == menu_.focused();
+            rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
+            if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
+            text(selected ? palette_.accent : palette_.text, menu_left + 18, y + 29, entries[i].label);
+            if (entries[i].adjustable) {
+                text(palette_.muted, menu_left + menu_width - 300, y + 29, "<");
+                text(palette_.text, menu_left + menu_width - 272, y + 29, entries[i].detail);
+                text(palette_.muted, menu_left + menu_width - 35, y + 29, ">");
+            } else {
+                text(palette_.muted, menu_left + 282, y + 29, entries[i].detail);
+            }
+        }
+        text(palette_.muted, menu_left, screen_height - 42, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
+        if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+        XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
+        XFlush(display_);
+    }
+
     void draw() {
+        if (in_menu_) { draw_menu(); return; }
         const auto& match = visible_match();
         if (scene_revision_ != match.terrain().revision()) refresh_scene();
         XCopyArea(display_, scene_, frame_, gc_, 0, 0, world_width, world_height, 0, offset_y);
@@ -242,18 +289,22 @@ private:
         std::string status;
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
-            if (!player_ && record_path_.empty()) status += "  |  R: restart";
+            if (!player_ && record_path_.empty()) status += menu_enabled_ ? "  |  Esc: menu" : "  |  R: restart";
         } else {
             status = "Team " + std::to_string(match.active_team() + 1) +
                 (match.is_ai_turn() ? " / CPU" : " / Player");
-            status += "  |  " + std::to_string((match.turn_ticks() + 59) / 60) + "s";
+            if (match.config().mode == MatchMode::practice) status += "  |  Practice";
+            else status += "  |  " + std::to_string((match.turn_ticks() + 59) / 60) + "s";
+            if (match.config().mode == MatchMode::challenge)
+                status += "  |  Turns " + std::to_string(match.config().turn_limit - match.turns_taken());
             status += "  |  Wind " + std::to_string(static_cast<int>(match.wind()));
         }
         if (player_) status = std::string(player_->finished() ? "Replay verified  |  " : "Replay  |  ") + status;
         text(palette_.text, 230, 20, status);
         const std::string commands = player_ ? "Esc exit replay" :
             std::string("Arrows move/aim   J jump   Tab unit   W weapon   Space hold/release   ") +
-            (record_path_.empty() ? "R restart   Esc exit" : "Esc save & exit");
+            (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
+             (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         text(palette_.muted, 16, 45, commands);
         const auto& units = match.units();
         for (std::size_t i = 0; i < units.size(); ++i) {
@@ -294,19 +345,87 @@ private:
             rect(frame_, palette_.panel, 300, 200, 360, 80);
             text(palette_.accent, 325, 228, status);
             text(palette_.muted, 325, 250, player_ ? "Replay complete" :
-                 (record_path_.empty() ? "New terrain each restart" : "Esc saves the recording"));
+                 (record_path_.empty() ? "R restarts the match" : "Esc saves the recording"));
         }
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
     }
 
+    void apply_menu(MenuResult result) {
+        if (result.quit) {
+            running_ = false;
+        } else if (result.start) {
+            config_ = *result.start;
+            match_ = Match(config_);
+            if (!session_dir_.empty()) {
+                tape_.emplace(config_);
+                const auto time = std::chrono::steady_clock::now().time_since_epoch().count();
+                const auto name = "session_" + std::to_string(config_.seed) +
+                    "_" + std::to_string(time) + "_" + std::to_string(++session_count_) + ".artr";
+                record_path_ = (std::filesystem::path(session_dir_) / name).string();
+            }
+            scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+            audio_.reset();
+            input_ = {};
+            left_ = right_ = up_ = down_ = false;
+            in_menu_ = false;
+            std::cout << "start mode=" << mode_name(config_.mode) << " arena=" << arena_name(config_.arena)
+                      << " teams=" << config_.teams << " units=" << config_.units_per_team
+                      << " ai=" << config_.ai_opponents << " seed=" << config_.seed << std::endl;
+        }
+    }
+
+    void menu_pointer(int x, int y, bool click) {
+        if (x < menu_left || x >= menu_left + menu_width || y < menu_top) return;
+        const auto row = static_cast<std::size_t>((y - menu_top) / menu_row);
+        if (row >= menu_.entries().size() || (y - menu_top) % menu_row >= menu_row - 6) return;
+        menu_.focus(row);
+        if (click) {
+            int adjustment = 0;
+            if (menu_.entries()[row].adjustable) {
+                if (x >= menu_left + menu_width - 320 && x < menu_left + menu_width - 272)
+                    adjustment = -1;
+                else if (x >= menu_left + menu_width - 60) adjustment = 1;
+            }
+            apply_menu(menu_.activate(row, adjustment));
+        }
+    }
+
     void key(KeySym key, bool down) {
+        if (in_menu_) {
+            if (!down) return;
+            switch (key) {
+            case XK_Up: apply_menu(menu_.press(MenuKey::up)); break;
+            case XK_Down: apply_menu(menu_.press(MenuKey::down)); break;
+            case XK_Left: apply_menu(menu_.press(MenuKey::left)); break;
+            case XK_Right: apply_menu(menu_.press(MenuKey::right)); break;
+            case XK_Return: case XK_space: apply_menu(menu_.press(MenuKey::confirm)); break;
+            case XK_Escape: apply_menu(menu_.press(MenuKey::back)); break;
+            default: break;
+            }
+            return;
+        }
         if (player_ && key != XK_Escape) return;
         switch (key) {
-        case XK_Escape: if (down) running_ = false; break;
+        case XK_Escape:
+            if (down && menu_enabled_) {
+                if (!record_path_.empty()) {
+                    save_replay_file(record_path_, *tape_, match_);
+                    std::cout << "saved session " << record_path_ << std::endl;
+                    record_path_.clear();
+                    tape_.reset();
+                }
+                menu_.home();
+                input_ = {};
+                audio_.reset();
+                left_ = right_ = up_ = down_ = false;
+                in_menu_ = true;
+                std::cout << "return to menu ticks=" << match_.tick() << std::endl;
+            } else if (down) running_ = false;
+            break;
         case XK_r: case XK_R:
             if (down && record_path_.empty()) {
-                ++config_.seed;
+                if (config_.mode != MatchMode::challenge) ++config_.seed;
                 match_ = Match(config_);
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
                 audio_.reset();
@@ -344,6 +463,10 @@ private:
                 if (key_down_[code] == down) continue;
                 key_down_[code] = down;
                 key(XLookupKeysym(&event.xkey, 0), down);
+            } else if (event.type == MotionNotify && in_menu_) {
+                menu_pointer(event.xmotion.x, event.xmotion.y, false);
+            } else if (event.type == ButtonPress && in_menu_ && event.xbutton.button == Button1) {
+                menu_pointer(event.xbutton.x, event.xbutton.y, true);
             } else if (event.type == FocusOut) {
                 input_ = {};
                 key_down_.fill(false);
@@ -358,9 +481,17 @@ private:
     std::optional<ReplayPlayer> player_;
     std::string record_path_;
     PcAudio audio_;
+    Menu menu_;
+    bool menu_enabled_ = false;
+    bool in_menu_ = false;
+    std::string session_dir_;
+    unsigned session_count_ = 0;
     Display* display_ = nullptr;
     Window window_{};
     GC gc_{};
+    XFontStruct* default_font_ = nullptr;
+    XFontStruct* menu_font_ = nullptr;
+    XFontStruct* title_font_ = nullptr;
     Pixmap frame_{};
     Pixmap scene_{};
     Pixmap background_{};
@@ -379,7 +510,7 @@ int main(int argc, char** argv) {
     try {
         Config config;
         int frames = 0;
-        std::string record_path, source_path, resource_root, manifest_path;
+        std::string record_path, source_path, resource_root, manifest_path, session_dir;
         bool playback = false, custom_config = false, sound = true;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -394,6 +525,7 @@ int main(int argc, char** argv) {
                 config.units_per_team = std::stoi(argv[++i]); custom_config = true;
             } else if (arg == "--resources" && i + 1 < argc) resource_root = argv[++i];
             else if (arg == "--manifest" && i + 1 < argc) manifest_path = argv[++i];
+            else if (arg == "--session-dir" && i + 1 < argc) session_dir = argv[++i];
             else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
                 if (!source_path.empty()) throw std::invalid_argument("choose one replay or resume source");
@@ -402,7 +534,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--resources ROOT --manifest FILE] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--mute] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -421,7 +553,11 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("provide both a resource root and manifest");
         ResourcePack resources;
         if (!resource_root.empty()) resources = load_pc_resources(resource_root, manifest_path);
-        Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound, std::move(resources));
+        const bool menu_enabled = !custom_config && source_path.empty() && record_path.empty();
+        if (!session_dir.empty() && (!menu_enabled || !std::filesystem::is_directory(session_dir)))
+            throw std::invalid_argument("session directory requires menu mode and an existing directory");
+        Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound,
+                        std::move(resources), menu_enabled, std::move(session_dir));
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;

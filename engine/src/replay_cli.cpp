@@ -16,7 +16,8 @@ int main(int argc, char** argv) {
             const auto match = tape.restore();
             std::cout << "verified ticks=" << match.tick() << " state=" << std::hex << match.state_hash()
                       << std::dec << " phase=" << static_cast<int>(match.phase())
-                      << " winner=" << match.winner() << '\n';
+                      << " winner=" << match.winner() << " mode=" << mode_name(match.config().mode)
+                      << " arena=" << arena_name(match.config().arena) << " teams=" << match.config().teams << '\n';
             return 0;
         }
         if ((argc == 4 || argc == 6) && std::string(argv[1]) == "audio") {

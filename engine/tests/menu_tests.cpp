@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "menu.hpp"
+#include "replay.hpp"
+
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+
+using namespace artillery;
+void check(bool value, const char* reason) {
+    if (!value) throw std::runtime_error(reason);
+}
+
+int main() {
+    try {
+        Menu menu(123);
+        auto quick = menu.press(MenuKey::confirm);
+        check(quick.start && quick.start->teams == 2 && quick.start->ai_opponents &&
+              quick.start->mode == MatchMode::skirmish, "quick match");
+        const auto next = menu.press(MenuKey::confirm);
+        check(next.start && next.start->seed != quick.start->seed, "quick seed changes");
+        menu.press(MenuKey::down);
+        menu.press(MenuKey::confirm);
+        check(menu.page() == MenuPage::custom && menu.entries().size() == 7, "custom menu");
+        menu.press(MenuKey::left); // wraps 2 -> 6
+        menu.activate(1, 1); // 2 -> 3 units
+        menu.activate(2, 1); // local players
+        menu.activate(3, 1); // basin
+        const auto custom = menu.activate(5);
+        check(custom.start && custom.start->teams == 6 && custom.start->units_per_team == 3 &&
+              !custom.start->ai_opponents && custom.start->arena == Arena::basin, "custom settings propagate");
+        Match multiplayer(*custom.start);
+        check(multiplayer.units().size() == 18, "selected teams in simulation");
+        Terrain original(123), basin(123, Arena::basin), ridges(123, Arena::ridges);
+        check(original.cells() != basin.cells() && original.cells() != ridges.cells() &&
+              basin.cells() != ridges.cells(), "arena styles differ");
+        menu.press(MenuKey::back);
+        check(menu.page() == MenuPage::home, "back returns home");
+        const auto training = menu.activate(2);
+        check(training.start && training.start->mode == MatchMode::practice, "practice configuration");
+        Match practice(*training.start);
+        for (int i = 0; i < 1300; ++i) practice.step();
+        check(practice.active_team() == 0 && practice.turn_ticks() == 1200, "unlimited practice timer");
+        Input launch; launch.release = true; practice.step(launch);
+        for (int i = 0; i < 800 && practice.phase() != Phase::aiming && practice.phase() != Phase::finished; ++i)
+            practice.step();
+        check(practice.phase() == Phase::aiming && practice.active_team() == 0 && practice.turns_taken() == 1,
+              "practice targets do not take turns");
+
+        menu.activate(3);
+        check(menu.page() == MenuPage::challenges, "challenge selection");
+        const auto selected = menu.activate(0);
+        check(selected.start && selected.start->mode == MatchMode::challenge &&
+              selected.start->arena == Arena::ridges && selected.start->turn_limit == 4, "challenge configuration");
+        Match precision(*selected.start);
+        Replay successful(*selected.start);
+        Input aim;
+        aim.aim = -1;
+        for (int i = 0; i < 5; ++i) successful.advance(precision, aim);
+        Input charge;
+        charge.charging = true;
+        for (int i = 0; i < 46; ++i) successful.advance(precision, charge);
+        Input fire;
+        fire.release = true;
+        successful.advance(precision, fire);
+        while (precision.turns_taken() == 0 && precision.phase() != Phase::finished && precision.tick() < 1000)
+            successful.advance(precision, {});
+        check(precision.phase() == Phase::finished && precision.winner() == 0 && precision.turns_taken() == 1,
+              "challenge can be won through a valid launch");
+        std::ostringstream success_output(std::ios::binary);
+        successful.write(success_output, precision);
+        std::istringstream success_input(success_output.str(), std::ios::binary);
+        check(Replay::read(success_input).restore().state_hash() == precision.state_hash(),
+              "winning scenario replays");
+        Config short_round = *selected.start;
+        short_round.turn_limit = 2;
+        Match challenge(short_round);
+        Replay tape(short_round);
+        while (challenge.phase() != Phase::finished && challenge.tick() < 3000) tape.advance(challenge, {});
+        check(challenge.phase() == Phase::finished && challenge.winner() == 1 &&
+              challenge.turns_taken() == 2, "challenge fails at turn limit");
+        std::ostringstream output(std::ios::binary);
+        tape.write(output, challenge);
+        std::istringstream input(output.str(), std::ios::binary);
+        auto restored = Replay::read(input).restore();
+        check(restored.state_hash() == challenge.state_hash() && restored.config() == challenge.config(),
+              "challenge replay retains scenario and outcome");
+        menu.press(MenuKey::back);
+        check(menu.press(MenuKey::back).quit, "home exit");
+        std::cout << "Quick / custom 6x3 / practice unlimited / challenge limit and replay verified\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

@@ -89,7 +89,25 @@ const char* weapon_name(Weapon weapon) {
     return "Unknown";
 }
 
-Terrain::Terrain(std::uint32_t seed)
+const char* arena_name(Arena arena) {
+    switch (arena) {
+    case Arena::rolling: return "Rolling";
+    case Arena::basin: return "Basin";
+    case Arena::ridges: return "Ridges";
+    }
+    return "Unknown";
+}
+
+const char* mode_name(MatchMode mode) {
+    switch (mode) {
+    case MatchMode::skirmish: return "Skirmish";
+    case MatchMode::practice: return "Practice";
+    case MatchMode::challenge: return "Challenge";
+    }
+    return "Unknown";
+}
+
+Terrain::Terrain(std::uint32_t seed, Arena arena)
     : cells_(world_width * world_height, 0) {
     // Sparse seeded control points give each arena a unique, gentle profile.
     constexpr int spacing = 80;
@@ -102,7 +120,14 @@ Terrain::Terrain(std::uint32_t seed)
         }
         double t = (x % spacing) / static_cast<double>(spacing);
         t = t * t * (3.0 - 2.0 * t);
-        const int top = static_cast<int>(left + (right - left) * t);
+        int top = static_cast<int>(left + (right - left) * t);
+        if (arena == Arena::basin) {
+            const int center = world_width / 2;
+            top += 88 * (center - std::abs(x - center)) / center - 40;
+        } else if (arena == Arena::ridges) {
+            const int ridge = std::abs(x % 240 - 120);
+            top += ridge - 60;
+        }
         for (int y = top; y < world_height - 12; ++y)
             cells_[y * world_width + x] = 1;
     }
@@ -142,12 +167,28 @@ void Terrain::carve(Vec2 center, double radius) {
     if (changed) ++revision_;
 }
 
-Match::Match(Config config) : config_(config), terrain_(config.seed) {
+void validate_match_config(const Config& config) {
     if (config.teams < 2 || config.teams > 6 || config.units_per_team < 1 ||
         config.units_per_team > 4)
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
     if (config.rules_version < 1 || config.rules_version > current_rules_version)
         throw std::invalid_argument("unsupported simulation rules");
+    if (config.arena < Arena::rolling || config.arena > Arena::ridges ||
+        config.mode < MatchMode::skirmish || config.mode > MatchMode::challenge)
+        throw std::invalid_argument("invalid arena or match mode");
+    if (config.mode != MatchMode::skirmish &&
+        (config.teams != 2 || config.ai_opponents || config.ai_first_team))
+        throw std::invalid_argument("practice and challenge require a player and stationary targets");
+    if ((config.mode == MatchMode::challenge && (config.turn_limit < 1 || config.turn_limit > 20)) ||
+        (config.mode != MatchMode::challenge && config.turn_limit != 0))
+        throw std::invalid_argument("invalid challenge turn limit");
+    if (config.rules_version < 3 && (config.arena != Arena::rolling ||
+        config.mode != MatchMode::skirmish || config.turn_limit != 0))
+        throw std::invalid_argument("old rules do not support this match configuration");
+}
+
+Match::Match(Config config) : config_(config), terrain_(config.seed, config.arena) {
+    validate_match_config(config);
     projectiles_.reserve(5);
     next_projectiles_.reserve(5);
     blasts_.reserve(5);
@@ -158,7 +199,9 @@ Match::Match(Config config) : config_(config), terrain_(config.seed) {
         for (int n = 0; n < config.units_per_team; ++n) {
             const int order = n * config.teams + team;
             const int count = config.teams * config.units_per_team;
-            const double x = 65 + (world_width - 130.0) * order / std::max(1, count - 1);
+            double x = 65 + (world_width - 130.0) * order / std::max(1, count - 1);
+            if (config.mode != MatchMode::skirmish)
+                x = (team == 0 ? 110.0 : 655.0) + n * 62.0;
             int surface = world_height;
             for (int dx = -8; dx <= 8; ++dx)
                 surface = std::min(surface, terrain_.surface(static_cast<int>(x) + dx));
@@ -195,6 +238,7 @@ void Match::start_turn(int team) {
 }
 
 void Match::end_turn() {
+    if (config_.rules_version >= 3) ++turns_taken_;
     int surviving_teams = 0;
     int last_team = -1;
     for (int team = 0; team < config_.teams; ++team) {
@@ -211,6 +255,17 @@ void Match::end_turn() {
         emit(EventKind::match_finished, {}, weapon_, 0, winner_);
         return;
     }
+    if (config_.mode != MatchMode::skirmish) {
+        if (config_.mode == MatchMode::challenge && turns_taken_ >= config_.turn_limit) {
+            winner_ = 1;
+            phase_ = Phase::finished;
+            emit(EventKind::match_finished, {}, weapon_, 0, winner_);
+        } else {
+            start_turn(0);
+        }
+        return;
+    }
+
     int team = active_team_;
     do {
         team = (team + 1) % config_.teams;
@@ -436,7 +491,7 @@ void Match::step(const Input& input) {
         if (--settle_ticks_ <= 0) end_turn();
         return;
     }
-    if (!units_[active_].health || --remaining_ <= 0) {
+    if (!units_[active_].health || (config_.mode != MatchMode::practice && --remaining_ <= 0)) {
         end_turn();
         return;
     }
@@ -513,6 +568,12 @@ std::uint64_t Match::state_hash() const {
     // Preserve the original rules-1 digest for archived recordings. Rule 2
     // includes the version and all simultaneous shots and blasts.
     if (config_.rules_version >= 2) hash_word(hash, config_.rules_version);
+    if (config_.rules_version >= 3) {
+        hash_word(hash, static_cast<int>(config_.arena));
+        hash_word(hash, static_cast<int>(config_.mode));
+        hash_word(hash, config_.turn_limit);
+        hash_word(hash, turns_taken_);
+    }
     hash_word(hash, projectiles_.size());
     for (const auto& shot : projectiles_) {
         hash_double(hash, shot.position.x);
