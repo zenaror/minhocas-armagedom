@@ -773,3 +773,29 @@ O `Checksum Mismatch` aparece só depois do disparo; a arma e o tiro são os esc
 Os ids 2 e 26 seguem ignorados por estarem esmaecidos no esquema embutido (editar o
 esquema muda a soma e dá `Mismatch` no frame 0), então míssil guiado e ataque aéreo
 continuam sem medida; o morteiro (id 3) já disparado antes não deu cratera limpa.
+
+## Míssil guiado disparado no GOG (`s93`): esquema alterado na memória e alvo por cursor
+
+Duas técnicas novas do laboratório (só em `build/`, fora do Git):
+1. **Esquema do Quick CPU na memória do convidado.** A tabela de armas do esquema embutido
+   aparece em três cópias estáticas do convidado (`0x88db04`, `0x88dc96`, `0x8d7489`, início da
+   tabela; a entrada `i` fica em `+4*i`, assinatura `0a020000 01020101 05020001`). Um `poke`
+   com tick −1 (ao iniciar, antes da partida) troca a entrada do míssil guiado (`+4`) por
+   `03 00 00 00`; o esquema gravado no `.WAgame` carrega a mudança e o Wine a aceita sem
+   `Mismatch` no frame 0, porque a soma já é calculada sobre o esquema alterado. F1 passa a
+   escolher "Homing Missile (3)" na tela.
+2. **Alvo pelo cursor do convidado.** `poke 0eff7524/0eff7528` com a posição e
+   `button 0 1`/`button 0 0` (clique) dão o alvo do míssil; `space` no tick 700 dispara.
+Resultado do Wine: `Player One fires Homing Missile` aos 14,08 s, replay sem divergência.
+Cratera (máscara nos ticks 690 e 1099): 5767 px removidos em oito manchas; a principal tem
+4367 px, caixa 131 × 75 (r equivalente 37,3, achatada pelo terreno); a segunda, 973 px,
+caixa 116 × 73. Altura de 75 px já implica raio ≥ 37; a ordem de grandeza é a da bazuca
+(r 46–58). O motor usa míssil com base 45, dentro dessa ordem; a medida limpa de disco único
+não saiu porque o míssil atinge duas vezes ou rasga terreno fino. Fica como medida
+qualitativa do míssil guiado (tolerância: raio de explosão do motor entre 37 e 58 px).
+
+Ataque aéreo: F6 continua escolhendo a bazuca mesmo com a entrada 25 do esquema alterada,
+e os ids 26 e 27 forjados no registro `33 11 <id> 01` do replay também disparam a
+bazuca. O id e a entrada de tabela do ataque aéreo seguem sem localização; ele permanece
+como diferença aceita. (A tentativa com as entradas 24–28 alteradas ao mesmo tempo gerou
+uma gravação sem troca de arma nem clique: usar só as entradas 1 e 25.)
