@@ -828,3 +828,23 @@ os ids 25, 26, 27 e 28 forjados no registro `33 11 <id> 01` do replay `s93` disp
 algum. O comando que escolhe armas de ataque (aéreo/napalm/correio/mina) deve ser outro
 registro, não o mesmo dos projéteis. Segue sem medida; o raio do motor (32) permanece
 diferença aceita, calibrável pelos mesmos passos do quadro quando houver o registro certo.
+
+## Ataque aéreo: o que se sabe do GOG e por que ficou como diferença aceita
+
+Passagem de engenharia reversa (host de laboratório sob gdb com observador de escrita na
+cópia da arma selecionada; `WA.exe` no Ghidra via REA, só leitura). Fatos:
+- A munição vive num vetor do mundo, `mundo + 0x64dc + (equipe * 0x8e + arma) * 4` (função
+  `0x558e80` decrementa uma posição a cada uso); a escrita do identificador da arma passa
+  por `fn_00557310`, o tratador de mensagens da minhoca. Sob gdb os endereços da heap mudam,
+  então o observador só viu a inicialização, não a troca por F1.
+- As únicas referências à tabela de armas do esquema (`0x4f41cd` e `0x4661df`) pertencem ao
+  diálogo de edição de esquemas; os bytes de cada entrada são munição (+0) e atraso (+2).
+- Tentativas sem sucesso: F6 com a entrada do esquema habilitada; ids 25–28 forjados no
+  registro `33 11 <id> 01`; tabela de armas zerada exceto o ataque aéreo (a seleção padrão
+  não escolheu nada); varredura de F6 com as entradas 24–28 habilitadas.
+Conclusão: sem localizar o ponto que decide se uma arma de ataque pode ser escolhida (pode
+depender do tipo de mapa, como armas bloqueadas em cavernas), o raio do ataque aéreo do GOG
+não foi medido. O motor mantém raio 32 e dano 65 por fragmento, escalonados a partir da
+concha, como diferença aceita e calibrável por esta tabela: se uma medição futura sair
+dessa tolerância (±40 % do raio), vira uma versão de regras nova. Próximo passo possível:
+escrever no vetor de munição do mundo e achar o teste de mapa que bloqueia a seleção.
