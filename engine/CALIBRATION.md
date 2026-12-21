@@ -876,3 +876,13 @@ bazuca (recusado). Falta casar o id 34 com o ataque aéreo (a rotina de disparo 
 cursor não casou com o alvo gravado). Ficou como diferença aceita: raio 32, tolerância
 ±40 %. Próximo passo: gravar um replay com a mensagem `0x32` (alvo) já com o id interno 34
 selecionado em vez de reaproveitar o alvo gravado para o míssil guiado.
+
+Id 34 identificado: com o alvo do replay forjado movido para y = 450 (`s123`), o Wine registra
+`Player One fires Girder` aos 14,08 s; com y = 300 (`s122`) a seleção é aceita mas o alvo é
+inválido e nada dispara. Então o id 34 é a Viga (arma de cursor), a numeração dos ids bate
+com a lista pública de armas do Worms Armageddon (1 Bazuca, 2 Míssil guiado, 3 Morteiro,
+6 Granada, 7 Bomba de fragmentação, 11 Escopeta, 21 Dinamite, 26 Ataque aéreo, 34 Viga) e o
+ataque aéreo é o id 26, já testado: recusado mesmo com a entrada 25 do esquema habilitada.
+A recusa vem, portanto, de outro teste de disponibilidade em `FUN_005225e0` (não da
+munição nem do id), possivelmente restrição por tipo de mapa. O motor mantém o raio 32 do
+ataque aéreo como diferença aceita (tolerância ±40 %).
