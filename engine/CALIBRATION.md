@@ -709,3 +709,14 @@ selecionada não foi achada: a comparação de despejos Bazuca → Morteiro → 
 deu 849 páginas de 4 KB com mudanças, quase todas buffers de imagem e partículas, sem
 um dword pequeno e limpo. Os endereços são desta sequência de partida e precisam ser
 reconfirmados por execução.
+
+Identificador da arma selecionada (`q33`, seis despejos com F1, F1, F2, F3 e F5): três
+dwords seguem exatamente a sequência 1, 3, 1, 6, 11, 21 (Bazuca, Morteiro, Bazuca,
+Granada, Escopeta, Dinamite), em `0x349e770`, `0x349eb48` e `0x349ece0`. São os
+identificadores internos de arma do jogo (míssil guiado = 2, ataque aéreo = 26 por essa
+numeração). Escrever 2 nos três (`poke`, `q34`) não trocou a arma: o tiro seguinte foi de
+bazuca (−6281 bits na máscara, mira da bazuca visível) e as leituras seguintes mostraram
+que os valores não são reescritos pelo jogo. Ou seja, são cópias gravadas pelo tratador
+da tecla, não a fonte que o disparo lê; o estado real da arma (ponteiro de tratador ou
+animação da minhoca) fica em outro lugar e não foi achado. O ponteiro que mudava com a
+seleção (`0x10cde5c`) aponta para pixels de ícone do HUD, não para dados da arma.
