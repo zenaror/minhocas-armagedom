@@ -381,3 +381,34 @@ Média dos disparos de 30° ou mais: 0,267; média dos de até 9°: 0,270. A raz
 com o ângulo. A física da referência é isotrópica e a escala única do motor
 (0,5 nos dois eixos) está sustentada por sete disparos em ângulos de 0° a 79°,
 além da gravidade vertical e do vento horizontal na mesma unidade. Item fechado.
+
+## Crateras em geometrias diferentes: correção do raio (regras 13)
+
+Para sair do mesmo mapa e da mesma posição, o controlador caminhou com o atirador
+para a esquerda (30 e 70 ticks) e para a direita (40 e 90 ticks) antes do disparo
+(`gog-w11`…`gog-w14`, máscara de colisão inteira antes e depois, só números):
+
+| Partida | Pixels removidos | Caixa (largura × altura) |
+| --- | --- | --- |
+| q1 (posição original) | 3983 | 128 × 60 |
+| w11 (esquerda 30) | 3392 | 110 × 56 |
+| w12 (esquerda 70) | 1957 | 78 × 45 |
+| w13 (direita 40) | 3297 | 110 × 115 |
+| w14 (direita 90) | 3034 | 97 × 52 |
+
+A área varia de 1957 a 3983 com a geometria, como deve ser: ela depende de quanto
+do disco cai em terra. A extensão, não: uma explosão circular não remove nada mais
+largo que o seu diâmetro, então a maior caixa (128 px) dá **raio ≥ 64 px** na
+referência (≥ 32 px aqui), e a de 115 px de altura confirma ≥ 57. A estimativa
+anterior (≈ 50 px, fração removida dentro de círculos ao redor do centroide) estava
+enviesada pelo centroide e abaixo desse limite inferior; as regras 12 (fator 0,5,
+shell 26,5) ficaram, portanto, abaixo do mínimo medido.
+
+As **regras 13** voltam ao fator 0,6 (shell 32; mortar 43; charge 38), que é o
+raio mínimo medido e o valor das regras 10 e 11. Dano mediano por disparo da IA:
+45 (referência 43). Regras 1–12 inalteradas (as regras 12 seguem fixadas por
+golden e tabela como registro do passo); 27 cenários novos e
+`calibration_rules13.csv`; CTest 14/14. Limite: o raio exato ainda pode ser maior
+que 64 px (a medida dá um piso, não um valor); como o dano e o raio do motor foram
+calibrados juntos (mediana de dano 45 contra 43), manter 0,6 é o ponto de menor
+extrapolação.

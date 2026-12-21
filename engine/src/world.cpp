@@ -26,7 +26,14 @@ double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
 // Rules 12: five craters at the muzzle of a reference bazooka (3882-4057 px removed, 128x60
 // bounding box, nearly all solid removed within about 50 px, so a radius near 50 px on the
 // 1920-wide map) put the radius at 25 px here: half of the original, not 0.6.
-double radius_for(std::uint16_t rules, double base) { return rules >= 12 ? base * 0.5 : (rules >= 10 ? base * 0.6 : base); }
+// Rules 13: craters from different terrain geometries (walking the shooter left and right) removed
+// 1957-3983 px with bounding boxes up to 128 px wide and 114 px tall. A single circular blast cannot
+// remove a wider extent than its diameter, so the radius is at least 64 px on the 1920-wide map: 32 px
+// here, which is the 0.6 of rules 10-11 again (the 0.5 of rules 12 sat below that bound).
+double radius_for(std::uint16_t rules, double base) {
+    if (rules >= 13) return base * 0.6;
+    return rules >= 12 ? base * 0.5 : (rules >= 10 ? base * 0.6 : base);
+}
 // Rules 11: charge ceiling and launch speed from the reference. Holding fire reached its
 // automatic maximum after about 85 ticks at 50 Hz (1.7 s; 0.59 of full charge per second)
 // and left the barrel at 24 px/tick = 600 px/s on this world's scale, against 500 before.
