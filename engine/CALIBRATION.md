@@ -145,3 +145,23 @@ proporção ao mundo. As regras 10 multiplicam o raio de todas as armas por 0,6
 (shell 53 → 32; alcance de efeito 41 px). O limite inferior medido (29 px) e o
 superior (96 px) são respeitados; o valor exato continua em aberto. Dano mediano
 por disparo nas partidas da IA com as regras 10: 45 (referência: 43).
+
+## Lacunas fechadas como diferenças aceitas (regras 10)
+
+- **Carga por tiro.** Os objetos de projétil do trace só trazem posição e
+  velocidade; o campo de carga não aparece no registro lido, então não dá para
+  separar carga de velocidade. Os três lançamentos (603, 747, 984 px/s) foram
+  tratados como pontos de velocidade: o maior, escalado a 0,5, dá 492 px/s e
+  coincide com o teto do motor (500 px/s a plena carga). Aceito: a faixa de
+  velocidades do motor cobre a medida; a curva de carga do motor (linear, 0,17–1)
+  não foi comparada ponto a ponto.
+- **Escala vertical.** O mapa da referência é 1920×696 e o do motor 960×540: a
+  escala horizontal é 0,5 e a vertical 0,78. O motor usa uma escala única
+  (gravidade e velocidades reduzidas a 0,5), porque mundos de proporção diferente
+  não permitem as duas ao mesmo tempo. Efeito: arcos um pouco mais achatados que
+  os da referência. Aceito e calibrável pelas constantes `gravity_for`,
+  `wind_scale_for` e `radius_for` em `src/world.cpp`, sob nova versão de regras.
+- **Raio de explosão.** As partículas de destroços (tipo 24) usam um layout de
+  campos diferente do das unidades e não deram um raio confiável; ficam valendo
+  apenas os limites dos três impactos (29–96 px escalados) e o raio de 0,6× das
+  regras 10. Aceito até haver leitura do terreno escavado.
