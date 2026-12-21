@@ -854,3 +854,25 @@ entrada 25 do esquema habilitada): a faixa com o nome da arma (que aparece para 
 "Homing Missile (3)") não surge em nenhum quadro; F6 não muda a arma. O ataque aéreo não é
 selecionável por F6 neste host, o que fecha a hipótese de que o problema era a entrada de
 tabela ou a munição.
+
+## Mensagem de seleção de arma decifrada (`FUN_00557310`, caso `0x33`)
+
+O gdb sobre o host de laboratório (observador de escrita nas três cópias do identificador
+da arma) mostrou que a troca por F1 é escrita por `body_00557310` (cópias 1 e 2) e por
+`body_0051ae50` (cópia 3). A decompilação de `0x557310` (Ghidra) mostra que o registro `33 11
+<id> 01` do replay é a mensagem de código `0x33` (e `0x80` para troca sem animação) do
+tratador da minhoca, com carga `{equipe, minhoca, id da arma, flag}`. O tratador:
+- só aceita se for a vez da minhoca, se `in_ECX[0xf] != 0` (ativa) e se `FUN_005225e0()`
+  (disponibilidade pela munição do esquema, vetor `mundo+0x64dc+(equipe*0x8e+arma)*4`) for
+  verdadeiro; senão volta sem trocar;
+- grava o id em `in_ECX[0x18]` e consulta a tabela de definições de arma em `mundo+0x510`
+  (passo `0x1d0` por arma; o campo `+0xc` marca armas com munição própria);
+- as armas de cursor (que precisam de alvo, mensagem `0x32`) caem nos ids internos
+  `0x22` (34), `0x24` (36), `0x28` (40) e `0x36` (54); os ids do registro são índices dessa
+  tabela interna, não a posição da entrada no esquema.
+Teste: id 34 forjado no replay `s93` não voltou à bazuca (a seleção foi aceita), mas não
+houve disparo nem cratera (`Checksum Spurious` e nenhuma linha `fires`); id 36 voltou à
+bazuca (recusado). Falta casar o id 34 com o ataque aéreo (a rotina de disparo de armas de
+cursor não casou com o alvo gravado). Ficou como diferença aceita: raio 32, tolerância
+±40 %. Próximo passo: gravar um replay com a mensagem `0x32` (alvo) já com o id interno 34
+selecionado em vez de reaproveitar o alvo gravado para o míssil guiado.
