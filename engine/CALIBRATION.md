@@ -457,3 +457,21 @@ Só a bazuca produziu crateras reproduzíveis na referência; os raios das outra
 armas permanecem proporcionais ao do shell (razões das regras 1–3). É uma
 diferença aceita e calibrável: trocar `radius_for`/a tabela de armas por novas
 medições exige apenas uma nova versão de regras, sem tocar nas fitas anteriores.
+
+## Quadro final: valor do motor, evidência e tolerância (regras 14)
+
+| Grandeza | Motor | Referência (GOG, Wine) | Evidência | Tolerância aceita |
+| --- | --- | --- | --- | --- |
+| Passo da simulação | 60 Hz | 50 Hz | contagem de ticks do replay "stone" (15421) | tempo de voo normalizado por escala de gravidade; ±0 (diferença de design, declarada) |
+| Gravidade | 300 px/s² | 600 px/s² na escala 1:2 do mapa | trajetórias de unidades e projéteis | ±5 % |
+| Vento | ×25 | mesma unidade da gravidade | 3 disparos (−0,257, +0,171, 0) | ±10 % |
+| Velocidade por tick de carga | 0,267 px/tick (escalado) | 0,24–0,29 | 7 disparos, 0–79° | ±10 %; sem dependência angular (razão 0,99) |
+| Teto de carga | 1,7 s | ~80–85 ticks | 11 disparos | ±5 % |
+| Velocidade máxima | 24 px/tick (ref) | 24,0 | 11 disparos | ±1 % |
+| Dano por disparo (bazuca) | mediana 43 | 43 (37–57 observado) | 24 logs + 5 partidas Quick CPU | ±15 % na mediana |
+| Raio da explosão (bazuca) | 26,5 px (ref 53) | 46–58 | ajuste de disco, 3 crateras | ±15 % |
+| Escala vertical | 0,5 nos dois eixos | isotrópica | razão angular 0,99 em 7 disparos | ±5 % |
+| Raio das demais armas | proporcional ao shell | não medido | — | diferença aceita; recalibrar com nova versão de regras |
+
+Qualquer medida nova que saia dessas tolerâncias vira uma versão de regras nova;
+as fitas anteriores não são recalculadas.
