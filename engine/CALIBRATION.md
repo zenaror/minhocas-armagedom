@@ -689,3 +689,10 @@ com X ≤ 980, sem andar por colunas intermediárias. `move +25` a partir de x =
 passou de 1000 (limite do par do cursor). Conclusão: o realce não acompanha o par
 (x, y) célula a célula como o desenho do painel sugere; a conversão do par em célula
 (ou o clique que a aceita) não está entendida. Continuam sem seleção as armas guiadas.
+
+Busca da célula realçada na memória (`q30`: despejos com o realce em F6/col. 5 em x = 1000
+e em F12/col. 5 em x = 960 e 800): das 138 páginas de 4 KB que diferem entre os estados
+com os dois últimos iguais entre si, só uma não é buffer de imagem (`0x10b6000`, valores
+de animação das minhocas). Nenhum dword estável distingue as duas células, então a
+célula realçada não fica gravada em memória como valor estável, ou a conversão acontece
+por quadro. Resultado nulo; o painel continua sem caminho de seleção por script.
