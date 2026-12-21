@@ -848,3 +848,9 @@ não foi medido. O motor mantém raio 32 e dano 65 por fragmento, escalonados a 
 concha, como diferença aceita e calibrável por esta tabela: se uma medição futura sair
 dessa tolerância (±40 % do raio), vira uma versão de regras nova. Próximo passo possível:
 escrever no vetor de munição do mundo e achar o teste de mapa que bloqueia a seleção.
+
+Conferência visual do F6 (`q57`, quadros a cada 4 apresentações em torno de três toques em F6,
+entrada 25 do esquema habilitada): a faixa com o nome da arma (que aparece para F1 como
+"Homing Missile (3)") não surge em nenhum quadro; F6 não muda a arma. O ataque aéreo não é
+selecionável por F6 neste host, o que fecha a hipótese de que o problema era a entrada de
+tabela ou a munição.
