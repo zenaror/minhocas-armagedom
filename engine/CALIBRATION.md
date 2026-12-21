@@ -475,3 +475,12 @@ medições exige apenas uma nova versão de regras, sem tocar nas fitas anterior
 
 Qualquer medida nova que saia dessas tolerâncias vira uma versão de regras nova;
 as fitas anteriores não são recalculadas.
+
+### Tentativa de escolher outra arma no GOG (sem sucesso)
+
+O controlador ganhou eventos arbitrários (`EXTRA="tick@linha;..."`, por exemplo
+`300@mouse 480 300 2 1`). Um clique direito no tick ~300 da partida rápida,
+com quadros a cada 25 apresentações, não abriu o painel de armas em nenhum quadro
+amostrado (a codificação do botão direito no `RECOMP_LIVE_INPUT` e a relação
+quadro↔tick não foram resolvidas). O raio das demais armas segue como diferença
+aceita; medi-lo precisa de uma seleção de arma que funcione no host.

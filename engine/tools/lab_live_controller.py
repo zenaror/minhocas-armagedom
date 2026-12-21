@@ -1,12 +1,3 @@
-#!/usr/bin/env python3
-"""Lab-only controller for the private recompiled host (build/pc-decomp-lab, ignored by Git).
-
-The host state trace goes to a pseudo-terminal, which makes stdio line-buffered, so the
-controller sees every tick as it is written and appends key events to RECOMP_LIVE_INPUT
-at the exact tick (a file would be block-buffered and lag by up to ~50 ticks).
-Usage: lab_live_controller.py NAME PLAN_JSON AIM_JSON, e.g.
-  NAME=live6 PLAN="[[150,25],[500,40]]" (tick, hold ticks of Space) AIM="[60,2]" (Up key).
-Edit `lab` and the click schedule for the scenario. No game data is stored here."""
 import json,os,pty,subprocess,sys,threading,time,re,tty
 lab="/media/rafael/Dados/Arquivos/Projetos/Demais projetos/WormsArmageddon/port/build/pc-decomp-lab"
 port=lab+"/../.."
@@ -30,16 +21,18 @@ def reader():
             if r: cur["t"]=int(r.group(1))
 threading.Thread(target=reader,daemon=True).start()
 env=dict(os.environ,RECOMP_EXE=port+"/original/WA.exe",RECOMP_PROFILE_DIR=out+"/profile",RECOMP_NO_MODS="1",WA_PC_NATIVE_MOTION="1",
- WA_PC_STATE_TRACE=slave,RECOMP_MAX_FRAMES="20000",RECOMP_MAX_SECONDS="420",RECOMP_FRAME_EVERY="0",RECOMP_FRAMES=out+"/frames",
+ WA_PC_STATE_TRACE=slave,RECOMP_MAX_FRAMES="20000",RECOMP_MAX_SECONDS="420",RECOMP_FRAME_EVERY=os.environ.get("FE","0"),RECOMP_FRAMES=out+"/frames",
  RECOMP_LIVE_INPUT=live,RECOMP_KEY_AT="120:0x39:1,125:0x39:0,400:0x39:1,405:0x39:0",
- RECOMP_CLICK_AT="800:200:180,1050:452:102,1100:617:30,1150:617:30,1200:617:30,1250:617:30,1300:76:209,1500:460:389,1700:319:394")
+ RECOMP_CLICK_AT=os.environ.get("CLK","800:200:180,1050:180:102"))
 log=open(out+"/run.log","wb")
 p=subprocess.Popen([lab+"/recomp/pop_headless"],env=env,stdout=log,stderr=subprocess.STDOUT)
 def put(x):
     with open(live,"a") as f: f.write(x+"\n")
 ev=[]  # (tick, line)
-ev.append((aim[0],"key c8 1")); ev.append((aim[0]+aim[1],"key c8 0"))
+ev.append((aim[0],"key "+os.environ.get("AIMKEY","c8")+" 1")); ev.append((aim[0]+aim[1],"key "+os.environ.get("AIMKEY","c8")+" 0"))
 for t,h in plan: ev.append((t,"key 39 1")); ev.append((t+h,"key 39 0"))
+for e in filter(None,os.environ.get("EXTRA","").split(";")):
+    t_,l_=e.split("@"); ev.append((int(t_),l_))
 ev.sort()
 log2=open(out+"/ctl.log","w"); i=0;t0=time.time(); last=0
 while p.poll() is None and time.time()-t0<400:
