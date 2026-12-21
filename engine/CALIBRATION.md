@@ -281,3 +281,16 @@ sólidos fica constante em 11194 de 190 a 520 ticks (a fase de treino tem só um
 plataforma pequena e o disparo a 1200 px/s sai do mapa, caindo na água, sem
 tocar terreno). Esse treino não serve para medir raio; o raio segue em 2
 impactos de bazuca do replay "stone".
+
+### Tentativa de mais impactos: fase "Artillery Range" (sem resultado)
+
+O host roteirizado chega ao "Artillery Range" (treino com terreno amplo e alvos)
+clicando 4 vezes na seta de disciplina a partir do "Basic Training". Uma partida
+de 893 ticks capturada no Wine não teve nenhum disparo em voo (o único objeto de
+projétil ficou parado) e o terreno ficou constante em 695595 pixels sólidos:
+sem cratera. As janelas de carga (estado 3) nos ticks 125–150, 275–405 e
+650–735 não correspondem aos Espaços roteirizados por número de quadro (40, 60,
+80, 30 e 50 quadros), então a relação quadro→tick do host não é constante e o
+roteiro por quadros não acerta o disparo. Fechar isso exige um controlador que
+envie as teclas por tick lido do traço (`RECOMP_LIVE_INPUT`). Raio e escala
+vertical seguem com as amostras anteriores.
