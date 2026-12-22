@@ -39,3 +39,7 @@ de regras (`shot_radius`) e os parâmetros de IA para o mesmo formato.
 Feito (22/12, segunda fatia): os raios por versão de regras (`shot_radius`) agora vêm de `radius_overrides` no
 `data/arsenal.json`, em ordem, gerados em `radius_overrides.inc`; CTest completo 28/28 com os mesmos goldens.
 Falta mover os parâmetros de IA.
+
+Decisão (22/12): os parâmetros de IA (lista de candidatas, espaço de busca, fatia por tick) ficam no código; são poucos,
+acoplados à lógica de busca, e qualquer mudança de valor exige versão nova de regras. Só os dados das armas e os raios por
+versão de regras vão para o JSON.
