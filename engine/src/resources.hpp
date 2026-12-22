@@ -26,6 +26,8 @@ struct Image {
 
 // Decoders accept streams so platform adapters supply the actual files.
 Image decode_bitmap(std::istream& input);
+Image decode_packed_picture(std::istream& input);  // optional local game pictures (.IMG)
+Image decode_picture(std::istream& input);         // by magic: packed picture or bitmap
 void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 

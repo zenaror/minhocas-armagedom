@@ -67,6 +67,9 @@ Image bmp(const std::string& bytes) {
 std::vector<std::int16_t> wav(const std::string& bytes) {
     std::istringstream input(bytes, std::ios::binary); return decode_wave_effect(input);
 }
+Image packed(const std::string& bytes) {
+    std::istringstream input(bytes, std::ios::binary); return decode_picture(input);
+}
 ResourceManifest manifest(const std::string& bytes) {
     std::istringstream input(bytes); return read_resource_manifest(input);
 }
@@ -74,6 +77,19 @@ ResourceManifest manifest(const std::string& bytes) {
 
 int main() {
     try {
+        {   // synthetic packed picture: 4x2, palette of 2 colours, literals plus one back-reference
+            std::string img = "IMG\x1a"; le(img, 0, 4); le(img, 0xc000, 2); le(img, 2, 2);
+            img += std::string("\x10\x20\x30\x40\x50\x60", 6);
+            le(img, 4, 2); le(img, 2, 2);                // width, height (offset 20, aligned)
+            while (img.size() % 4) img += '\0';
+            img += std::string("\x01\x02\x01\x02", 4);       // first row literals
+            img += std::string("\x90\x03", 2);             // length field 2 -> copies 4, distance 4
+            img += std::string("\x80\x00", 2);
+            const auto picture = packed(img);
+            check(picture.width == 4 && picture.height == 2, "packed picture size");
+            check(picture.pixels[0].red == 0x10 && picture.pixels[1].red == 0x40, "packed picture palette");
+            check(picture.pixels[4].red == 0x10 && picture.pixels[7].red == 0x40, "packed picture copy");
+        }
         for (unsigned bits : {1u, 4u, 8u, 24u, 32u}) {
             const auto image = bmp(make_bmp(bits, false));
             check(image.width == 2 && image.height == 2, "bitmap dimensions");

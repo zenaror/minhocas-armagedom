@@ -85,6 +85,70 @@ bool relative_resource_path(std::string_view path) {
 }
 }
 
+// Optional reader for the indexed, run-length packed pictures found in a local game install.
+// Written from the observed byte layout; index 0 is transparent, other indices use the file palette.
+Image decode_packed_picture(std::istream& input) {
+    Bytes bytes(input);
+    if (!bytes.equals(0, "IMG\x1a")) throw std::runtime_error("not a packed picture");
+    const auto flags = bytes.little(8, 2);
+    std::size_t pos = 10;
+    std::array<Pixel, 256> palette{};
+    if (flags & 0x8000u) {
+        const auto count = bytes.little(pos, 2);
+        pos += 2;
+        if (count > 255) throw std::runtime_error("invalid picture palette");
+        bytes.require(pos, static_cast<std::size_t>(count) * 3);
+        for (unsigned i = 0; i < count; ++i)
+            palette[i + 1] = {bytes.one(pos + i * 3), bytes.one(pos + i * 3 + 1), bytes.one(pos + i * 3 + 2), 255};
+        pos += static_cast<std::size_t>(count) * 3;
+    }
+    palette[0].alpha = 0;
+    const auto width = bytes.little(pos, 2), height = bytes.little(pos + 2, 2);
+    pos = (pos + 4 + 3) & ~static_cast<std::size_t>(3);
+    if (!width || !height || width > image_dimension_limit || height > image_dimension_limit ||
+        static_cast<std::uint64_t>(width) * height > image_pixel_limit)
+        throw std::runtime_error("unsupported picture size");
+    const std::size_t total = static_cast<std::size_t>(width) * height;
+    std::vector<std::uint8_t> indices;
+    indices.reserve(total);
+    if (flags & 0x4000u) {
+        while (indices.size() < total) {
+            const auto first = bytes.one(pos);
+            if (first < 0x80) { indices.push_back(first); ++pos; continue; }
+            const std::size_t offset = ((static_cast<unsigned>(first) << 8) | bytes.one(pos + 1)) & 0x7ffu;
+            const unsigned length = (first & 0x78u) >> 3;
+            std::size_t distance, count;
+            if (length) { distance = offset + 1; count = length + 2; pos += 2; }
+            else {
+                if (!offset) break;
+                distance = offset; count = bytes.one(pos + 2) + 0x12u; pos += 3;
+            }
+            if (distance > indices.size() || count > total - indices.size())
+                throw std::runtime_error("invalid picture stream");
+            for (std::size_t i = 0; i < count; ++i) indices.push_back(indices[indices.size() - distance]);
+        }
+        if (indices.size() != total) throw std::runtime_error("truncated picture stream");
+    } else {
+        bytes.require(pos, total);
+        for (std::size_t i = 0; i < total; ++i) indices.push_back(bytes.one(pos + i));
+    }
+    Image image;
+    image.width = width;
+    image.height = height;
+    image.pixels.resize(total);
+    for (std::size_t i = 0; i < total; ++i) image.pixels[i] = palette[indices[i]];
+    return image;
+}
+
+Image decode_picture(std::istream& input) {
+    char magic[2] = {};
+    input.read(magic, 2);
+    const bool packed = input.gcount() == 2 && magic[0] == 'I' && magic[1] == 'M';
+    input.clear();
+    input.seekg(0);
+    return packed ? decode_packed_picture(input) : decode_bitmap(input);
+}
+
 Image decode_bitmap(std::istream& input) {
     Bytes bytes(input);
     if (!bytes.equals(0, "BM")) throw std::runtime_error("not a bitmap");
@@ -275,7 +339,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
     if (!manifest.background.empty()) {
         auto file = open(manifest.background);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.background);
-        pack.background = decode_bitmap(*file);
+        pack.background = decode_picture(*file);
     }
     if (!manifest.sprites.empty()) {
         auto file = open(manifest.sprites);
