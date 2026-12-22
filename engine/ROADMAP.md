@@ -113,3 +113,5 @@ Bancos de fumaça, segunda leitura (22/12): a tabela que o leitor rejeitava é u
 a tabela começa 18–19 bytes após o fim dos registros de quadro e os dados vêm logo depois. No banco 760 são 26 quadros (4076 de 4087 bytes),
 no 759 são 13. Os primeiros quadros saem como bolas de fumaça corretas na paleta do banco; os do meio saem partidos, então a caixa de pelo
 menos esses quadros tem geometria diferente (ainda não decifrada). Por isso o leitor segue rejeitando esses bancos e o motor usa a fumaça própria.
+Hipóteses já descartadas para os quadros partidos da fumaça: (1) outra largura entre os divisores da área (nenhuma dá uma bola limpa); (2) quadros como
+deltas sobre o anterior (0 = manter) — o resultado continua partido. Falta descobrir a ordem real dos pixels desses quadros.
