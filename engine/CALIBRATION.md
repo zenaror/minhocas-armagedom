@@ -1037,3 +1037,7 @@ fechar o processo. Replays `s127` (ataque aéreo, id 27 forjado) e `s93` (míssi
 Antes (terreno irregular) eram só limites inferiores (≥ 42 e ≥ 37); agora há medida em terreno controlado. Sem mudança de
 regras: os valores do motor ficam dentro da tolerância. Limite que permanece: a RNG diverge com o terreno alterado, então a
 posição do impacto muda; a medida é de forma e área, não de trajetória.
+
+Nova rodada (22/12): índice 4 (id 7) em terceira tentativa, sem disparo (0 px). Os índices 4, 22, 25 e 26 não têm arma
+disparável no esquema do laboratório depois de três rodadas e da técnica de escrita de memória; ficam como valores de projeto
+com tolerância alvo de ±40 % do raio, diferença aceita e calibrável (um dia, com outro esquema, basta um `radius_overrides`).
