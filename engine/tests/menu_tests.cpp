@@ -48,6 +48,18 @@ int main() {
         }
         menu.press(MenuKey::back);
         check(menu.page() == MenuPage::home, "back returns home");
+        {
+            Menu options(5);
+            options.activate(5);
+            check(options.page() == MenuPage::options && options.entries().size() == 3, "options page");
+            options.activate(0, 1);
+            options.activate(0, 1);
+            check(options.music_volume() == 45, "music volume steps");
+            options.activate(1, 1);
+            check(!options.effects_enabled(), "effects toggle");
+            options.activate(2);
+            check(options.page() == MenuPage::home, "options back");
+        }
         const auto training = menu.activate(2);
         check(training.start && training.start->mode == MatchMode::practice, "practice configuration");
         Match practice(*training.start);

@@ -65,6 +65,7 @@ void Menu::rebuild() {
                     {"Practice range", "Stationary targets / no turn timer"},
                     {"Challenges", "Limited turns / scenario objectives"},
                     {"Replays", replays_.empty() ? "None recorded yet" : std::to_string(replays_.size()) + " recorded"},
+                    {"Options", "Music volume / sound effects"},
                     {"Exit", "Close the laboratory"}};
         break;
     case MenuPage::custom:
@@ -74,6 +75,11 @@ void Menu::rebuild() {
                     {"Arena", arena_name(custom_.arena), true},
                     {"Terrain seed", std::to_string(custom_.seed), true},
                     {"Start match", "Deploy"},
+                    {"Back", "Return to game selection"}};
+        break;
+    case MenuPage::options:
+        entries_ = {{"Music volume", std::to_string(music_volume_) + "%", true},
+                    {"Sound effects", effects_ ? "On" : "Off", true},
                     {"Back", "Return to game selection"}};
         break;
     case MenuPage::replays:
@@ -93,6 +99,12 @@ void Menu::focus(std::size_t index) {
 }
 
 void Menu::adjust(int direction) {
+    if (page_ == MenuPage::options && direction) {
+        if (focused_ == 0) music_volume_ = cycle(music_volume_ / 5, 0, 20, direction) * 5;
+        else if (focused_ == 1) effects_ = !effects_;
+        rebuild();
+        return;
+    }
     if (page_ != MenuPage::custom || !entries_[focused_].adjustable || !direction) return;
     switch (focused_) {
     case 0: custom_.teams = cycle(custom_.teams, 2, 6, direction); break;
@@ -120,11 +132,15 @@ MenuResult Menu::confirm() {
         case 4:
             if (!replays_.empty()) show(MenuPage::replays);
             break;
-        case 5: return {{}, true, std::nullopt};
+        case 5: show(MenuPage::options); break;
+        case 6: return {{}, true, std::nullopt};
         }
     } else if (page_ == MenuPage::custom) {
         if (focused_ < 5) adjust(1);
         else if (focused_ == 5) return {custom_, false, std::nullopt};
+        else home();
+    } else if (page_ == MenuPage::options) {
+        if (focused_ < 2) adjust(1);
         else home();
     } else if (page_ == MenuPage::replays) {
         if (focused_ < replays_.size()) {

@@ -62,7 +62,8 @@ public:
             external_sprites_ = true;
         }
         if (resources.music) {
-            audio_.set_music(resources.music);
+            music_ = resources.music;
+            audio_.set_music(music_);
             external_music_ = true;
         }
         if (playback) player_.emplace(*tape_);
@@ -170,7 +171,7 @@ public:
                     else if (!record_path_.empty()) tape_->advance(match_, tick_input);
                     else match_.step(tick_input);
                     const auto& after = visible_match();
-                    if (after.tick() != before) audio_.tick(after.events());
+                    if (after.tick() != before) audio_.tick(menu_.effects_enabled() ? after.events() : std::vector<Event>{});
                     else audio_.tick({});
                 }
                 accumulator -= tick_seconds;
@@ -383,7 +384,7 @@ private:
         text(palette_.text, menu_left, 47, "ARTILLERY LAB");
         if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : "Choose a challenge"));
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : "Choose a challenge")));
         text(palette_.muted, menu_left, 80, section);
         const auto& entries = menu_.entries();
         for (std::size_t i = 0; i < entries.size(); ++i) {
@@ -545,7 +546,15 @@ private:
         std::cout << "playing " << replay_files_[index] << std::endl;
     }
 
+    void apply_options() {
+        if (music_ && applied_volume_ != menu_.music_volume()) {
+            applied_volume_ = menu_.music_volume();
+            audio_.set_music(music_, applied_volume_);
+        }
+    }
+
     void apply_menu(MenuResult result) {
+        apply_options();
         if (result.play_replay) { play_library_replay(*result.play_replay); return; }
         if (result.quit) {
             running_ = false;
@@ -819,6 +828,8 @@ private:
     }
 
     Config config_;
+    std::shared_ptr<MusicStream> music_;
+    int applied_volume_ = 35;
     std::vector<std::uint8_t> custom_map_;
     Match make_match() const { return custom_map_.empty() ? Match(config_) : Match(config_, custom_map_); }
     Match match_;
