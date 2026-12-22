@@ -24,6 +24,7 @@
 #include <limits>
 #include <optional>
 #include <filesystem>
+#include <fstream>
 #include <utility>
 #include <string>
 #include <stdexcept>
@@ -46,8 +47,9 @@ struct Palette {
 
 class Desktop {
 public:
-    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir)
-        : config_(config), match_(config), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir, std::vector<std::uint8_t> custom_map = {})
+        : config_(custom_map.empty() ? config : [&] { config.arena = Arena::custom; return config; }()),
+          custom_map_(std::move(custom_map)), match_(make_match()), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
           menu_(static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())),
           menu_enabled_(menu_enabled), in_menu_(menu_enabled), session_dir_(std::move(session_dir)) {
         for (std::size_t i = 0; i < resources.sounds.size(); ++i) {
@@ -537,7 +539,7 @@ private:
             running_ = false;
         } else if (result.start) {
             config_ = *result.start;
-            match_ = Match(config_);
+            match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
                 const auto time = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -621,7 +623,7 @@ private:
         case XK_r: case XK_R:
             if (down && record_path_.empty()) {
                 if (config_.mode != MatchMode::challenge) ++config_.seed;
-                match_ = Match(config_);
+                match_ = make_match();
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
                 ++match_serial_;
                 audio_.reset();
@@ -805,6 +807,8 @@ private:
     }
 
     Config config_;
+    std::vector<std::uint8_t> custom_map_;
+    Match make_match() const { return custom_map_.empty() ? Match(config_) : Match(config_, custom_map_); }
     Match match_;
     std::optional<Replay> tape_;
     std::optional<ReplayPlayer> player_;
@@ -863,6 +867,7 @@ int main(int argc, char** argv) {
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
         int view_width = world_width, view_height = world_height;
         bool playback = false, custom_config = false, sound = true;
+        std::string map_path;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--mute") sound = false;
@@ -876,6 +881,7 @@ int main(int argc, char** argv) {
                 config.units_per_team = std::stoi(argv[++i]); custom_config = true;
             } else if (arg == "--resources" && i + 1 < argc) resource_root = argv[++i];
             else if (arg == "--manifest" && i + 1 < argc) manifest_path = argv[++i];
+            else if (arg == "--map" && i + 1 < argc) { map_path = argv[++i]; custom_config = true; }
             else if (arg == "--session-dir" && i + 1 < argc) session_dir = argv[++i];
             else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
@@ -892,7 +898,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -914,8 +920,14 @@ int main(int argc, char** argv) {
         const bool menu_enabled = !custom_config && source_path.empty() && record_path.empty();
         if (!session_dir.empty() && (!menu_enabled || !std::filesystem::is_directory(session_dir)))
             throw std::invalid_argument("session directory requires menu mode and an existing directory");
+        std::vector<std::uint8_t> custom_map;
+        if (!map_path.empty()) {
+            std::ifstream map_file(map_path, std::ios::binary);
+            if (!map_file) throw std::invalid_argument("cannot open map picture");
+            custom_map = terrain_mask_from_image(decode_picture(map_file));
+        }
         Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound,
-                        std::move(resources), menu_enabled, std::move(session_dir));
+                        std::move(resources), menu_enabled, std::move(session_dir), std::move(custom_map));
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;

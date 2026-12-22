@@ -17,7 +17,7 @@ struct Vec2 {
     double y = 0.0;
 };
 
-enum class Arena { rolling, basin, ridges, islands, caverns };
+enum class Arena { rolling, basin, ridges, islands, caverns, custom };
 enum class MatchMode { skirmish, practice, challenge };
 const char* arena_name(Arena arena);
 const char* mode_name(MatchMode mode);
@@ -30,6 +30,8 @@ struct Rect {
 class Terrain {
 public:
     explicit Terrain(std::uint32_t seed, Arena arena = Arena::rolling);
+    // Player-supplied map: world_width*world_height cells, non-zero = solid.
+    explicit Terrain(std::vector<std::uint8_t> mask);
     bool solid(int x, int y) const;
     bool solid(Vec2 p) const;
     int surface(int x) const;
@@ -176,6 +178,8 @@ inline bool operator==(const Config& a, const Config& b) {
 class Match {
 public:
     explicit Match(Config config = {});
+    // Custom map (Arena::custom); tapes do not store the map, so replay needs the same mask.
+    Match(Config config, std::vector<std::uint8_t> map_mask);
     void step(const Input& input = {});
     const Config& config() const { return config_; }
     const Terrain& terrain() const { return terrain_; }
@@ -197,6 +201,7 @@ public:
     std::uint64_t state_hash() const;
 
 private:
+    Match(Config config, Terrain terrain);
     void start_turn(int team);
     void end_turn();
     void update_units();

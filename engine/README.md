@@ -189,3 +189,7 @@ de terreno. Os replays de regras 1 e 2 mantêm a simulação e o hash anteriores
 Exemplo com a instalação GOG local (só caminhos, nenhuma mídia no repositório): `tools/gog-manifest.example.txt`.
 Com `--resources <pasta do GOG> --manifest tools/gog-manifest.example.txt` o `artillery_pc` carregou 9 efeitos e a
 música de partida do jogo (`external_sounds=9 external_music=1`).
+
+Mapa customizado: `artillery_pc --map imagem.bmp` (ou `.IMG`) converte qualquer imagem do jogador em terreno
+(pixels opacos e não escuros viram sólido; escala para 960x540). A fita de replay não guarda o mapa, então
+repetir uma partida com mapa customizado exige a mesma imagem.

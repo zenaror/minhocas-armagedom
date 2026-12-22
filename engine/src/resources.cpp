@@ -149,6 +149,19 @@ Image decode_picture(std::istream& input) {
     return packed ? decode_packed_picture(input) : decode_bitmap(input);
 }
 
+std::vector<std::uint8_t> terrain_mask_from_image(const Image& image) {
+    if (!image.width || !image.height) throw std::invalid_argument("empty map picture");
+    std::vector<std::uint8_t> mask(static_cast<std::size_t>(world_width) * world_height, 0);
+    for (int y = 0; y < world_height; ++y)
+        for (int x = 0; x < world_width; ++x) {
+            const auto sx = static_cast<std::size_t>(x) * image.width / world_width;
+            const auto sy = static_cast<std::size_t>(y) * image.height / world_height;
+            const Pixel& p = image.pixels[sy * image.width + sx];
+            mask[static_cast<std::size_t>(y) * world_width + x] = p.alpha > 127 && p.red + p.green + p.blue > 48;
+        }
+    return mask;
+}
+
 Image decode_bitmap(std::istream& input) {
     Bytes bytes(input);
     if (!bytes.equals(0, "BM")) throw std::runtime_error("not a bitmap");

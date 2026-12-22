@@ -201,6 +201,7 @@ const char* arena_name(Arena arena) {
     case Arena::ridges: return "Ridges";
     case Arena::islands: return "Islands";
     case Arena::caverns: return "Caverns";
+    case Arena::custom: return "Custom";
     }
     return "Unknown";
 }
@@ -212,6 +213,14 @@ const char* mode_name(MatchMode mode) {
     case MatchMode::challenge: return "Challenge";
     }
     return "Unknown";
+}
+
+Terrain::Terrain(std::vector<std::uint8_t> mask) : cells_(std::move(mask)) {
+    if (cells_.size() != static_cast<std::size_t>(world_width) * world_height)
+        throw std::invalid_argument("custom map has the wrong size");
+    for (auto& cell : cells_) cell = cell ? 1 : 0;
+    for (int x = 0; x < world_width; ++x)  // keep a floor strip so nothing falls forever
+        for (int y = world_height - 12; y < world_height; ++y) cells_[y * world_width + x] = 0;
 }
 
 Terrain::Terrain(std::uint32_t seed, Arena arena)
@@ -338,7 +347,7 @@ void validate_match_config(const Config& config) {
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
     if (config.rules_version < 1 || config.rules_version > current_rules_version)
         throw std::invalid_argument("unsupported simulation rules");
-    if (config.arena < Arena::rolling || config.arena > Arena::caverns ||
+    if (config.arena < Arena::rolling || config.arena > Arena::custom ||
         config.mode < MatchMode::skirmish || config.mode > MatchMode::challenge)
         throw std::invalid_argument("invalid arena or match mode");
     if (config.mode != MatchMode::skirmish &&
@@ -352,7 +361,12 @@ void validate_match_config(const Config& config) {
         throw std::invalid_argument("old rules do not support this match configuration");
 }
 
-Match::Match(Config config) : config_(config), terrain_(config.seed, config.arena) {
+Match::Match(Config config, std::vector<std::uint8_t> map_mask)
+    : Match([&] { config.arena = Arena::custom; return config; }(), Terrain(std::move(map_mask))) {}
+
+Match::Match(Config config) : Match(config, Terrain(config.seed, config.arena)) {}
+
+Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::move(terrain)) {
     validate_match_config(config);
     rng_ = config.seed ^ 0x9e3779b9u;
     projectiles_.reserve(5);

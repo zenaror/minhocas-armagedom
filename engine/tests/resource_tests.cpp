@@ -77,6 +77,19 @@ ResourceManifest manifest(const std::string& bytes) {
 
 int main() {
     try {
+        {   // a player's picture becomes a playable custom map
+            Image picture; picture.width = 4; picture.height = 4;
+            picture.pixels.assign(16, Pixel{0, 0, 0, 255});
+            for (unsigned i = 8; i < 16; ++i) picture.pixels[i] = Pixel{90, 160, 60, 255};  // lower half solid
+            const auto mask = terrain_mask_from_image(picture);
+            check(mask.size() == static_cast<std::size_t>(world_width) * world_height, "mask size");
+            check(!mask[10 * world_width + 10] && mask[(world_height - 100) * world_width + 10], "mask halves");
+            Config config; config.seed = 3; config.teams = 2; config.units_per_team = 2;
+            Match first(config, mask), second(config, mask);
+            check(first.config().arena == Arena::custom, "custom arena flag");
+            for (int i = 0; i < 600; ++i) { first.step(Input{}); second.step(Input{}); }
+            check(first.state_hash() == second.state_hash(), "custom map deterministic");
+        }
         {   // synthetic packed picture: 4x2, palette of 2 colours, literals plus one back-reference
             std::string img = "IMG\x1a"; le(img, 0, 4); le(img, 0xc000, 2); le(img, 2, 2);
             img += std::string("\x10\x20\x30\x40\x50\x60", 6);

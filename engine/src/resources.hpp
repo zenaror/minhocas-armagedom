@@ -31,6 +31,9 @@ Image decode_picture(std::istream& input);         // by magic: packed picture o
 void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 
+// Scales a picture to the world grid: opaque, non-dark pixels become solid terrain.
+std::vector<std::uint8_t> terrain_mask_from_image(const Image& image);
+
 enum class BackgroundMode { cover, tile };
 
 struct ResourceManifest {
