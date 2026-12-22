@@ -977,3 +977,11 @@ Não é uma arma nova; o ataque aéreo e o míssil guiado seguem sem medida quan
 No Wine dispara "Mine": remendo único de 3700 px, 84x68 (raio equivalente ~34 na escala de 1920, limitado pelo
 terreno, portanto um limite inferior). O motor usa base 60 (30 px). Diferença de cerca de -12 %, dentro de
 ±40 %; sem alteração de regras. O índice 4 (id 7) não disparou nesta rodada (gravação instável), sem número.
+
+## Medida extra (22/12): índice 21 do esquema, id de replay 32 — maçarico
+
+No Wine dispara "Blow Torch": 3864 px removidos em quatro remendos (2373 px de 108x59, 835 px de 81x54, e dois
+pequenos), isto é, um túnel curto e largo na escala de 1920 (~55 px de altura por ~110 de comprimento no maior).
+O maçarico do motor (`Torch`, base 14 por passo, alcance 70) escava um túnel mais fino; a espessura de ~14 na
+escala do motor ~7 px contra ~27 do GOG fica fora de ±40 %. Diferença registrada, ainda sem mudança de regras
+(candidata às regras 24: raio do maçarico ~27 na escala de 1920).
