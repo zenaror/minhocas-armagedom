@@ -9,3 +9,6 @@ sound.jump=DATA/Wav/Effects/WORMSPRING.WAV
 sound.turn_started=DATA/Wav/Effects/StartRound.wav
 sound.match_finished=DATA/Wav/Effects/NukeFlash.wav
 music.ingame=DATA/Streams/ingame-01-generic.wav
+# Optional full-colour unit pictures from the local sprite container; the bank number is the idle unit.
+# gfx.dir=DATA/Gfx/Gfx.dir
+# gfx.unit_bank=194

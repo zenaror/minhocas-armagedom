@@ -150,6 +150,33 @@ int main() {
         check(samples[0] == 0 && samples[2] == 2032 && samples[4] == 4064,
               "external sample uses fixed presaturation headroom");
         check(mixer.active_voices() == 0, "external sample tail");
+        {   // sprite container with one hand-made bank: 2 colours, 1 frame of 2x2 pixels
+            std::string bank = "SPR\x1a";
+            le(bank, 0, 4); le(bank, 0xc008, 2); le(bank, 2, 2);  // size (unused), flags, colours
+            bank += std::string("\x10\x20\x30\xc0\xb0\xa0", 6);
+            le(bank, 1, 2);                                   // frame count
+            le(bank, 0, 4); le(bank, 0, 4); le(bank, 4, 4);   // one record: offset 0
+            le(bank, 0, 4); le(bank, 0, 2); le(bank, 0, 2); le(bank, 2, 2); le(bank, 2, 2);  // entry: x0 y0 x1 y1
+            bank += std::string("\x01\x00\x01\x01\x80\x00", 6);  // literals 1,0,1,1 then end marker
+            std::string dir = "DIR\x1a";
+            le(dir, 0, 4); le(dir, static_cast<std::uint32_t>(12 + bank.size()), 4);
+            dir += bank;
+            std::istringstream in(dir);
+            const auto frames = decode_sprite_bank(in, 0);
+            check(frames.size() == 1 && frames[0].width == 2 && frames[0].height == 2, "sprite bank size");
+            check(frames[0].pixels[0].red == 0xc0 && frames[0].pixels[1].alpha == 0 && frames[0].pixels[2].blue == 0xa0 &&
+                  frames[0].pixels[3].green == 0xb0 && frames[0].pixels[3].alpha == 255, "sprite bank pixels");
+            std::istringstream again(dir);
+            reject([&] { decode_sprite_bank(again, 1); }, "missing sprite bank rejected");
+            std::istringstream broken("DIR\x1a");
+            reject([&] { decode_sprite_bank(broken, 0); }, "truncated container rejected");
+            ResourceManifest manifest;
+            std::istringstream text("gfx.dir = pics/a.dir\ngfx.unit_bank = 7\n");
+            manifest = read_resource_manifest(text);
+            check(manifest.gfx_dir == "pics/a.dir" && manifest.gfx_unit_bank == 7, "sprite container manifest keys");
+            std::istringstream bad("gfx.unit_bank = x\n");
+            reject([&] { read_resource_manifest(bad); }, "bad bank number rejected");
+        }
         std::cout << "BMP 1/4/8/24/32 bit, row order/palette, WAV PCM8/16 and manifest verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

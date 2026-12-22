@@ -76,3 +76,16 @@ do quadro** (banco 0: 25600; banco 4: 8096; banco 74: 4216), útil para validar 
 trazem uma contagem de camadas e deslocamentos, e o buffer decodificado parece conter vários quadros empilhados em coluna).
 Continua em aberto: fechar o formato da segunda tabela (provavelmente por REA da rotina que lê `.spr`) e identificar as minhocas.
 Nada do GOG é carregado pelo motor por enquanto.
+
+## `.SPR` decifrado e carregado (22/12)
+
+Formato fechado (confirmado em 756 dos 770 bancos de `Gfx.dir`; leitor próprio em `src/resources.cpp`, `decode_sprite_bank`):
+`SPR\x1a`, u32, u16 flags, u16 N cores, N×3 RGB (índice 0 transparente), u16 número de quadros F; registros de 12 bytes
+a partir de `base+1` (contendo o u32 de deslocamento do quadro e o tamanho decodificado); depois uma tabela de camadas
+(prefixo de 4 bytes + `x0,y0,x1,y1` em u16, por camada) cujo comprimento marca o início dos dados; cada quadro é um fluxo no LZ
+do `.IMG` e contém as camadas em sequência (largura x1−x0, altura y1−y0), compostas na origem do quadro. As 14 exceções
+(bancos 7–12, 143, 144, 654, 759, 760, 763, 765, 769) usam outra variante e não são lidas.
+Integração: o manifesto aceita `gfx.dir` e `gfx.unit_bank`; o renderizador X11 desenha esse quadro (espelhado pelo lado) no lugar
+da arte própria, mantendo nomes, barras e HUD do motor, e cai para a arte própria se a chave não estiver no manifesto. O banco 194
+é uma pose de repouso; os bancos 145–199 contêm poses de minhoca. O teste usa um contêiner sintético feito à mão; nenhuma mídia
+é commitada.

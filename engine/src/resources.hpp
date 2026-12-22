@@ -28,6 +28,10 @@ struct Image {
 Image decode_bitmap(std::istream& input);
 Image decode_packed_picture(std::istream& input);  // optional local game pictures (.IMG)
 Image decode_picture(std::istream& input);         // by magic: packed picture or bitmap
+// Optional local sprite containers (.DIR holding .SPR banks): decodes bank `bank` (0-based, in file
+// order) into one composited picture per frame. Index 0 is transparent. Throws when the bank is
+// missing or its layout is not recognised.
+std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank);
 void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 
@@ -42,6 +46,8 @@ struct ResourceManifest {
     BackgroundMode background_mode = BackgroundMode::cover;
     std::string sprites; // 192x48 sprite atlas (see sprites.hpp)
     std::string music;   // streamed PCM16 WAV, looped under the effects
+    std::string gfx_dir;       // optional sprite container (`gfx.dir`)
+    int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
 };
 
 struct ResourcePack {
@@ -50,6 +56,7 @@ struct ResourcePack {
     BackgroundMode background_mode = BackgroundMode::cover;
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
+    std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
 };
 
 using ResourceOpener = std::function<std::unique_ptr<std::istream>(const std::string&)>;

@@ -140,6 +140,139 @@ Image decode_packed_picture(std::istream& input) {
     return image;
 }
 
+
+namespace {
+struct LzOut { bool ok = false; std::vector<std::uint8_t> data; std::size_t end = 0; };
+
+// Same run-length/back-reference stream as the packed pictures, decoded until its end marker.
+LzOut lz_stream(const Bytes& bytes, std::size_t pos, std::size_t limit) {
+    LzOut out;
+    while (pos < limit) {
+        const auto first = bytes.one(pos);
+        if (first < 0x80) { out.data.push_back(first); ++pos; continue; }
+        if (pos + 1 >= limit) return out;
+        const std::size_t offset = ((static_cast<unsigned>(first) << 8) | bytes.one(pos + 1)) & 0x7ffu;
+        const unsigned length = (first & 0x78u) >> 3;
+        std::size_t distance, count;
+        if (length) { distance = offset + 1; count = length + 2; pos += 2; }
+        else {
+            if (!offset) { out.ok = true; out.end = pos + 2; return out; }
+            if (pos + 2 >= limit) return out;
+            distance = offset; count = bytes.one(pos + 2) + 0x12u; pos += 3;
+        }
+        if (distance > out.data.size() || out.data.size() + count > (1u << 22)) return out;
+        for (std::size_t i = 0; i < count; ++i) out.data.push_back(out.data[out.data.size() - distance]);
+    }
+    return out;
+}
+
+struct Layer { unsigned x0, y0, width, height; std::size_t at; };
+
+bool assign_layers(const std::vector<std::vector<std::uint8_t>>& frames,
+                   const std::vector<std::array<unsigned, 4>>& entries, std::size_t skip,
+                   std::vector<std::vector<Layer>>& result) {
+    std::size_t k = skip;
+    result.clear();
+    for (const auto& frame : frames) {
+        std::vector<Layer> layers;
+        std::size_t at = 0;
+        while (at < frame.size()) {
+            if (k >= entries.size()) return false;
+            const auto& e = entries[k];
+            if (e[2] <= e[0] || e[3] <= e[1]) return false;
+            const std::size_t w = e[2] - e[0], h = e[3] - e[1];
+            if (at + w * h > frame.size()) return false;
+            layers.push_back({e[0], e[1], static_cast<unsigned>(w), static_cast<unsigned>(h), at});
+            at += w * h;
+            ++k;
+        }
+        result.push_back(std::move(layers));
+    }
+    return k + 1 >= entries.size();
+}
+}
+
+std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank) {
+    Bytes bytes(input);
+    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a sprite container");
+    const std::size_t table = bytes.little(8, 4);
+    if (table > bytes.size()) throw std::runtime_error("invalid sprite container");
+    std::size_t start = 0, found = 0;
+    bool have = false;
+    for (std::size_t pos = 12; pos + 4 <= table; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) {
+            if (found++ == bank) { start = pos; have = true; break; }
+        }
+    if (!have) throw std::runtime_error("sprite bank not found");
+    std::size_t limit = table;
+    for (std::size_t pos = start + 4; pos + 4 <= table; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
+    const unsigned colors = bytes.little(start + 10, 2);
+    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
+    const unsigned frame_count = bytes.little(base, 2);
+    if (!frame_count || frame_count > 400) throw std::runtime_error("invalid sprite bank");
+    std::array<Pixel, 256> palette{};
+    for (unsigned i = 0; i < colors && i < 256; ++i)
+        palette[i] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
+    for (std::size_t record = base + 1; record < base + 5; ++record)
+        for (std::size_t field = 0; field < 9; ++field) {
+            std::vector<std::size_t> offsets;
+            bool good = true;
+            for (unsigned i = 0; i < frame_count && good; ++i) {
+                if (record + 12 * i + field + 4 > limit) { good = false; break; }
+                offsets.push_back(bytes.little(record + 12 * i + field, 4));
+                if (i && offsets[i] <= offsets[i - 1]) good = false;
+            }
+            if (!good || offsets[0] != 0) continue;
+            const std::size_t low = record + 12u * frame_count;
+            for (std::size_t first = low; first < std::min(limit, low + 16000); ++first) {
+                const auto probe = lz_stream(bytes, first, limit);
+                if (!probe.ok) continue;
+                if (frame_count > 1 ? first + offsets[1] != probe.end : limit - probe.end > 8) continue;
+                std::vector<std::vector<std::uint8_t>> frames;
+                bool decoded = true;
+                for (unsigned i = 0; i < frame_count && decoded; ++i) {
+                    auto one = lz_stream(bytes, first + offsets[i], limit);
+                    decoded = one.ok;
+                    if (decoded) frames.push_back(std::move(one.data));
+                }
+                if (!decoded) continue;
+                for (std::size_t lead = 0; lead < 40; ++lead) {
+                    if (first <= low + lead || (first - low - lead) % 12) continue;
+                    const std::size_t count = (first - low - lead) / 12;
+                    std::vector<std::array<unsigned, 4>> entries;
+                    for (std::size_t j = 0; j < count; ++j) {
+                        const std::size_t at = low + lead + 12 * j + 4;
+                        entries.push_back({bytes.little(at, 2), bytes.little(at + 2, 2), bytes.little(at + 4, 2), bytes.little(at + 6, 2)});
+                    }
+                    for (std::size_t skip = 0; skip < 4; ++skip) {
+                        std::vector<std::vector<Layer>> layers;
+                        if (!assign_layers(frames, entries, skip, layers)) continue;
+                        std::vector<Image> pictures;
+                        for (std::size_t f = 0; f < frames.size(); ++f) {
+                            unsigned width = 0, height = 0;
+                            for (const auto& l : layers[f]) { width = std::max(width, l.x0 + l.width); height = std::max(height, l.y0 + l.height); }
+                            if (!width || !height || width > 1024 || height > 1024) throw std::runtime_error("unsupported sprite size");
+                            Image image;
+                            image.width = width;
+                            image.height = height;
+                            image.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
+                            for (const auto& l : layers[f])
+                                for (unsigned y = 0; y < l.height; ++y)
+                                    for (unsigned x = 0; x < l.width; ++x) {
+                                        const auto index = frames[f][l.at + static_cast<std::size_t>(y) * l.width + x];
+                                        if (index) image.pixels[static_cast<std::size_t>(l.y0 + y) * width + l.x0 + x] = palette[index];
+                                    }
+                            pictures.push_back(std::move(image));
+                        }
+                        return pictures;
+                    }
+                }
+            }
+        }
+    throw std::runtime_error("unrecognised sprite bank layout");
+}
+
 Image decode_picture(std::istream& input) {
     char magic[2] = {};
     input.read(magic, 2);
@@ -299,6 +432,13 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (equal == std::string::npos) throw std::runtime_error("invalid resource entry at line " + std::to_string(line_number));
         const auto key = trim(std::string_view(text).substr(0, equal));
         const auto value = trim(std::string_view(text).substr(equal + 1));
+        if (key == "gfx.unit_bank") {
+            if (manifest.gfx_unit_bank >= 0 || value.empty() || value.size() > 4 ||
+                value.find_first_not_of("0123456789") != std::string::npos)
+                throw std::runtime_error("invalid or duplicate sprite bank");
+            manifest.gfx_unit_bank = std::stoi(value);
+            continue;
+        }
         if (key == "image.background_mode") {
             if (has_mode || (value != "cover" && value != "tile"))
                 throw std::runtime_error("invalid or duplicate background mode");
@@ -311,6 +451,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (key == "image.background") destination = &manifest.background;
         else if (key == "music.ingame") destination = &manifest.music;
         else if (key == "image.sprites") destination = &manifest.sprites;
+        else if (key == "gfx.dir") destination = &manifest.gfx_dir;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
             if (index != sound_names.end()) destination = &manifest.sounds[index - sound_names.begin()];
@@ -358,6 +499,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.sprites);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.sprites);
         pack.sprites = decode_bitmap(*file);
+    }
+    if (!manifest.gfx_dir.empty() && manifest.gfx_unit_bank >= 0) {
+        auto file = open(manifest.gfx_dir);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+        pack.unit_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_unit_bank));
     }
     if (!manifest.music.empty()) {
         auto file = open(manifest.music);
