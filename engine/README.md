@@ -185,3 +185,7 @@ mídia importada é empacotada pela build.
 São cenários próprios do motor. O treino usa o mesmo núcleo sem oponentes
 ativos e sem cronômetro. A versão 3 de regras inclui esses modos e os estilos
 de terreno. Os replays de regras 1 e 2 mantêm a simulação e o hash anteriores.
+
+Exemplo com a instalação GOG local (só caminhos, nenhuma mídia no repositório): `tools/gog-manifest.example.txt`.
+Com `--resources <pasta do GOG> --manifest tools/gog-manifest.example.txt` o `artillery_pc` carregou 9 efeitos e a
+música de partida do jogo (`external_sounds=9 external_music=1`).

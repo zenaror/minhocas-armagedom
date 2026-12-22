@@ -1,0 +1,11 @@
+# Paths below the chosen resource root (the GOG install folder). Local only; no media is copied.
+sound.launch=DATA/Wav/Effects/THROWRELEASE.WAV
+sound.bounce=DATA/Wav/Effects/TEAMBOUNCE.WAV
+sound.split=DATA/Wav/Effects/HOLYGRENADE.WAV
+sound.explosion=DATA/Wav/Effects/Explosion1.wav
+sound.damage=DATA/Wav/Effects/WORMIMPACT.WAV
+sound.lost_unit=DATA/Wav/Effects/WORMPOP.WAV
+sound.jump=DATA/Wav/Effects/WORMSPRING.WAV
+sound.turn_started=DATA/Wav/Effects/StartRound.wav
+sound.match_finished=DATA/Wav/Effects/NukeFlash.wav
+music.ingame=DATA/Streams/ingame-01-generic.wav
