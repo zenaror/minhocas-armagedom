@@ -1115,3 +1115,9 @@ renumera a enumeração de armas e as fitas: fica como diferença registrada, ca
 Terceira rodada (22/12): índices 22, 25 e 26 com os ids estimados 34, 38 e 39 não dispararam (nenhuma linha `fires`, 0 chamadas
 de cratera). Os ids reais desses índices seguem desconhecidos; o míssil guiado exige alvo por cursor e também não foi remedido.
 Continuam como diferenças sem medida.
+
+## Regras 30: fragmentos da bomba de fragmentação (22/12)
+
+GOG: 5 chamadas de cratera r16 por bomba; motor até as regras 29: fragmentos r40 do tipo `fragment` (que a banana, r60 no GOG,
+também usa). Regras 30: os filhos da bomba de fragmentação passam ao tipo `airstrike` (sem renumerar a enumeração nem as fitas),
+e esse tipo vai de base 24 a 20: ataque aéreo 24→20 (−17 %) e bomba 16→20 (+25 %), ambos dentro de ±40 %.

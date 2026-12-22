@@ -508,6 +508,12 @@
    "from_rules": 29,
    "base": 20,
    "note": "reference crater call r20 per shot"
+  },
+  {
+   "weapon": "airstrike",
+   "from_rules": 30,
+   "base": 20,
+   "note": "small bomb type: air strike r24 and cluster bomblets r16 in the reference, both within 40 percent"
   }
 ]
 }

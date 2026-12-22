@@ -541,10 +541,14 @@ void Match::detonate(Vec2 position, Weapon weapon) {
 }
 
 void Match::split(const Shot& carrier, std::vector<Shot>& next) {
+    // Rules 30: reference cluster bomb craters are r16 each (five calls), far below the banana's r60 that shares
+    // the fragment type, so the cluster bomb's children use the small bomb type (base 20, also the air strike's).
+    const Weapon child = config_.rules_version >= 30 && carrier.weapon == Weapon::cluster ? Weapon::airstrike
+                                                                                          : Weapon::fragment;
     for (int i = -2; i <= 2; ++i) {
         next.push_back({carrier.position,
             {carrier.velocity.x * 0.5 + i * 42.0, std::min(carrier.velocity.y, 0.0) - 32.0},
-            Weapon::fragment, 0});
+            child, 0});
     }
     emit(EventKind::split, carrier.position, Weapon::burst, 5);
 }

@@ -104,3 +104,5 @@ ficam dentro de ±40 %. CTest com 27 goldens r28 e tabela `calibration_rules28.c
 
 Regras 29: escopeta com raio 20 (chamada de cratera medida no GOG: r20 por tiro; era 12). Bomba de fragmentação: GOG 5 × r16
 contra fragmentos r40 do motor, diferença registrada (tipo de filho compartilhado com a banana).
+
+Regras 30: os fragmentos da bomba de fragmentação usam o tipo pequeno (base 20, medido r16 no GOG); o ataque aéreo vai de 24 a 20.
