@@ -996,3 +996,9 @@ Os índices 4 e 22 não dispararam em duas rodadas (provavelmente armas indispon
 
 No Wine dispara "Teleport" e remove 0 px, como esperado de uma ferramenta de movimento. O motor também não escava
 com o teletransporte (`Behaviour::move`). Índices 4, 22, 25 e 26 seguem sem disparar; 2, 5 e 6 ainda não foram testados.
+
+## Medida extra (22/12): índice 5 do esquema, id de replay 48 — arma de gás
+
+No Wine dispara um projétil de gás ("Skunk") e remove 0 px: não cava o terreno no impacto. O botijão de gás do
+motor (`Gas canister`, regras 21) divide-se em chamas e cava 5 px de efeito visível em teste; diferença de projeto
+registrada: o motor escava um pouco, o GOG não. Sem alteração de regras; efeito de gás/veneno não comparado.
