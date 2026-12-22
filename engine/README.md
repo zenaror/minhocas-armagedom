@@ -193,3 +193,18 @@ música de partida do jogo (`external_sounds=9 external_music=1`).
 Mapa customizado: `artillery_pc --map imagem.bmp` (ou `.IMG`) converte qualquer imagem do jogador em terreno
 (pixels opacos e não escuros viram sólido; escala para 960x540). A fita de replay guarda o mapa customizado (máscara
 comprimida), então a partida pode ser repetida sem a imagem.
+
+## Arte opcional da instalação local (só leitura, nada distribuído)
+
+O produto traz arte, nomes, personagens e fases próprios. Quem tiver o jogo comercial instalado pode, de forma opcional e só para
+comparação visual local, apontar o manifesto para os arquivos dessa instalação; o motor lê os bytes na hora e não copia nem
+redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada em `--resources`):
+
+- `gfx.dir` — contêiner de sprites (`DIR`/`SPR`), com `gfx.unit_bank` (repouso; o banco seguinte, de olhar para cima, é usado ao
+  mirar), `gfx.walk_bank`, `gfx.air_bank`, `gfx.blast_bank`;
+- `gfx.shot.<arma>` — banco do projétil, pelo nome da arma em minúsculas com `_` (ex.: `gfx.shot.mortar`);
+- `gfx.hold.<arma>` — pose com a arma na mão, quadro escolhido pelo ângulo de mira;
+- `image.soil` — textura repetida sobre o solo; `image.background`, `image.sprites`, `sound.*`, `music.ingame` como antes.
+
+Sem essas chaves vale sempre a arte própria. Os números de bancos de exemplo estão em `tools/gog-manifest.example.txt` e o formato
+decifrado, só como estrutura, em `ROADMAP.md`.
