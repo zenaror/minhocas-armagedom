@@ -288,8 +288,20 @@ private:
 
     // Paint the world image into dst, limited to r. The terrain is drawn as
     // runs; "top" cells (open above) get the grass colour.
+    // Original colour themes (sky, ground, rock, grass) picked from the map seed.
+    void apply_theme(std::uint32_t seed) {
+        static const char* themes[4][4] = {{"#182b43", "#426957", "#243a3e", "#9abc81"},   // meadow night
+                                           {"#3b2a4d", "#8a5a44", "#4a2f35", "#d6a35c"},   // dusk canyon
+                                           {"#10343f", "#3f7f86", "#1f4a55", "#8fd6cf"},   // glacier
+                                           {"#2c1b1b", "#7a3b2e", "#3d1d1d", "#e0894a"}};  // ember
+        const auto* t = themes[seed % 4];
+        palette_.sky = color(t[0]); palette_.soil = color(t[1]);
+        palette_.rock = color(t[2]); palette_.grass = color(t[3]);
+    }
+
     void render_scene(Drawable dst, Rect r) {
         const auto& match = visible_match();
+        apply_theme(match.config().seed);
         const int x0 = std::max(0, r.x), x1 = std::min(world_width, r.x + r.w);
         const int y0 = std::max(0, r.y), y1 = std::min(world_height, r.y + r.h);
         if (x0 >= x1 || y0 >= y1) return;
