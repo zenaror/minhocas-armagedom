@@ -515,6 +515,10 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
         pack.unit_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_unit_bank));
+        try {   // the container lists each pose followed by its look-up and look-down variants
+            auto again = open(manifest.gfx_dir);
+            if (again && *again) pack.unit_up_frames = decode_sprite_bank(*again, static_cast<unsigned>(manifest.gfx_unit_bank) + 1);
+        } catch (const std::exception&) {}
     }
     for (auto [bank, frames] : {std::pair<int, std::vector<Image>*>{manifest.gfx_walk_bank, &pack.walk_frames},
                                 std::pair<int, std::vector<Image>*>{manifest.gfx_air_bank, &pack.air_frames}}) {

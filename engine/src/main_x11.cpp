@@ -110,6 +110,8 @@ public:
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         prepare_shot_sprites(resources.shot_frames);
+        for (int facing = 0; facing < 2; ++facing)
+            for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, 0.62, facing > 0));
         XMapWindow(display_, window_);
     }
 
@@ -582,6 +584,9 @@ private:
                     draw_full(air[static_cast<std::size_t>(match.tick() / 4) % air.size()], x, sprite_y, 1.0);
                 else if (moved && !walk.empty())
                     draw_full(walk[static_cast<std::size_t>(static_cast<int>(std::fabs(u.position.x)) / 2) % walk.size()], x, sprite_y, 1.0);
+                else if (i == match.active_unit() && match.phase() == Phase::aiming && u.angle >= 30 &&
+                         !full_unit_up_[u.facing > 0].empty())
+                    draw_full(full_unit_up_[u.facing > 0][0], x, sprite_y, 1.0);   // aiming upward
                 else
                     full_unit(u.facing, blink, x, sprite_y);
                 last_unit_x_[i] = u.position.x;
@@ -1094,7 +1099,7 @@ private:
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
     FullSprite full_unit_[2][2];
-    std::vector<FullSprite> full_shot_[80];
+    std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
     std::vector<FullSprite> full_blast_, full_walk_[2], full_air_[2];
     std::vector<double> last_unit_x_;
     bool full_unit_ready_ = false;

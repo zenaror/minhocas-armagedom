@@ -62,6 +62,7 @@ struct ResourcePack {
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
+    std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
     std::vector<Image> walk_frames, air_frames;
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
