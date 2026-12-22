@@ -991,3 +991,8 @@ escala do motor ~7 px contra ~27 do GOG fica fora de ±40 %. Diferença registra
 No Wine dispara "Ninja Rope" e remove 0 px, como esperado de uma ferramenta de movimento. O motor também não
 escava com a corda (`Behaviour::move`). Sem diferença de terreno; o comportamento de balanço não foi comparado.
 Os índices 4 e 22 não dispararam em duas rodadas (provavelmente armas indisponíveis neste esquema).
+
+## Medida extra (22/12): índice 27 do esquema, id de replay 40 — teletransporte
+
+No Wine dispara "Teleport" e remove 0 px, como esperado de uma ferramenta de movimento. O motor também não escava
+com o teletransporte (`Behaviour::move`). Índices 4, 22, 25 e 26 seguem sem disparar; 2, 5 e 6 ainda não foram testados.
