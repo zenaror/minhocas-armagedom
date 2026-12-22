@@ -15,12 +15,31 @@ Config practice(std::uint32_t seed) {
     return config;
 }
 
+struct ChallengeSpec {
+    const char* name;
+    const char* detail;
+    std::uint32_t seed;
+    Arena arena;
+    int turns;
+    int units;
+};
+constexpr ChallengeSpec challenge_specs[] = {
+    {"Ridge shot", "One target / four turns / ridges", 41, Arena::ridges, 4, 1},
+    {"Basin clearing", "Two targets / six turns / basin", 73, Arena::basin, 6, 2},
+    {"Island hopping", "Two targets / five turns / islands", 101, Arena::islands, 5, 2},
+    {"Cavern sweep", "Three targets / eight turns / caverns", 137, Arena::caverns, 8, 3},
+    {"Long hills", "Four targets / ten turns / hills", 211, Arena::rolling, 10, 4},
+    {"Last chance", "One target / two turns / islands", 307, Arena::islands, 2, 1},
+};
+constexpr std::size_t challenge_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
+
 Config challenge(std::size_t index) {
-    Config config = practice(index == 0 ? 41u : 73u);
+    const auto& spec = challenge_specs[index];
+    Config config = practice(spec.seed);
     config.mode = MatchMode::challenge;
-    config.arena = index == 0 ? Arena::ridges : Arena::basin;
-    config.turn_limit = index == 0 ? 4 : 6;
-    config.units_per_team = index == 0 ? 1 : 2;
+    config.arena = spec.arena;
+    config.turn_limit = spec.turns;
+    config.units_per_team = spec.units;
     return config;
 }
 
@@ -87,9 +106,9 @@ void Menu::rebuild() {
         entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::challenges:
-        entries_ = {{"Ridge shot", "One target / four turns / ridges"},
-                    {"Basin clearing", "Two targets / six turns / basin"},
-                    {"Back", "Return to game selection"}};
+        entries_.clear();
+        for (const auto& spec : challenge_specs) entries_.push_back({spec.name, spec.detail});
+        entries_.push_back({"Back", "Return to game selection"});
         break;
     }
 }
@@ -150,7 +169,7 @@ MenuResult Menu::confirm() {
         }
         home();
     } else {
-        if (focused_ < 2) return {challenge(focused_), false, std::nullopt};
+        if (focused_ < challenge_count) return {challenge(focused_), false, std::nullopt};
         home();
     }
     return {};
