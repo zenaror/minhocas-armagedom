@@ -22,24 +22,34 @@ struct ChallengeSpec {
     Arena arena;
     int turns;
     int units;
+    int lock;  // Weapon index + 1, 0 = free choice
 };
 constexpr ChallengeSpec challenge_specs[] = {
-    {"Ridge shot", "One target / four turns / ridges", 41, Arena::ridges, 4, 1},
-    {"Basin clearing", "Two targets / six turns / basin", 73, Arena::basin, 6, 2},
-    {"Island hopping", "Two targets / five turns / islands", 101, Arena::islands, 5, 2},
-    {"Cavern sweep", "Three targets / eight turns / caverns", 137, Arena::caverns, 8, 3},
-    {"Long hills", "Four targets / ten turns / hills", 211, Arena::rolling, 10, 4},
-    {"Last chance", "One target / two turns / islands", 307, Arena::islands, 2, 1},
+    {"Ridge shot", "One target / four turns / ridges", 41, Arena::ridges, 4, 1, 0},
+    {"Basin clearing", "Two targets / six turns / basin", 73, Arena::basin, 6, 2, 0},
+    {"Island hopping", "Two targets / five turns / islands", 101, Arena::islands, 5, 2, 0},
+    {"Cavern sweep", "Three targets / eight turns / caverns", 137, Arena::caverns, 8, 3, 0},
+    {"Long hills", "Four targets / ten turns / hills", 211, Arena::rolling, 10, 4, 0},
+    {"Last chance", "One target / two turns / islands", 307, Arena::islands, 2, 1, 0},
 };
-constexpr std::size_t challenge_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
+constexpr ChallengeSpec locked_specs[] = {
+    {"Bazooka only", "Three targets / seven turns / hills / one weapon", 401, Arena::rolling, 7, 3,
+     static_cast<int>(Weapon::charge) + 1},
+    {"Mortar rain", "Two targets / six turns / basin / one weapon", 433, Arena::basin, 6, 2,
+     static_cast<int>(Weapon::mortar) + 1},
+};
+constexpr std::size_t locked_count = sizeof(locked_specs) / sizeof(locked_specs[0]);
+constexpr std::size_t plain_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
+constexpr std::size_t challenge_count = plain_count + locked_count;
 
 Config challenge(std::size_t index) {
-    const auto& spec = challenge_specs[index];
+    const auto& spec = index < plain_count ? challenge_specs[index] : locked_specs[index - plain_count];
     Config config = practice(spec.seed);
     config.mode = MatchMode::challenge;
     config.arena = spec.arena;
     config.turn_limit = spec.turns;
     config.units_per_team = spec.units;
+    config.weapon_lock = spec.lock;
     return config;
 }
 
@@ -109,6 +119,7 @@ void Menu::rebuild() {
     case MenuPage::challenges:
         entries_.clear();
         for (const auto& spec : challenge_specs) entries_.push_back({spec.name, spec.detail});
+        for (const auto& spec : locked_specs) entries_.push_back({spec.name, spec.detail});
         entries_.push_back({"Back", "Return to game selection"});
         break;
     }

@@ -353,6 +353,9 @@ void validate_match_config(const Config& config) {
     if (config.mode != MatchMode::skirmish &&
         (config.teams != 2 || config.ai_opponents || config.ai_first_team))
         throw std::invalid_argument("practice and challenge require a player and stationary targets");
+    if (config.weapon_lock != 0 && (config.rules_version < 22 || config.mode != MatchMode::challenge ||
+        config.weapon_lock > selectable_weapons(config.rules_version)))
+        throw std::invalid_argument("weapon lock needs rules 22 and a challenge");
     if ((config.mode == MatchMode::challenge && (config.turn_limit < 1 || config.turn_limit > 20)) ||
         (config.mode != MatchMode::challenge && config.turn_limit != 0))
         throw std::invalid_argument("invalid challenge turn limit");
@@ -407,7 +410,7 @@ void Match::start_turn(int team) {
     active_ = index;
     next_unit_[team] = index + 1 == last ? first : index + 1;
     phase_ = Phase::aiming;
-    weapon_ = Weapon::shell;
+    weapon_ = config_.weapon_lock ? static_cast<Weapon>(config_.weapon_lock - 1) : Weapon::shell;
     charge_ = 0;
     remaining_ = turn_duration;
     turn_age_ = 0;
@@ -864,7 +867,7 @@ void Match::step(const Input& input) {
         emit(EventKind::jump, u.position, weapon_, 0, u.team);
     }
     u.angle = std::clamp(u.angle + input.aim * 1.2, 5.0, 85.0);
-    if (input.change_weapon) {
+    if (input.change_weapon && !config_.weapon_lock) {
         const int count = selectable_weapons(config_.rules_version);
         weapon_ = selectable_weapon(config_.rules_version, (weapon_slot(weapon_) + 1) % count);
     }

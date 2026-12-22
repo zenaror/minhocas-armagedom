@@ -155,6 +155,7 @@ void Replay::write(std::ostream& output, const Match& end) const {
         writer.put(static_cast<unsigned>(config_.mode), 1);
         writer.put(config_.turn_limit, 1);
     }
+    if (config_.rules_version >= 22) writer.put(static_cast<unsigned>(config_.weapon_lock), 1);
     if (config_.arena == Arena::custom) {
         std::vector<std::uint32_t> lengths;  // alternating empty/solid runs, starting with empty
         bool solid = false;
@@ -209,6 +210,7 @@ Replay Replay::read(std::istream& input) {
         config.mode = static_cast<MatchMode>(reader.get(1));
         config.turn_limit = static_cast<int>(reader.get(1));
     }
+    if (config.rules_version >= 22) config.weapon_lock = static_cast<int>(reader.get(1));
     std::vector<std::uint8_t> map;
     if (config.arena == Arena::custom) {
         const auto total = static_cast<std::size_t>(world_width) * world_height;

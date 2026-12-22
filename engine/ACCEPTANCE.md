@@ -72,3 +72,6 @@ Diferenças aceitas, com tolerância de ±40 % do raio nas armas medidas:
 
 Pendente: campanha de missões com objetivos variados, fluxo de partida rápida/treino mais completo e
 as rodadas de calibração no Wine das armas ainda sem medida.
+
+Regras 22: desafios com arma travada (`Config::weapon_lock`, gravado na fita); dois desafios novos
+("Bazooka only", "Mortar rain"), 8 no total. CTest 24/24 com 27 goldens r22.
