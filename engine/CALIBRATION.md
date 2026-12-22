@@ -1002,3 +1002,10 @@ com o teletransporte (`Behaviour::move`). Índices 4, 22, 25 e 26 seguem sem dis
 No Wine dispara um projétil de gás ("Skunk") e remove 0 px: não cava o terreno no impacto. O botijão de gás do
 motor (`Gas canister`, regras 21) divide-se em chamas e cava 5 px de efeito visível em teste; diferença de projeto
 registrada: o motor escava um pouco, o GOG não. Sem alteração de regras; efeito de gás/veneno não comparado.
+
+## Medida extra (22/12): índice 6 do esquema, id de replay 47 — garrafa incendiária
+
+No Wine dispara "Petrol Bomb" e remove só 134 px (um remendo de 20x13, raio equivalente ~6,5 na escala de 1920):
+o dano real vem do fogo que se espalha, não de uma cratera. A garrafa do motor (`Fire bottle`, base 25 por chama,
+5 chamas) tem raio bem maior que o impacto medido; diferença de projeto registrada, sem alteração de regras
+(candidata a regras futuras: raio de impacto próximo de 7 e dano principalmente por chamas).
