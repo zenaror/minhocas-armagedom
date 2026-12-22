@@ -68,3 +68,11 @@ primeiro quadro foi localizado por varredura; nos demais o ponto de partida dos 
 do segundo quadro, e o banco 98 decodifica o dobro da área esperada (dois quadros empilhados). Ainda falta: localizar de modo
 determinístico o início dos dados, tratar os bancos de quadros empilhados e identificar quais bancos são as minhocas por inspeção
 visual local. Sem isso o motor não carrega sprites do GOG; o caminho `image.sprites` continua aceitando só um atlas BMP.
+
+Correção e achados do `.SPR` (22/12, mais tarde): o último u16 de cada registro de quadro de 12 bytes é o **tamanho decodificado
+do quadro** (banco 0: 25600; banco 4: 8096; banco 74: 4216), útil para validar a decodificação de cada quadro. A regra
+`x0,y0,x1,y1` para largura e altura **não vale para todos os bancos**: um leitor determinístico baseado nela fechou só
+282 dos 770 bancos; nos demais o cabeçalho da segunda tabela tem outro formato (nos bancos 4 e 74 as entradas de 12 bytes
+trazem uma contagem de camadas e deslocamentos, e o buffer decodificado parece conter vários quadros empilhados em coluna).
+Continua em aberto: fechar o formato da segunda tabela (provavelmente por REA da rotina que lê `.spr`) e identificar as minhocas.
+Nada do GOG é carregado pelo motor por enquanto.
