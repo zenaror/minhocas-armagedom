@@ -1009,3 +1009,10 @@ No Wine dispara "Petrol Bomb" e remove só 134 px (um remendo de 20x13, raio equ
 o dano real vem do fogo que se espalha, não de uma cratera. A garrafa do motor (`Fire bottle`, base 25 por chama,
 5 chamas) tem raio bem maior que o impacto medido; diferença de projeto registrada, sem alteração de regras
 (candidata a regras futuras: raio de impacto próximo de 7 e dano principalmente por chamas).
+
+## Medida extra (22/12): índice 2 do esquema, id de replay 3 — morteiro
+
+No Wine dispara "Mortar" e remove 721 px (remendo de 43x27, raio equivalente ~15 na escala de 1920). A medida
+anterior do morteiro (1516 px, 68x36, meio disco, ~34-36) é maior; esta rodada trata-se de um impacto parcial
+(cratera mais rasa, terreno limitante), portanto só um limite inferior. Sem alteração: o raio do motor (36)
+continua dentro de ±40 % da melhor medida.
