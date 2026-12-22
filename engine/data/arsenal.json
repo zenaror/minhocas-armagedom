@@ -417,5 +417,73 @@
    "radius": 12,
    "damage": 50
   }
+ ],
+ "radius_overrides": [
+  {
+   "weapon": "charge",
+   "from_rules": 15,
+   "base": 50,
+   "note": "bazooka disc measured 46-58"
+  },
+  {
+   "weapon": "mortar",
+   "from_rules": 16,
+   "base": 36,
+   "note": "half-disc patch ~34-36"
+  },
+  {
+   "weapon": "fragment",
+   "from_rules": 17,
+   "base": 40,
+   "note": "air strike patches >= ~42 each"
+  },
+  {
+   "weapon": "kamikaze",
+   "from_rules": 19,
+   "base": 30,
+   "note": "blast 2423 px, disc ~28"
+  },
+  {
+   "weapon": "uzi",
+   "from_rules": 19,
+   "base": 10,
+   "note": "~370 px per pellet"
+  },
+  {
+   "weapon": "minigun",
+   "from_rules": 19,
+   "base": 10,
+   "note": "rapid fire; lowered at rules 20"
+  },
+  {
+   "weapon": "handgun",
+   "from_rules": 20,
+   "base": 4,
+   "note": "single pellet, 51 px crater"
+  },
+  {
+   "weapon": "minigun",
+   "from_rules": 20,
+   "base": 4,
+   "note": "single pellet, 51 px crater"
+  },
+  {
+   "weapon": "blowtorch",
+   "from_rules": 24,
+   "base": 27,
+   "note": "3864 px, widest patch 108 x 59"
+  },
+  {
+   "weapon": "molotov",
+   "from_rules": 25,
+   "base": 7,
+   "note": "134 px dent; fire does the damage"
+  },
+  {
+   "weapon": "gascanister",
+   "from_rules": 25,
+   "base": 2,
+   "note": "gas projectile removed 0 px"
+  }
  ]
 }

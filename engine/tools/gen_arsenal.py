@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate the C++ arsenal table from data/arsenal.json (base -> family -> weapon).
-Usage: gen_arsenal.py data/arsenal.json out.inc"""
+Usage: gen_arsenal.py data/arsenal.json arsenal_table.inc radius_overrides.inc"""
 import json, sys
 
 FIELDS = ["speed", "radius", "damage", "fuse", "count", "spread", "child", "walks", "flies", "impact", "split_on_impact"]
@@ -20,7 +20,7 @@ def cpp_value(field, value):
         raise SystemExit(f"{field} must be a number")
     return repr(value) if isinstance(value, float) and value != int(value) else str(int(value))
 
-def main(src, dst):
+def main(src, dst, dst2):
     data = json.load(open(src, encoding="utf-8"))
     base = data["base"]
     if set(base) != set(FIELDS):
@@ -41,6 +41,19 @@ def main(src, dst):
         lines.append(f"    {{{cpp_str(weapon['name'])}, {cpp_str(weapon['note'])}, Behaviour::{family}, {values}}},")
     lines.append("};")
     open(dst, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    lines = ["// Generated from data/arsenal.json by tools/gen_arsenal.py. Do not edit.", "// Per-rules-version blast radius overrides, applied in order (rules >= from_rules).",
+              "struct RadiusOverride { Weapon weapon; int from_rules; double base; };",
+              "const RadiusOverride radius_overrides[] = {"]
+    previous = 0
+    for entry in data.get("radius_overrides", []):
+        if entry["from_rules"] < previous:
+            raise SystemExit("radius_overrides must be ordered by from_rules")
+        if not 0 < entry["base"] <= 400:
+            raise SystemExit(f"radius out of range for {entry['weapon']}")
+        previous = entry["from_rules"]
+        lines.append(f"    {{Weapon::{entry['weapon']}, {entry['from_rules']}, {float(entry['base'])!r}}},")
+    lines.append("};")
+    open(dst2, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3])

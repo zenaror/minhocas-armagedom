@@ -92,24 +92,11 @@ WeaponSpec weapon_spec(Weapon weapon) {
 // Rules 17: a reference air strike (Quick CPU, scheme entry 13 enabled, id 27 forged in the replay) removed
 // 5277 px in one patch 191 px wide and 85 px high, five bombs about 27 px apart, so each bomb crater is at
 // least 42 px; the cluster bomb fragments gave at least 30 px. The fragment base radius rises from 32 to 40.
+#include "radius_overrides.inc"  // generated from data/arsenal.json
 double shot_radius(Weapon weapon, std::uint16_t rules) {
     double base = weapon_spec(weapon).radius;
-    if (rules >= 15 && weapon == Weapon::charge) base = 50.0;
-    if (rules >= 16 && weapon == Weapon::mortar) base = 36.0;
-    if (rules >= 17 && weapon == Weapon::fragment) base = 40.0;
-    // Rules 19: reference captures of the dash weapon (blast 2423 px, 49 x 61 bbox, disc ~28 px) and the
-    // rapid-fire gun (about 370 px per pellet, ~11 px) put their radii at 30 and 10.
-    if (rules >= 19 && weapon == Weapon::kamikaze) base = 30.0;
-    if (rules >= 19 && (weapon == Weapon::uzi || weapon == Weapon::minigun)) base = 10.0;
-    // Rules 20: a reference pistol shot and a reference chain-gun burst each removed 51 px (10 x 8 bbox),
-    // a disc of about 4 px: the single-pellet guns drop to 4 (the rapid-fire reference stays at 10).
-    if (rules >= 20 && (weapon == Weapon::handgun || weapon == Weapon::minigun)) base = 4.0;
-    // Rules 24: a reference blow torch removed 3864 px, its widest patch 108 x 59 (~27 px half-height).
-    if (rules >= 24 && weapon == Weapon::blowtorch) base = 27.0;
-    // Rules 25: the reference fire bottle left a 134 px dent (~6.5 px) and the gas projectile removed nothing;
-    // the damage comes from the spreading fire, so the impact radii shrink.
-    if (rules >= 25 && weapon == Weapon::molotov) base = 7.0;
-    if (rules >= 25 && weapon == Weapon::gascanister) base = 2.0;
+    for (const RadiusOverride& entry : radius_overrides)
+        if (rules >= entry.from_rules && weapon == entry.weapon) base = entry.base;
     return radius_for(rules, base);
 }
 

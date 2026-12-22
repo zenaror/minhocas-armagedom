@@ -35,3 +35,7 @@ Hoje os números ficam em `src/arsenal.inc` (tabela) e em `shot_radius` (raios p
 Feito (22/12, primeira fatia): `data/arsenal.json` (base -> família -> arma) e `tools/gen_arsenal.py`, ligados ao CMake;
 a tabela C++ é gerada no build e o CTest completo (28/28) passou com os mesmos goldens. Falta mover os raios por versão
 de regras (`shot_radius`) e os parâmetros de IA para o mesmo formato.
+
+Feito (22/12, segunda fatia): os raios por versão de regras (`shot_radius`) agora vêm de `radius_overrides` no
+`data/arsenal.json`, em ordem, gerados em `radius_overrides.inc`; CTest completo 28/28 com os mesmos goldens.
+Falta mover os parâmetros de IA.
