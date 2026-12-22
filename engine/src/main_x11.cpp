@@ -463,6 +463,17 @@ private:
             rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
             rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
             text(palette_.text, x - 8, y - 29, std::to_string(u.health));
+            {   // Own unit names (render only): team and slot pick a name from a small original list.
+                static const char* const names[] = {"Pip", "Moss", "Ember", "Quill", "Brindle", "Nettle", "Tarn", "Wick",
+                                                   "Sorrel", "Fable", "Cobb", "Ash", "Larch", "Mote", "Rue", "Thistle",
+                                                   "Juno", "Bram", "Sedge", "Plover", "Vane", "Kestrel", "Dill", "Onyx"};
+                int slot = 0;
+                for (std::size_t j = 0; j < i; ++j) slot += units[j].team == u.team;
+                const char* name = names[(u.team * 4 + slot) % 24];
+                const int width = static_cast<int>(std::strlen(name)) * 7 + 6;
+                rect(frame_, palette_.panel, x - width / 2, y - 56, width, 14);
+                text(team_color, x - width / 2 + 3, y - 45, name);
+            }
             if (i == match.active_unit() && match.phase() == Phase::aiming) {
                 const double a = u.angle * pi / 180.0;
                 const int tx = x + static_cast<int>(std::cos(a) * 32 * u.facing);
