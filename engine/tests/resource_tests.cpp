@@ -157,7 +157,7 @@ int main() {
             le(bank, 1, 2);                                   // frame count
             le(bank, 0, 4); le(bank, 0, 4); le(bank, 4, 4);   // one record: offset 0
             le(bank, 0, 4); le(bank, 0, 2); le(bank, 0, 2); le(bank, 2, 2); le(bank, 2, 2);  // entry: x0 y0 x1 y1
-            bank += std::string("\x01\x00\x01\x01\x80\x00", 6);  // literals 1,0,1,1 then end marker
+            bank += std::string("\x02\x00\x02\x02\x80\x00", 6);  // literals 2,0,2,2 then end marker (index i uses colour i-1)
             std::string dir = "DIR\x1a";
             le(dir, 0, 4); le(dir, static_cast<std::uint32_t>(12 + bank.size()), 4);
             dir += bank;

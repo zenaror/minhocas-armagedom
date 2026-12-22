@@ -48,6 +48,9 @@ struct ResourceManifest {
     std::string music;   // streamed PCM16 WAV, looped under the effects
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
     int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
+    int gfx_walk_bank = -1;    // walking cycle (`gfx.walk_bank`)
+    int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
+    int gfx_blast_bank = -1;   // bank whose frames are an explosion animation (`gfx.blast_bank`)
 };
 
 struct ResourcePack {
@@ -56,6 +59,8 @@ struct ResourcePack {
     BackgroundMode background_mode = BackgroundMode::cover;
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
+    std::vector<Image> walk_frames, air_frames;
+    std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
 };
 

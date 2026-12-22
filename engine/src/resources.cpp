@@ -212,8 +212,8 @@ std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank) {
     const unsigned frame_count = bytes.little(base, 2);
     if (!frame_count || frame_count > 400) throw std::runtime_error("invalid sprite bank");
     std::array<Pixel, 256> palette{};
-    for (unsigned i = 0; i < colors && i < 256; ++i)
-        palette[i] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
+    for (unsigned i = 0; i < colors && i < 255; ++i)
+        palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
     for (std::size_t record = base + 1; record < base + 5; ++record)
         for (std::size_t field = 0; field < 9; ++field) {
             std::vector<std::size_t> offsets;
@@ -432,11 +432,13 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (equal == std::string::npos) throw std::runtime_error("invalid resource entry at line " + std::to_string(line_number));
         const auto key = trim(std::string_view(text).substr(0, equal));
         const auto value = trim(std::string_view(text).substr(equal + 1));
-        if (key == "gfx.unit_bank") {
-            if (manifest.gfx_unit_bank >= 0 || value.empty() || value.size() > 4 ||
+        if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank") {
+            int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
+                        key == "gfx.walk_bank" ? manifest.gfx_walk_bank : manifest.gfx_air_bank;
+            if (bank >= 0 || value.empty() || value.size() > 4 ||
                 value.find_first_not_of("0123456789") != std::string::npos)
                 throw std::runtime_error("invalid or duplicate sprite bank");
-            manifest.gfx_unit_bank = std::stoi(value);
+            bank = std::stoi(value);
             continue;
         }
         if (key == "image.background_mode") {
@@ -504,6 +506,18 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
         pack.unit_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_unit_bank));
+    }
+    for (auto [bank, frames] : {std::pair<int, std::vector<Image>*>{manifest.gfx_walk_bank, &pack.walk_frames},
+                                std::pair<int, std::vector<Image>*>{manifest.gfx_air_bank, &pack.air_frames}}) {
+        if (manifest.gfx_dir.empty() || bank < 0) continue;
+        auto file = open(manifest.gfx_dir);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+        *frames = decode_sprite_bank(*file, static_cast<unsigned>(bank));
+    }
+    if (!manifest.gfx_dir.empty() && manifest.gfx_blast_bank >= 0) {
+        auto file = open(manifest.gfx_dir);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+        pack.blast_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_blast_bank));
     }
     if (!manifest.music.empty()) {
         auto file = open(manifest.music);

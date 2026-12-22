@@ -106,7 +106,8 @@ public:
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
         shades_ = {color("#b27a2c"), color("#3f84a8"), color("#a8443d"), color("#5d9a4e"), color("#7c5ab0"), color("#a95b8c")};
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
-        if (!resources.unit_frames.empty()) prepare_unit_sprites(resources.unit_frames);
+        if (!resources.unit_frames.empty() || !resources.blast_frames.empty())
+            prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         XMapWindow(display_, window_);
     }
 
@@ -270,57 +271,77 @@ private:
 
     // Optional full-colour unit pictures from a local sprite container: scaled to the world grid,
     // mirrored by facing, stored as per-colour runs (render only; the simulation never sees them).
-    void prepare_unit_sprites(const std::vector<Image>& frames) {
+    struct ColorRuns { unsigned long color; std::vector<XRectangle> rects; };
+    struct FullSprite { int width = 0, height = 0; std::vector<ColorRuns> groups; };
+    FullSprite make_full(const Image& source, double factor, bool mirror) {
+        Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
+        FullSprite out;
+        out.width = std::max(1, static_cast<int>(std::lround(source.width * factor)));
+        out.height = std::max(1, static_cast<int>(std::lround(source.height * factor)));
+        std::map<unsigned long, std::vector<XRectangle>> by_color;
+        for (int y = 0; y < out.height; ++y) {
+            const auto sy = std::min<unsigned>(source.height - 1, static_cast<unsigned>(y / factor));
+            int run_start = -1;
+            unsigned long run_color = 0;
+            auto flush = [&](int end) {
+                if (run_start >= 0)
+                    by_color[run_color].push_back({static_cast<short>(run_start), static_cast<short>(y),
+                                                   static_cast<unsigned short>(end - run_start), 1});
+                run_start = -1;
+            };
+            for (int x = 0; x < out.width; ++x) {
+                auto sx = std::min<unsigned>(source.width - 1, static_cast<unsigned>(x / factor));
+                if (mirror) sx = source.width - 1 - sx;  // the stored pictures look left
+                const auto pixel = source.pixels[static_cast<std::size_t>(sy) * source.width + sx];
+                if (pixel.alpha < 128) { flush(x); continue; }
+                const auto packed = visual_channel(pixel.red, visual->red_mask) |
+                                    visual_channel(pixel.green, visual->green_mask) |
+                                    visual_channel(pixel.blue, visual->blue_mask);
+                if (run_start >= 0 && packed != run_color) flush(x);
+                if (run_start < 0) { run_start = x; run_color = packed; }
+            }
+            flush(out.width);
+        }
+        for (auto& entry : by_color) out.groups.push_back({entry.first, std::move(entry.second)});
+        return out;
+    }
+
+    void prepare_full_sprites(const std::vector<Image>& units, const std::vector<Image>& blasts,
+                              const std::vector<Image>& walk, const std::vector<Image>& air) {
         Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
         if (!(visual->red_mask && visual->green_mask && visual->blue_mask))
             throw std::runtime_error("external images require a TrueColor X11 visual");
-        constexpr double factor = 0.62;
-        for (int facing = 0; facing < 2; ++facing)
-            for (int blink = 0; blink < 2; ++blink) {
-                const Image& source = frames[std::min<std::size_t>(static_cast<std::size_t>(blink), frames.size() - 1)];
-                FullSprite& out = full_unit_[facing][blink];
-                out.width = std::max(1, static_cast<int>(std::lround(source.width * factor)));
-                out.height = std::max(1, static_cast<int>(std::lround(source.height * factor)));
-                std::map<unsigned long, std::vector<XRectangle>> by_color;
-                for (int y = 0; y < out.height; ++y) {
-                    const auto sy = std::min<unsigned>(source.height - 1, static_cast<unsigned>(y / factor));
-                    int run_start = -1;
-                    unsigned long run_color = 0;
-                    auto flush = [&](int end) {
-                        if (run_start >= 0)
-                            by_color[run_color].push_back({static_cast<short>(run_start), static_cast<short>(y),
-                                                           static_cast<unsigned short>(end - run_start), 1});
-                        run_start = -1;
-                    };
-                    for (int x = 0; x < out.width; ++x) {
-                        auto sx = std::min<unsigned>(source.width - 1, static_cast<unsigned>(x / factor));
-                        if (facing > 0) sx = source.width - 1 - sx;  // the stored pictures look left
-                        const auto pixel = source.pixels[static_cast<std::size_t>(sy) * source.width + sx];
-                        if (pixel.alpha < 128) { flush(x); continue; }
-                        const auto packed = visual_channel(pixel.red, visual->red_mask) |
-                                            visual_channel(pixel.green, visual->green_mask) |
-                                            visual_channel(pixel.blue, visual->blue_mask);
-                        if (run_start >= 0 && packed != run_color) flush(x);
-                        if (run_start < 0) { run_start = x; run_color = packed; }
-                    }
-                    flush(out.width);
-                }
-                for (auto& entry : by_color) out.groups.push_back({entry.first, std::move(entry.second)});
-            }
-        full_unit_ready_ = true;
-        external_sprites_ = true;
+        if (!units.empty()) {
+            for (int facing = 0; facing < 2; ++facing)
+                for (int blink = 0; blink < 2; ++blink)
+                    full_unit_[facing][blink] =
+                        make_full(units[std::min<std::size_t>(static_cast<std::size_t>(blink), units.size() - 1)], 0.62, facing > 0);
+            full_unit_ready_ = true;
+        }
+        for (const auto& frame : blasts) full_blast_.push_back(make_full(frame, 1.0, false));
+        for (int facing = 0; facing < 2; ++facing) {
+            for (const auto& frame : walk) full_walk_[facing].push_back(make_full(frame, 0.62, facing > 0));
+            for (const auto& frame : air) full_air_[facing].push_back(make_full(frame, 0.62, facing > 0));
+        }
+        if (!units.empty() || !blasts.empty()) external_sprites_ = true;
     }
 
-    void full_unit(int facing, int blink, int x, int y) {
-        const FullSprite& s = full_unit_[facing > 0][blink ? 1 : 0];
+    // Draws per-colour runs centred on (x, y), scaled by `scale` (render only).
+    void draw_full(const FullSprite& s, int x, int y, double scale) {
         std::vector<XRectangle> moved;
         for (const auto& group : s.groups) {
-            moved = group.rects;
-            for (auto& r : moved) { r.x = static_cast<short>(r.x + x - s.width / 2); r.y = static_cast<short>(r.y + y - s.height / 2); }
+            moved.clear();
+            for (const auto& r : group.rects)
+                moved.push_back({static_cast<short>(x + std::lround((r.x - s.width / 2.0) * scale)),
+                                 static_cast<short>(y + std::lround((r.y - s.height / 2.0) * scale)),
+                                 static_cast<unsigned short>(std::max(1l, std::lround(r.width * scale))),
+                                 static_cast<unsigned short>(std::max(1l, std::lround(r.height * scale)))});
             XSetForeground(display_, gc_, group.color);
             XFillRectangles(display_, frame_, gc_, moved.data(), static_cast<int>(moved.size()));
         }
     }
+
+    void full_unit(int facing, int blink, int x, int y) { draw_full(full_unit_[facing > 0][blink ? 1 : 0], x, y, 1.0); }
 
     void prepare_background(const Image& source, BackgroundMode mode) {
         const int screen = DefaultScreen(display_);
@@ -539,8 +560,19 @@ private:
             const auto team_color = palette_.teams[u.team];
             const bool blink = (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0;
             if (full_unit_ready_) {
-                full_unit(u.facing, blink, x, y);
-                rect(frame_, team_color, x - 6, y + 11, 12, 2);  // team marker under the picture
+                const int sprite_y = y - 11;  // feet rest on the ground line
+                if (last_unit_x_.size() != units.size()) last_unit_x_.assign(units.size(), -1e9);
+                const bool moved = last_unit_x_[i] > -1e8 && std::fabs(u.position.x - last_unit_x_[i]) > 0.01;
+                const auto& walk = full_walk_[u.facing > 0];
+                const auto& air = full_air_[u.facing > 0];
+                if (!u.grounded && !air.empty())
+                    draw_full(air[static_cast<std::size_t>(match.tick() / 4) % air.size()], x, sprite_y, 1.0);
+                else if (moved && !walk.empty())
+                    draw_full(walk[static_cast<std::size_t>(static_cast<int>(std::fabs(u.position.x)) / 2) % walk.size()], x, sprite_y, 1.0);
+                else
+                    full_unit(u.facing, blink, x, sprite_y);
+                last_unit_x_[i] = u.position.x;
+                rect(frame_, team_color, x - 6, y + 3, 12, 2);  // team marker under the picture
             } else {
                 sprite(sprites_.unit_sprite(u.facing, blink), x, y, team_color, shades_[u.team], 1);
             }
@@ -584,6 +616,12 @@ private:
                        wy(blast.position.y + std::sin(angle) * reach - blast.radius * 0.5 * progress), puff);
             }
             const int phase = std::min(3, (19 - blast.ticks) / 5);
+            if (!full_blast_.empty()) {
+                const auto& frame = full_blast_[std::min<std::size_t>(full_blast_.size() - 1,
+                                                  static_cast<std::size_t>((19 - blast.ticks) * full_blast_.size() / 19))];
+                draw_full(frame, wx(blast.position.x), wy(blast.position.y), std::max(0.4, blast.radius * 2.2 / frame.width));
+                continue;
+            }
             sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
                    std::max(1, static_cast<int>(blast.radius / 7)));
         }
@@ -1037,9 +1075,9 @@ private:
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
-    struct ColorRuns { unsigned long color; std::vector<XRectangle> rects; };
-    struct FullSprite { int width = 0, height = 0; std::vector<ColorRuns> groups; };
     FullSprite full_unit_[2][2];
+    std::vector<FullSprite> full_blast_, full_walk_[2], full_air_[2];
+    std::vector<double> last_unit_x_;
     bool full_unit_ready_ = false;
     bool external_sprites_ = false;
     SpriteSet sprites_ = SpriteSet::builtin();
