@@ -183,6 +183,27 @@ int main() {
             check(read_resource_manifest(hold).gfx_holds.at("shell") == 672, "weapon pose manifest key");
             std::istringstream soil("image.soil = DATA/Level/Art/SOIL.IMG\n");
             check(read_resource_manifest(soil).soil == "DATA/Level/Art/SOIL.IMG", "soil texture manifest key");
+            {   // smoke bank: a table of four 2x2 boxes with running end offsets, then one stream of 16 literals
+                std::string smoke = "SPR\x1a";
+                le(smoke, 0, 4); le(smoke, 0xc008, 2); le(smoke, 2, 2);
+                smoke += std::string("\x10\x20\x30\xc0\xb0\xa0", 6);
+                le(smoke, 1, 2);
+                smoke += std::string(6, '\0');
+                for (std::uint32_t end = 4; end <= 16; end += 4) {
+                    le(smoke, 0, 2); le(smoke, 0, 2); le(smoke, 2, 2); le(smoke, 2, 2); le(smoke, end, 4);
+                }
+                smoke += std::string("\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x80\x00", 18);
+                std::string container = "DIR\x1a";
+                le(container, 0, 4); le(container, static_cast<std::uint32_t>(12 + smoke.size()), 4);
+                container += smoke;
+                std::istringstream in(container);
+                const auto frames = decode_smoke_bank(in, 0);
+                check(frames.size() == 4 && frames[0].width == 2 && frames[3].height == 2, "smoke bank frame list");
+                std::istringstream not_smoke(container);
+                reject([&] { decode_smoke_bank(not_smoke, 1); }, "missing smoke bank rejected");
+                std::istringstream key("gfx.smoke_bank = 760\n");
+                check(read_resource_manifest(key).gfx_smoke_bank == 760, "smoke bank manifest key");
+            }
             std::istringstream bad("gfx.unit_bank = x\n");
             reject([&] { read_resource_manifest(bad); }, "bad bank number rejected");
         }

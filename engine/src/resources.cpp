@@ -273,6 +273,77 @@ std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank) {
     throw std::runtime_error("unrecognised sprite bank layout");
 }
 
+// Smoke banks (`smklt*`, `smkdrk*`): their frame table is a list of boxes (x0, y0, x1, y1, running end offset
+// in the decoded stream), and from the middle of the animation the stream start sits a few pixels before the
+// recorded offset. Every frame is aligned so that the round puff comes out left-right symmetric.
+std::vector<Image> decode_smoke_bank(std::istream& input, unsigned bank) {
+    Bytes bytes(input);
+    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a sprite container");
+    const std::size_t table_end = bytes.little(8, 4);
+    if (table_end > bytes.size()) throw std::runtime_error("invalid sprite container");
+    std::size_t start = 0, found = 0;
+    bool have = false;
+    for (std::size_t pos = 12; pos + 4 <= table_end; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) {
+            if (found++ == bank) { start = pos; have = true; break; }
+        }
+    if (!have) throw std::runtime_error("sprite bank not found");
+    std::size_t limit = table_end;
+    for (std::size_t pos = start + 4; pos + 4 <= table_end; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
+    const unsigned colors = bytes.little(start + 10, 2);
+    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
+    std::array<Pixel, 256> palette{};
+    for (unsigned i = 0; i < colors && i < 255; ++i)
+        palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
+    for (std::size_t table = base + 8; table < base + 80; ++table) {
+        std::vector<std::array<unsigned, 5>> boxes;
+        std::size_t previous_end = 0;
+        for (std::size_t at = table; at + 12 <= limit; at += 12) {
+            const unsigned x0 = bytes.little(at, 2), y0 = bytes.little(at + 2, 2), x1 = bytes.little(at + 4, 2),
+                           y1 = bytes.little(at + 6, 2), end = bytes.little(at + 8, 4);
+            if (x1 <= x0 || y1 <= y0 || x1 > 256 || y1 > 256) break;
+            if (end - previous_end != (x1 - x0) * (y1 - y0) || end <= previous_end) break;
+            boxes.push_back({x0, y0, x1, y1, end});
+            previous_end = end;
+        }
+        if (boxes.size() < 4) continue;
+        const std::size_t after = table + 12 * boxes.size();
+        for (std::size_t gap = 0; gap <= 16; ++gap) {
+            const auto probe = lz_stream(bytes, after + gap, limit);
+            if (!probe.ok || probe.data.size() < previous_end || probe.data.size() > previous_end + 40 || limit - probe.end > 16)
+                continue;
+            std::vector<Image> frames;
+            std::size_t before = 0;
+            for (const auto& box : boxes) {
+                const unsigned width = box[2] - box[0], height = box[3] - box[1];
+                std::size_t best_start = before, best_score = ~std::size_t{0};
+                for (std::size_t back = 0; back <= std::min<std::size_t>(width, 8) && back <= before; ++back) {
+                    const std::size_t at = before - back;
+                    std::size_t score = 0;
+                    for (unsigned y = 0; y < height; ++y)
+                        for (unsigned x = 0; x < width / 2; ++x) {
+                            const auto left = at + y * width + x, right = at + y * width + width - 1 - x;
+                            const bool a = left < probe.data.size() && probe.data[left], b = right < probe.data.size() && probe.data[right];
+                            score += a != b;
+                        }
+                    if (score < best_score) { best_score = score; best_start = at; }
+                }
+                Image image;
+                image.width = width;
+                image.height = height;
+                image.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
+                for (std::size_t i = 0; i < image.pixels.size() && best_start + i < probe.data.size(); ++i)
+                    if (probe.data[best_start + i]) image.pixels[i] = palette[probe.data[best_start + i]];
+                frames.push_back(std::move(image));
+                before = box[4];
+            }
+            return frames;
+        }
+    }
+    throw std::runtime_error("unrecognised smoke bank layout");
+}
+
 Image decode_picture(std::istream& input) {
     char magic[2] = {};
     input.read(magic, 2);
@@ -442,8 +513,10 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             table[name] = std::stoi(value);
             continue;
         }
-        if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank") {
+        if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank" ||
+            key == "gfx.smoke_bank") {
             int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
+                        key == "gfx.smoke_bank" ? manifest.gfx_smoke_bank :
                         key == "gfx.walk_bank" ? manifest.gfx_walk_bank : manifest.gfx_air_bank;
             if (bank >= 0 || value.empty() || value.size() > 4 ||
                 value.find_first_not_of("0123456789") != std::string::npos)
@@ -545,6 +618,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
         pack.blast_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_blast_bank));
+    }
+    if (!manifest.gfx_dir.empty() && manifest.gfx_smoke_bank >= 0) {
+        auto file = open(manifest.gfx_dir);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+        pack.smoke_frames = decode_smoke_bank(*file, static_cast<unsigned>(manifest.gfx_smoke_bank));
     }
     if (!manifest.soil.empty()) {
         auto file = open(manifest.soil);

@@ -33,6 +33,8 @@ Image decode_picture(std::istream& input);         // by magic: packed picture o
 // order) into one composited picture per frame. Index 0 is transparent. Throws when the bank is
 // missing or its layout is not recognised.
 std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank);
+// Smoke banks list their frames as boxes with running end offsets; frames come out as the box picture only.
+std::vector<Image> decode_smoke_bank(std::istream& input, unsigned bank);
 void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 
@@ -54,6 +56,7 @@ struct ResourceManifest {
     std::map<std::string, int> gfx_shots;  // `gfx.shot.<weapon name, lower case, _>` = bank
     int gfx_walk_bank = -1;    // walking cycle (`gfx.walk_bank`)
     int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
+    int gfx_smoke_bank = -1;   // bank of smoke puff frames (`gfx.smoke_bank`)
     int gfx_blast_bank = -1;   // bank whose frames are an explosion animation (`gfx.blast_bank`)
 };
 
@@ -69,6 +72,7 @@ struct ResourcePack {
     std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
     std::vector<Image> walk_frames, air_frames;
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
+    std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
 };
 

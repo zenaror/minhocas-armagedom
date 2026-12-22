@@ -109,6 +109,7 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
+        for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) prepare_soil(*resources.soil);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
@@ -676,6 +677,19 @@ private:
             // Own smoke effect (render only): pale puffs drift outward from the blast centre and shrink away.
             const double progress = (19 - blast.ticks) / 18.0;
             const int puff = std::max(2, static_cast<int>(blast.radius * 0.34 * (1.1 - 0.6 * progress)));
+            if (!full_smoke_.empty()) {
+                // Local smoke pictures: puffs rise from the blast, each one a little further along the animation.
+                const std::size_t usable = std::min<std::size_t>(full_smoke_.size(), 19);
+                for (int k = 0; k < 6; ++k) {
+                    const double along = std::min(1.0, progress * (0.8 + 0.1 * k));
+                    const auto& puff_frame = full_smoke_[std::min(usable - 1, static_cast<std::size_t>(along * usable))];
+                    const double angle = k * 1.047 + std::fmod(blast.position.x * 0.013, 6.283);
+                    const double reach = blast.radius * (0.1 + 0.5 * progress) * (0.5 + 0.1 * k);
+                    draw_full(puff_frame, wx(blast.position.x + std::cos(angle) * reach),
+                              wy(blast.position.y + std::sin(angle) * reach - blast.radius * 0.6 * progress),
+                              std::max(0.5, blast.radius * 0.06));
+                }
+            } else
             for (int k = 0; k < 14; ++k) {
                 const double angle = k * 0.4488 + std::fmod(blast.position.x * 0.013, 6.283);
                 const double reach = blast.radius * (0.2 + 0.75 * progress) * (0.45 + 0.11 * (k % 5));
@@ -1146,7 +1160,7 @@ private:
     FullSprite full_unit_[2][2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
-    std::vector<FullSprite> full_blast_, full_walk_[2], full_air_[2];
+    std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
     std::vector<double> last_unit_x_;
     bool full_unit_ready_ = false;
     bool external_sprites_ = false;

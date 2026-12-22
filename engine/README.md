@@ -202,6 +202,7 @@ redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada 
 
 - `gfx.dir` — contêiner de sprites (`DIR`/`SPR`), com `gfx.unit_bank` (repouso; o banco seguinte, de olhar para cima, é usado ao
   mirar), `gfx.walk_bank`, `gfx.air_bank`, `gfx.blast_bank`;
+- `gfx.smoke_bank` — banco de fumaça (`smklt50`, índice 760 na instalação testada): bolas de fumaça sobre as explosões;
 - `gfx.shot.<arma>` — banco do projétil, pelo nome da arma em minúsculas com `_` (ex.: `gfx.shot.mortar`);
 - `gfx.hold.<arma>` — pose com a arma na mão, quadro escolhido pelo ângulo de mira;
 - `image.soil` — textura repetida sobre o solo; `image.background`, `image.sprites`, `sound.*`, `music.ingame` como antes.

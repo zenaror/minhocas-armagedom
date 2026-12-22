@@ -115,3 +115,8 @@ no 759 são 13. Os primeiros quadros saem como bolas de fumaça corretas na pale
 menos esses quadros tem geometria diferente (ainda não decifrada). Por isso o leitor segue rejeitando esses bancos e o motor usa a fumaça própria.
 Hipóteses já descartadas para os quadros partidos da fumaça: (1) outra largura entre os divisores da área (nenhuma dá uma bola limpa); (2) quadros como
 deltas sobre o anterior (0 = manter) — o resultado continua partido. Falta descobrir a ordem real dos pixels desses quadros.
+
+Fumaça (22/12, fecho): os quadros do meio saíam partidos porque o início dos dados fica alguns pixels antes do deslocamento da tabela
+(a diferença cresce no meio da animação). `decode_smoke_bank` alinha cada quadro pela simetria esquerda-direita (bolas de fumaça são
+simétricas) e o banco 760 (`smklt50`) sai com 19 bolas limpas mais fragmentos finais; chave `gfx.smoke_bank`. O banco 759 (`smklt25`)
+ainda não alinha por esse critério e os de fumaça escura (763–765) não foram testados; sem a chave vale a fumaça própria.
