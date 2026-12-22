@@ -107,3 +107,9 @@ Bancos de fumaça (`smklt25/50/75/100`, 759–765 e 769; 22/12): o início dos d
 registros de quadro; no 760, 340) e o fluxo decodifica (2858 e 4087 bytes), mas a tabela de camadas tem outro formato: o cabeçalho
 traz 44×44 e uma contagem de 28, e as 14 entradas de 12 bytes que se leem somam 2028 pixels contra 2858 decodificados. O leitor
 rejeita esses bancos de propósito. O motor mantém a fumaça própria (puffs desenhados), então nada depende deles.
+
+Bancos de fumaça, segunda leitura (22/12): a tabela que o leitor rejeitava é uma lista de quadros, não de camadas. Cada registro de 12 bytes é
+`x0,y0,x1,y1` (u16) e um u32 com o deslocamento FINAL do quadro no fluxo decodificado (somas acumuladas das áreas: 120, 240, 372…);
+a tabela começa 18–19 bytes após o fim dos registros de quadro e os dados vêm logo depois. No banco 760 são 26 quadros (4076 de 4087 bytes),
+no 759 são 13. Os primeiros quadros saem como bolas de fumaça corretas na paleta do banco; os do meio saem partidos, então a caixa de pelo
+menos esses quadros tem geometria diferente (ainda não decifrada). Por isso o leitor segue rejeitando esses bancos e o motor usa a fumaça própria.
