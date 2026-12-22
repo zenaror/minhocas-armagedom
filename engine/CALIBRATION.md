@@ -1111,3 +1111,7 @@ com a rotina e segue como estava.
 A primeira execução da bomba de fragmentação não disparou (gravação instável); a segunda sim. Os fragmentos da bomba usam o
 mesmo tipo `fragment` da banana (GOG r60) e do meteoro, então corrigir só a bomba pede um tipo de filho próprio, o que
 renumera a enumeração de armas e as fitas: fica como diferença registrada, candidata a regras futuras com migração de fitas.
+
+Terceira rodada (22/12): índices 22, 25 e 26 com os ids estimados 34, 38 e 39 não dispararam (nenhuma linha `fires`, 0 chamadas
+de cratera). Os ids reais desses índices seguem desconhecidos; o míssil guiado exige alvo por cursor e também não foi remedido.
+Continuam como diferenças sem medida.
