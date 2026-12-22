@@ -97,6 +97,10 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
     if (rules >= 15 && weapon == Weapon::charge) base = 50.0;
     if (rules >= 16 && weapon == Weapon::mortar) base = 36.0;
     if (rules >= 17 && weapon == Weapon::fragment) base = 40.0;
+    // Rules 19: reference captures of the dash weapon (blast 2423 px, 49 x 61 bbox, disc ~28 px) and the
+    // rapid-fire gun (about 370 px per pellet, ~11 px) put their radii at 30 and 10.
+    if (rules >= 19 && weapon == Weapon::kamikaze) base = 30.0;
+    if (rules >= 19 && (weapon == Weapon::uzi || weapon == Weapon::minigun)) base = 10.0;
     return radius_for(rules, base);
 }
 
@@ -438,7 +442,10 @@ void Match::fire(double power) {
 
 void Match::detonate(Vec2 position, Weapon weapon) {
     const auto spec = weapon_spec(weapon);
-    const double radius = radius_for(config_.rules_version, spec.radius);
+    // Rules 19: the blast uses shot_radius, so the per-weapon overrides of rules 15-17 reach the real crater
+    // (rules 15-18 applied them only to the AI's scoring, a defect kept frozen for the old tapes).
+    const double radius = config_.rules_version >= 19 ? shot_radius(weapon, config_.rules_version)
+                                                      : radius_for(config_.rules_version, spec.radius);
     terrain_.carve(position, radius);
     emit(EventKind::explosion, position, weapon, static_cast<int>(radius));
     for (auto& unit : units_) {

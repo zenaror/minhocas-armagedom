@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 18;
+constexpr std::uint16_t current_rules_version = 19;
 
 struct Vec2 {
     double x = 0.0;
@@ -213,6 +213,7 @@ private:
     void damage_unit(Unit& unit, Weapon weapon, int amount, double push);
     void shoot(const WeaponDef& def, Weapon weapon);
     std::uint32_t random();
+    double arsenal_radius(Weapon weapon, const WeaponDef& def) const;
     void reset_ai_search();
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;

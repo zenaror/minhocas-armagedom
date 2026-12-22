@@ -79,6 +79,11 @@ bool weapon_steered(Weapon weapon) {
     return weapon == Weapon::missile || weapon_def(weapon).kind == Behaviour::steered;
 }
 
+double Match::arsenal_radius(Weapon weapon, const WeaponDef& def) const {
+    return config_.rules_version >= 19 ? shot_radius(weapon, config_.rules_version)
+                                       : radius_for(config_.rules_version, def.radius);
+}
+
 std::uint32_t Match::random() { return random_word(rng_); }
 
 void Terrain::fill_rect(int x0, int y0, int x1, int y1) {
@@ -120,7 +125,7 @@ void Match::damage_unit(Unit& unit, Weapon weapon, int amount, double push) {
 // Hitscan: each pellet walks the aim line (with spread) until terrain or another unit stops it.
 void Match::shoot(const WeaponDef& def, Weapon weapon) {
     const auto& shooter = units_[active_];
-    const double pellet_radius = radius_for(config_.rules_version, def.radius);
+    const double pellet_radius = arsenal_radius(weapon, def);
     for (int i = 0; i < def.count; ++i) {
         const double jitter = def.spread * ((random() % 2001) / 1000.0 - 1.0);
         const double angle = shooter.angle * pi / 180.0 + jitter;
@@ -173,7 +178,7 @@ void Match::use_arsenal(const Input& input) {
             break;
         }
         const Vec2 center{u.position.x + dir.x * def.speed, u.position.y + dir.y * def.speed};
-        const double blast = radius_for(config_.rules_version, def.radius);
+        const double blast = arsenal_radius(weapon_, def);
         if (blast > 0) {
             terrain_.carve(center, blast);
             emit(EventKind::explosion, center, weapon_, static_cast<int>(blast));
@@ -211,7 +216,7 @@ void Match::use_arsenal(const Input& input) {
         } else {
             const double step = 6.0;
             const double reach = def.speed;
-            const double blast = radius_for(config_.rules_version, def.radius);
+            const double blast = arsenal_radius(weapon_, def);
             const Vec2 d = weapon_ == Weapon::drill ? Vec2{0.0, 1.0} : dir;
             for (double s = 8.0; s < reach; s += step) terrain_.carve({u.position.x + d.x * s, u.position.y + d.y * s}, blast);
             emit(EventKind::explosion, u.position, weapon_, static_cast<int>(blast));

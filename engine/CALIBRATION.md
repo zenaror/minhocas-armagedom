@@ -933,3 +933,21 @@ por cinco bananas ele dá cerca de 5 066 px cada, um raio equivalente de pelo me
 do GOG (1920 de largura). O motor divide a banana em 5 filhos de raio base 40 (`fragment`): dentro
 do limite, diferença aceita com tolerância de ±40 % do raio. As demais armas novas seguem como
 valores de projeto sem calibração.
+
+## Regras 19: defeito do raio real e armas medidas em lote (`s130`–`s137`)
+
+Defeito encontrado: `Match::detonate` usava `radius_for(regras, weapon_spec.radius)` e ignorava
+`shot_radius`; as trocas de raio das regras 15 (carga 50), 16 (morteiro 36) e 17 (fragmento 40) só
+chegavam à pontuação da IA, não à cratera real. As regras 1–18 ficam congeladas com esse
+comportamento (as fitas antigas não são recalculadas). Nas regras 19 a explosão usa `shot_radius`,
+e os raios das armas do arsenal (tiros, soco, ferramentas de terreno) também.
+
+Capturas no Wine com o mesmo método da banana (entrada do esquema reescrita, id forjado):
+
+| Arma (id forjado, entrada do esquema) | Resultado no GOG | Motor (regras 19) |
+| --- | --- | --- |
+| Kamikaze (18, 18) | `fires Kamikaze`; 7 657 px removidos: explosão de 2 423 px (49 × 61, disco ~28 px) e túnel de dois remendos de 19 px de altura | raio base 30 (era 90) |
+| Escopeta (11, 9) | `fires Shotgun`; 857 px em dois tiros (44 × 32), ~430 px cada, raio ~12 | 12 (mantido) |
+| Metralhadora de mão (13, 10) | `fires Uzi`; 3 671 px, remendos de 2 170 e 1 202 px, ~370 px por tiro, raio ~11 | 10 (era 8); metralhadora giratória 10 |
+| Soco de fogo (16, 16), soco espiritual (17, 17), arco (15, 12) | disparam (`fires Fire Punch`, `Dragon Ball`, `Longbow`) mas a mira padrão aponta para o céu: 0 px, sem medida de raio | valores de projeto |
+| Machado (9, 20), pistola (12, 8) | nenhuma linha `fires`: id/entrada não corresponde ou a seleção reverteu para a bazuca | valores de projeto |
