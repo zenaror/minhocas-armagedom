@@ -102,3 +102,8 @@ Git ou na OMM): 6859 procedimentos reconhecidos, 6329 com corpo exportado, 1 fal
 `0x4bbf30`), 10460 strings no inventário, 556 funções com literais de texto. Os arquivos `pseudo/functions/<endereço>.c` e
 `functions.tsv` (endereço, linhas, chamadas, strings) servem de consulta por texto nas comparações com o GOG. As funções
 `0x495590` e `0x53d0e0` citam nomes de armas. O motor continua com código e conteúdo próprios; o mapa só orienta calibração.
+
+Bancos de fumaça (`smklt25/50/75/100`, 759–765 e 769; 22/12): o início dos dados foi localizado (no banco 759, 183 bytes após o fim dos
+registros de quadro; no 760, 340) e o fluxo decodifica (2858 e 4087 bytes), mas a tabela de camadas tem outro formato: o cabeçalho
+traz 44×44 e uma contagem de 28, e as 14 entradas de 12 bytes que se leem somam 2028 pixels contra 2858 decodificados. O leitor
+rejeita esses bancos de propósito. O motor mantém a fumaça própria (puffs desenhados), então nada depende deles.
