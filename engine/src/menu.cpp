@@ -146,7 +146,11 @@ MenuResult Menu::confirm() {
             return {config, false, std::nullopt};
         }
         case 1: show(MenuPage::custom); break;
-        case 2: return {practice(next_seed()), false, std::nullopt};
+        case 2: {
+            Config config = practice(next_seed());
+            config.arena = static_cast<Arena>(config.seed % 5);  // training varies the terrain too
+            return {config, false, std::nullopt};
+        }
         case 3: show(MenuPage::challenges); break;
         case 4:
             if (!replays_.empty()) show(MenuPage::replays);
