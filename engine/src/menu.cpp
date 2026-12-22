@@ -40,12 +40,12 @@ constexpr ChallengeSpec locked_specs[] = {
      static_cast<int>(Weapon::mortar) + 1},
 };
 constexpr ChallengeSpec clean_specs[] = {
-    {"Clean run", "Two targets / six turns / hills / keep your units unharmed", 521, Arena::rolling, 6, 2, 0, 1},
-    {"Careful caverns", "Two targets / seven turns / caverns / keep your units unharmed", 557, Arena::caverns, 7, 2, 0, 1},
+    {"Clean run", "Two targets / six turns / hills / no damage taken", 521, Arena::rolling, 6, 2, 0, 1},
+    {"Careful caverns", "Two targets / seven turns / caverns / no damage taken", 557, Arena::caverns, 7, 2, 0, 1},
 };
 constexpr ChallengeSpec escort_specs[] = {
-    {"Escort duty", "Two targets / eight turns / islands / keep your first unit alive", 611, Arena::islands, 8, 3, 0, 2},
-    {"Lone guard", "Three targets / nine turns / caverns / keep your first unit alive", 647, Arena::caverns, 9, 3, 0, 2},
+    {"Escort duty", "Two targets / eight turns / islands / guard unit 1", 611, Arena::islands, 8, 3, 0, 2},
+    {"Lone guard", "Three targets / nine turns / caverns / guard unit 1", 647, Arena::caverns, 9, 3, 0, 2},
 };
 constexpr std::size_t escort_count = sizeof(escort_specs) / sizeof(escort_specs[0]);
 constexpr std::size_t clean_count = sizeof(clean_specs) / sizeof(clean_specs[0]);

@@ -38,6 +38,7 @@ constexpr int screen_width = world_width;
 constexpr int screen_height = world_height + 72;
 constexpr int offset_y = 72;
 constexpr double pi = 3.14159265358979323846;
+constexpr std::size_t menu_visible = 7;  // rows that fit above the footer; longer pages scroll with the focus
 constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
 
 struct Palette {
@@ -407,8 +408,9 @@ private:
                               (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : "Choose a challenge"))));
         text(palette_.muted, menu_left, 80, section);
         const auto& entries = menu_.entries();
-        for (std::size_t i = 0; i < entries.size(); ++i) {
-            const int y = menu_top + static_cast<int>(i) * menu_row;
+        const std::size_t first = menu_first_row();
+        for (std::size_t i = first; i < entries.size() && i < first + menu_visible; ++i) {
+            const int y = menu_top + static_cast<int>(i - first) * menu_row;
             const bool selected = i == menu_.focused();
             rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
             if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
@@ -425,6 +427,12 @@ private:
         if (default_font_) XSetFont(display_, gc_, default_font_->fid);
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
+    }
+
+    std::size_t menu_first_row() const {
+        const std::size_t count = menu_.entries().size();
+        if (count <= menu_visible) return 0;
+        return std::min(menu_.focused() >= menu_visible ? menu_.focused() - menu_visible + 1 : std::size_t{0}, count - menu_visible);
     }
 
     void draw() {
@@ -625,8 +633,9 @@ private:
     }
 
     void menu_pointer(int x, int y, bool click) {
-        if (x < menu_left || x >= menu_left + menu_width || y < menu_top) return;
-        const auto row = static_cast<std::size_t>((y - menu_top) / menu_row);
+        if (x < menu_left || x >= menu_left + menu_width || y < menu_top ||
+            static_cast<std::size_t>((y - menu_top) / menu_row) >= menu_visible) return;
+        const auto row = menu_first_row() + static_cast<std::size_t>((y - menu_top) / menu_row);
         if (row >= menu_.entries().size() || (y - menu_top) % menu_row >= menu_row - 6) return;
         menu_.focus(row);
         if (click) {
