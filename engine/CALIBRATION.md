@@ -1016,3 +1016,9 @@ No Wine dispara "Mortar" e remove 721 px (remendo de 43x27, raio equivalente ~15
 anterior do morteiro (1516 px, 68x36, meio disco, ~34-36) é maior; esta rodada trata-se de um impacto parcial
 (cratera mais rasa, terreno limitante), portanto só um limite inferior. Sem alteração: o raio do motor (36)
 continua dentro de ±40 % da melhor medida.
+
+## Investigação (22/12): terreno plano no Wine para o ataque aéreo e o míssil guiado
+
+A fita do laboratório (`.WAgame`) guarda só a semente do mapa e o esquema de armas; não há imagem, caminho de arquivo
+nem pasta de mapas customizados nos bytes inspecionados. Um terreno plano exigiria uma semente que o gere ou editar o
+jogo, o que não é feito. Conclusão: o ataque aéreo e o míssil guiado ficam com limite inferior e medida qualitativa.
