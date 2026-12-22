@@ -1066,3 +1066,10 @@ O motor (`Drill`, alcance 80 e raio base 14 na escala do motor/referência, pass
 contra 155 medidos) com ~28 px de largura (+27 % contra 22). Ambos dentro de ±40 %: sem mudança de regras.
 Com isso os índices 4, 22, 25 e 26 estão cobertos: 4 (fragmentação, medida antes), 22 (furadeira, acima), 25 e 26
 (utilitários, 0 px correto).
+
+## Golpes corpo a corpo no GOG (22/12): regras 27
+
+Fire Punch (idx 16, id 16), Dragon Ball (idx 17, id 17) e Battle Axe (idx 20, id 9) dispararam no Wine (logs "fires ...") e
+removeram 0 px de terreno. O motor escavava um disco de 36–60 px com esses golpes: fora de ±40 %. Regras 27: `firepunch`,
+`dragonball` e `axe` só atingem unidades (sem cratera nem clarão). Regras 1–26 ficam como estavam; os goldens r27 são novos.
+Comparação visual local lado a lado (GOG no Wine × motor com recursos opcionais) feita só para uso do desenvolvedor, sem commit.

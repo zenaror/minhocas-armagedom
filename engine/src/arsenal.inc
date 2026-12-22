@@ -133,7 +133,11 @@ void Match::use_arsenal(const Input& input) {
         }
         const Vec2 center{u.position.x + dir.x * def.speed, u.position.y + dir.y * def.speed};
         const double blast = arsenal_radius(weapon_, def);
-        if (blast > 0) {
+        // Rules 27: the reference fire punch, dragon ball and battle axe removed 0 px of terrain (lab runs 183-185);
+        // they only strike units, so they no longer carve or flash.
+        const bool strikes_only = config_.rules_version >= 27 &&
+            (weapon_ == Weapon::firepunch || weapon_ == Weapon::dragonball || weapon_ == Weapon::axe);
+        if (blast > 0 && !strikes_only) {
             terrain_.carve(center, blast);
             emit(EventKind::explosion, center, weapon_, static_cast<int>(blast));
             blasts_.push_back({center, blast, 10});
