@@ -98,7 +98,7 @@ void Menu::adjust(int direction) {
     case 0: custom_.teams = cycle(custom_.teams, 2, 6, direction); break;
     case 1: custom_.units_per_team = cycle(custom_.units_per_team, 1, 4, direction); break;
     case 2: custom_.ai_opponents = !custom_.ai_opponents; break;
-    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, 2, direction)); break;
+    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, 4, direction)); break;
     case 4: custom_.seed = next_seed(); break;
     default: break;
     }
@@ -111,7 +111,7 @@ MenuResult Menu::confirm() {
         case 0: {
             Config config;
             config.seed = next_seed();
-            config.arena = static_cast<Arena>(config.seed % 3);
+            config.arena = static_cast<Arena>(config.seed % 5);
             return {config, false, std::nullopt};
         }
         case 1: show(MenuPage::custom); break;

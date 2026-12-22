@@ -199,6 +199,8 @@ const char* arena_name(Arena arena) {
     case Arena::rolling: return "Rolling";
     case Arena::basin: return "Basin";
     case Arena::ridges: return "Ridges";
+    case Arena::islands: return "Islands";
+    case Arena::caverns: return "Caverns";
     }
     return "Unknown";
 }
@@ -214,6 +216,51 @@ const char* mode_name(MatchMode mode) {
 
 Terrain::Terrain(std::uint32_t seed, Arena arena)
     : cells_(world_width * world_height, 0) {
+    if (arena == Arena::islands || arena == Arena::caverns) {
+        // Own generators: floating masses (islands) or a slab with seeded tunnels (caverns).
+        cells_.assign(cells_.size(), 0);
+        if (arena == Arena::islands) {
+            const int count = 5 + static_cast<int>(random_word(seed) % 3);
+            for (int i = 0; i < count; ++i) {
+                const int cx = 80 + (world_width - 160) * i / (count - 1);
+                const int cy = 280 + static_cast<int>(random_word(seed) % 140);
+                const int rx = 70 + static_cast<int>(random_word(seed) % 50);
+                const int ry = 30 + static_cast<int>(random_word(seed) % 30);
+                for (int y = cy - ry; y <= cy + ry * 2; ++y)
+                    for (int x = cx - rx; x <= cx + rx; ++x) {
+                        if (x < 0 || x >= world_width || y < 0 || y >= world_height - 12) continue;
+                        const double nx = (x - cx) / static_cast<double>(rx);
+                        const double ny = y < cy ? (y - cy) / static_cast<double>(ry)
+                                                 : (y - cy) / static_cast<double>(ry * 2);
+                        if (nx * nx + ny * ny <= 1.0) cells_[y * world_width + x] = 1;
+                    }
+            }
+        } else {
+            for (int y = 200; y < world_height - 12; ++y)
+                for (int x = 0; x < world_width; ++x) cells_[y * world_width + x] = 1;
+            const int tunnels = 6 + static_cast<int>(random_word(seed) % 4);
+            for (int i = 0; i < tunnels; ++i) {
+                double px = static_cast<double>(random_word(seed) % world_width);
+                double py = 260.0 + static_cast<double>(random_word(seed) % 200);
+                const double radius = 18.0 + static_cast<double>(random_word(seed) % 14);
+                const double heading = (static_cast<double>(random_word(seed) % 628)) / 100.0;
+                for (int step = 0; step < 60; ++step) {
+                    px += std::cos(heading + 0.05 * step) * 9.0;
+                    py += std::sin(heading + 0.05 * step) * 6.0;
+                    const int x0 = static_cast<int>(px - radius), x1 = static_cast<int>(px + radius);
+                    const int y0 = static_cast<int>(py - radius), y1 = static_cast<int>(py + radius);
+                    for (int y = y0; y <= y1; ++y)
+                        for (int x = x0; x <= x1; ++x) {
+                            if (x < 0 || x >= world_width || y < 200 || y >= world_height - 12) continue;
+                            const double dx = x - px, dy = y - py;
+                            if (dx * dx + dy * dy <= radius * radius) cells_[y * world_width + x] = 0;
+                        }
+                }
+            }
+            // keep a solid roof-less top so units can stand on the upper surface
+        }
+        return;
+    }
     // Sparse seeded control points give each arena a unique, gentle profile.
     constexpr int spacing = 80;
     int left = 310 + static_cast<int>(random_word(seed) % 100);
@@ -291,7 +338,7 @@ void validate_match_config(const Config& config) {
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
     if (config.rules_version < 1 || config.rules_version > current_rules_version)
         throw std::invalid_argument("unsupported simulation rules");
-    if (config.arena < Arena::rolling || config.arena > Arena::ridges ||
+    if (config.arena < Arena::rolling || config.arena > Arena::caverns ||
         config.mode < MatchMode::skirmish || config.mode > MatchMode::challenge)
         throw std::invalid_argument("invalid arena or match mode");
     if (config.mode != MatchMode::skirmish &&

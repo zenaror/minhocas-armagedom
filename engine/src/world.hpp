@@ -17,7 +17,7 @@ struct Vec2 {
     double y = 0.0;
 };
 
-enum class Arena { rolling, basin, ridges };
+enum class Arena { rolling, basin, ridges, islands, caverns };
 enum class MatchMode { skirmish, practice, challenge };
 const char* arena_name(Arena arena);
 const char* mode_name(MatchMode mode);

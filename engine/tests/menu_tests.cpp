@@ -34,6 +34,18 @@ int main() {
         Terrain original(123), basin(123, Arena::basin), ridges(123, Arena::ridges);
         check(original.cells() != basin.cells() && original.cells() != ridges.cells() &&
               basin.cells() != ridges.cells(), "arena styles differ");
+        Terrain islands(123, Arena::islands), caverns(123, Arena::caverns);
+        check(islands.cells() != original.cells() && caverns.cells() != original.cells() &&
+              islands.cells() != caverns.cells(), "new arena styles differ");
+        for (Arena style : {Arena::islands, Arena::caverns}) {
+            Config config;
+            config.seed = 9; config.teams = 2; config.units_per_team = 2; config.arena = style;
+            Match first(config), second(config);
+            for (int i = 0; i < 900; ++i) { first.step(Input{}); second.step(Input{}); }
+            check(first.state_hash() == second.state_hash(), "new arena deterministic");
+            for (const auto& unit : first.units())
+                check(unit.position.y >= 0 && unit.position.y < world_height + 200, "units stay in world");
+        }
         menu.press(MenuKey::back);
         check(menu.page() == MenuPage::home, "back returns home");
         const auto training = menu.activate(2);
