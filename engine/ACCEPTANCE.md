@@ -78,3 +78,6 @@ Regras 22: desafios com arma travada (`Config::weapon_lock`, gravado na fita); d
 
 Regras 23: objetivo de desafio "sem dano às suas unidades" (`Config::objective`, gravado na fita); dois desafios novos
 ("Clean run", "Careful caverns"), 10 no total. CTest 25/25 com 27 goldens r23.
+
+Regras 24: o maçarico passa a base 27 (medida no Wine: remendo de 108x59, 3864 px). Medidas extras desta rodada:
+granada com 3 s (dentro da tolerância), mina (-12 %, dentro). CTest 26/26 com 27 goldens r24.

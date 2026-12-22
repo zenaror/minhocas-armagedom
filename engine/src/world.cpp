@@ -104,6 +104,8 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
     // Rules 20: a reference pistol shot and a reference chain-gun burst each removed 51 px (10 x 8 bbox),
     // a disc of about 4 px: the single-pellet guns drop to 4 (the rapid-fire reference stays at 10).
     if (rules >= 20 && (weapon == Weapon::handgun || weapon == Weapon::minigun)) base = 4.0;
+    // Rules 24: a reference blow torch removed 3864 px, its widest patch 108 x 59 (~27 px half-height).
+    if (rules >= 24 && weapon == Weapon::blowtorch) base = 27.0;
     return radius_for(rules, base);
 }
 
