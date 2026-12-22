@@ -179,6 +179,8 @@ int main() {
             check(manifest.gfx_shots.size() == 2 && manifest.gfx_shots.at("mortar") == 52, "shot sprite manifest keys");
             std::istringstream bad_shot("gfx.shot.Bad Name = 3\n");
             reject([&] { read_resource_manifest(bad_shot); }, "bad shot name rejected");
+            std::istringstream soil("image.soil = DATA/Level/Art/SOIL.IMG\n");
+            check(read_resource_manifest(soil).soil == "DATA/Level/Art/SOIL.IMG", "soil texture manifest key");
             std::istringstream bad("gfx.unit_bank = x\n");
             reject([&] { read_resource_manifest(bad); }, "bad bank number rejected");
         }

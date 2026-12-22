@@ -47,6 +47,7 @@ struct ResourceManifest {
     BackgroundMode background_mode = BackgroundMode::cover;
     std::string sprites; // 192x48 sprite atlas (see sprites.hpp)
     std::string music;   // streamed PCM16 WAV, looped under the effects
+    std::string soil;    // optional tiled terrain texture (`image.soil`)
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
     int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
     std::map<std::string, int> gfx_shots;  // `gfx.shot.<weapon name, lower case, _>` = bank
@@ -61,6 +62,7 @@ struct ResourcePack {
     BackgroundMode background_mode = BackgroundMode::cover;
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
+    std::optional<Image> soil;
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
     std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
     std::vector<Image> walk_frames, air_frames;

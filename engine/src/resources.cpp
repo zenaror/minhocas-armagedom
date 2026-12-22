@@ -462,6 +462,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (key == "image.background") destination = &manifest.background;
         else if (key == "music.ingame") destination = &manifest.music;
         else if (key == "image.sprites") destination = &manifest.sprites;
+        else if (key == "image.soil") destination = &manifest.soil;
         else if (key == "gfx.dir") destination = &manifest.gfx_dir;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
@@ -537,6 +538,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
         pack.blast_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_blast_bank));
+    }
+    if (!manifest.soil.empty()) {
+        auto file = open(manifest.soil);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.soil);
+        pack.soil = decode_picture(*file);
     }
     if (!manifest.music.empty()) {
         auto file = open(manifest.music);

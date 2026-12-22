@@ -109,6 +109,7 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
+        if (resources.soil) prepare_soil(*resources.soil);
         prepare_shot_sprites(resources.shot_frames);
         for (int facing = 0; facing < 2; ++facing)
             for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, 0.62, facing > 0));
@@ -118,6 +119,7 @@ public:
     ~Desktop() {
         if (!display_) return;
         if (background_) XFreePixmap(display_, background_);
+        if (soil_tile_) XFreePixmap(display_, soil_tile_);
         if (verify_) XFreePixmap(display_, verify_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
@@ -330,6 +332,29 @@ private:
         if (!units.empty() || !blasts.empty()) external_sprites_ = true;
     }
 
+    // Optional terrain texture (render only): the picture becomes a tile that fills soil regions.
+    void prepare_soil(const Image& source) {
+        const int screen = DefaultScreen(display_);
+        const auto depth = DefaultDepth(display_, screen);
+        Visual* visual = DefaultVisual(display_, screen);
+        if (!(visual->red_mask && visual->green_mask && visual->blue_mask))
+            throw std::runtime_error("external images require a TrueColor X11 visual");
+        XImage* image = XCreateImage(display_, visual, depth, ZPixmap, 0, nullptr, source.width, source.height, 32, 0);
+        if (!image) throw std::runtime_error("cannot create X11 soil image");
+        image->data = static_cast<char*>(std::calloc(source.height, image->bytes_per_line));
+        if (!image->data) { XDestroyImage(image); throw std::runtime_error("cannot allocate X11 soil image"); }
+        for (unsigned y = 0; y < source.height; ++y)
+            for (unsigned x = 0; x < source.width; ++x) {
+                const auto p = source.pixels[static_cast<std::size_t>(y) * source.width + x];
+                XPutPixel(image, x, y, visual_channel(p.red, visual->red_mask) | visual_channel(p.green, visual->green_mask) |
+                                       visual_channel(p.blue, visual->blue_mask));
+            }
+        soil_tile_ = XCreatePixmap(display_, window_, source.width, source.height, depth);
+        XPutImage(display_, soil_tile_, gc_, image, 0, 0, 0, 0, source.width, source.height);
+        XDestroyImage(image);
+        external_sprites_ = true;
+    }
+
     void prepare_shot_sprites(const std::map<std::string, std::vector<Image>>& shots) {
         for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
             std::string key = weapon_name(static_cast<Weapon>(w));
@@ -453,7 +478,15 @@ private:
                 else if (kind0 == 2) fill = palette_.edge;
                 else if (y > 455) fill = palette_.rock;
                 else fill = kind0 == 3 ? palette_.soil : (kind0 == 4 ? palette_.soil_dark : palette_.soil_light);
-                rect(dst, fill, begin, y, x - begin, 1);
+                if (soil_tile_ && kind0 >= 3 && y <= 455) {
+                    XSetTile(display_, gc_, soil_tile_);
+                    XSetFillStyle(display_, gc_, FillTiled);
+                    XSetTSOrigin(display_, gc_, 0, 0);
+                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
+                    XSetFillStyle(display_, gc_, FillSolid);
+                } else {
+                    rect(dst, fill, begin, y, x - begin, 1);
+                }
             }
         }
         // Seeded scenery (render only): small crystals and rocks standing on the surface.
@@ -1093,6 +1126,7 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     Pixmap background_{};
+    Pixmap soil_tile_{};
     Pixmap verify_{};
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
