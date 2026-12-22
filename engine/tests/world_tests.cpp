@@ -171,6 +171,51 @@ int main() {
                           << " terrain_edits=" << round.terrain().revision() << '\n';
             }
         }
+
+        // Rules 28: the air strike drops four bombs 16 px apart (32 px on the 1920 scale) whose craters use the
+        // reference call radius of 24 (12 px here); rules 27 keeps five fragment bombs of base radius 40.
+        for (std::uint16_t rules : {27, 28}) {
+            Config config;
+            config.rules_version = rules;
+            config.mode = MatchMode::practice;
+            config.ai_opponents = false;
+            config.seed = 7;
+            Match match(config);
+            Input idle;
+            while (match.phase() != Phase::aiming) match.step(idle);
+            for (int i = 0; i < 12 && match.weapon() != Weapon::airstrike; ++i) {
+                Input next;
+                next.change_weapon = true;
+                match.step(next);
+                match.step(idle);
+            }
+            check(match.weapon() == Weapon::airstrike, "air strike selectable");
+            Input fire;
+            fire.release = true;
+            fire.has_target = true;
+            fire.target_x = 480;
+            fire.target_y = 300;
+            match.step(fire);
+            std::vector<double> radii;
+            std::vector<double> xs;
+            for (int i = 0; i < 4000 && match.turns_taken() == 0; ++i) {
+                match.step(idle);
+                for (const auto& e : match.events())
+                    if (e.kind == EventKind::explosion) xs.push_back(e.position.x);
+                for (const auto& b : match.blasts())
+                    if (b.ticks == 18) radii.push_back(b.radius);
+            }
+            const std::size_t bombs = rules >= 28 ? 4 : 5;
+            check(radii.size() >= bombs, "air strike detonates every bomb");
+            for (std::size_t i = 0; i < bombs; ++i)
+                check(radii[i] == (rules >= 28 ? 12.0 : 20.0), "air strike bomb radius follows the rules version");
+            if (rules >= 28) {
+                check(xs.size() >= 4, "air strike blast positions recorded");
+                std::sort(xs.begin(), xs.end());
+                xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
+                check(xs.size() >= 4 && xs.back() - xs.front() >= 24.0, "air strike bombs are spread out");
+            }
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -895,10 +895,17 @@ void Match::step(const Input& input) {
 
 // Rules 6: five fragments enter from above the world, 26 px apart, the outer
 // ones slightly later (slower), so the blasts walk across the target.
+// Rules 28: the reference air strike drops four bombs 32 px apart, each crater call r24, instead of five r40.
 void Match::call_airstrike(int x) {
-    for (int k = 0; k < 5; ++k)
-        projectiles_.push_back({{static_cast<double>(x + (k - 2) * 26), -10.0 - 14.0 * std::abs(k - 2)},
-                                {0.0, 150.0}, Weapon::fragment, 0});
+    if (config_.rules_version >= 28) {
+        for (int k = 0; k < 4; ++k)
+            projectiles_.push_back({{x + (k - 1.5) * 16.0, -10.0 - 14.0 * std::abs(k - 1.5)},
+                                    {0.0, 150.0}, Weapon::airstrike, 0});
+    } else {
+        for (int k = 0; k < 5; ++k)
+            projectiles_.push_back({{static_cast<double>(x + (k - 2) * 26), -10.0 - 14.0 * std::abs(k - 2)},
+                                    {0.0, 150.0}, Weapon::fragment, 0});
+    }
     charge_ = 0;
     phase_ = Phase::projectile;
     emit(EventKind::launch, {static_cast<double>(x), 0.0}, Weapon::airstrike, 0, active_team_);

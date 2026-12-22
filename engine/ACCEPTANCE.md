@@ -97,3 +97,7 @@ Wine (134 px e 0 px); o dano passa a vir principalmente das chamas. CTest 27/27 
 
 Regras 26: objetivo de desafio "manter viva a primeira unidade" (`Config::objective` = 2); dois desafios novos
 ("Escort duty", "Lone guard"), 12 no total. CTest 28/28 com 27 goldens r26.
+
+Regras 28: raios medidos pela rotina de cratera do GOG (breakpoint no Wine, terreno plano): ataque aéreo vira 4 bombas r24
+(eram 5 × r40), morteiro 18 (era 36), metralhadora de mão 4 (era 10). Banana (r60, motor 40) e granada (r40, motor 53)
+ficam dentro de ±40 %. CTest com 27 goldens r28 e tabela `calibration_rules28.csv`.

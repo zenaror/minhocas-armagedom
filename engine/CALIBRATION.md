@@ -1073,3 +1073,30 @@ Fire Punch (idx 16, id 16), Dragon Ball (idx 17, id 17) e Battle Axe (idx 20, id
 removeram 0 px de terreno. O motor escavava um disco de 36–60 px com esses golpes: fora de ±40 %. Regras 27: `firepunch`,
 `dragonball` e `axe` só atingem unidades (sem cratera nem clarão). Regras 1–26 ficam como estavam; os goldens r27 são novos.
 Comparação visual local lado a lado (GOG no Wine × motor com recursos opcionais) feita só para uso do desenvolvedor, sem commit.
+
+## Raios reais pela rotina de cratera do GOG (22/12) e regras 28
+
+Método novo: o mapa local do `WA.exe` (REA/Ghidra, só no laboratório) mostrou que a cratera é escavada por uma rotina de
+método virtual cujo primeiro argumento é o **raio em pixels** (limitado a 0–200; até 100 usa um de 16 buracos
+pré-desenhados escolhido por `raio·15/100`, acima disso gera um círculo). Um breakpoint (gdb sobre o Wine, nada gravado na
+instalação) registra raio, x e y de cada chamada nas mesmas execuções de terreno plano das medidas anteriores. Escala de
+1920; o motor usa `base × 0,5`.
+
+| arma (esquema, id) | chamadas de cratera no GOG | motor (regras 27) | regras 28 |
+| --- | --- | --- | --- |
+| bazuca (1, 1) | 1 × r50 | 50 | 50 |
+| granada 3 s (3, 6) | 1 × r40 | 53 | 53 (dentro de ±40 %) |
+| banana (7, 8) | 5 × r60 | filhos r40 (−33 %) | 40 (dentro de ±40 %) |
+| morteiro (2, 3) | 5 × r12, juntas ~18,5 de raio equivalente | 36 | **18** |
+| metralhadora de mão (10, 13) | r4 por tiro | 10 | **4** |
+| kamikaze (18, 18) | r30 | 30 | 30 |
+| ataque aéreo (13, 27), 2 execuções iguais | **4** bombas r24, ~32 px entre elas | 5 × r40 | **4 × r24, 16 px (escala do motor)** |
+| mina, escopeta | não dispararam nesta rodada | — | — |
+| maçarico (21, 32) | nenhuma chamada de cratera (túnel por outra rotina) | 27 | 27 |
+
+Em todas as execuções aparece um r50 em (973, 119) que independe da arma: é um evento do cenário (não conta).
+
+Correção: a leitura anterior do ataque aéreo ("5 bombas, r ≈ 45,5") somava remendos unidos e o evento r50 do cenário;
+as chamadas reais mostram 4 bombas de r24. Regras 28: bomba do ataque aéreo r24 (peso `airstrike`, 4 bombas a 16 px),
+morteiro 18, metralhadora de mão 4; as regras 1–27 ficam congeladas. O míssil guiado (r57 por área) não foi remedido
+com a rotina e segue como estava.

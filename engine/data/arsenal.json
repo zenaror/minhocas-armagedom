@@ -484,6 +484,25 @@
    "from_rules": 25,
    "base": 2,
    "note": "gas projectile removed 0 px"
+  },
+  {
+   "weapon": "uzi",
+   "from_rules": 28,
+   "base": 4,
+   "note": "reference crater call r4 per pellet (97 px removed)"
+  },
+  {
+   "weapon": "mortar",
+   "from_rules": 28,
+   "base": 18,
+   "note": "reference: five r12 craters, union disc ~18.5"
+  },
+  {
+   "weapon": "airstrike",
+   "from_rules": 28,
+   "base": 24,
+   "note": "reference crater calls: four bombs r24, 32 px apart"
   }
- ]
+
+]
 }
