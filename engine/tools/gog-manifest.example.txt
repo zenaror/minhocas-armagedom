@@ -15,3 +15,6 @@ music.ingame=DATA/Streams/ingame-01-generic.wav
 # gfx.walk_bank=145   (wwalk)
 # gfx.air_bank=157    (wfly1)
 # gfx.blast_bank=751  (circle50)
+# Projectiles by weapon name (lower case, spaces as _): bank numbers 47 missile, 49 grenade, 52 mortar, 53 cluster
+# gfx.shot.mortar=52
+# gfx.shot.cluster_bomb=53

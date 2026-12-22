@@ -174,6 +174,11 @@ int main() {
             std::istringstream text("gfx.dir = pics/a.dir\ngfx.unit_bank = 7\n");
             manifest = read_resource_manifest(text);
             check(manifest.gfx_dir == "pics/a.dir" && manifest.gfx_unit_bank == 7, "sprite container manifest keys");
+            std::istringstream shots("gfx.shot.mortar = 52\ngfx.shot.cluster_bomb = 53\n");
+            manifest = read_resource_manifest(shots);
+            check(manifest.gfx_shots.size() == 2 && manifest.gfx_shots.at("mortar") == 52, "shot sprite manifest keys");
+            std::istringstream bad_shot("gfx.shot.Bad Name = 3\n");
+            reject([&] { read_resource_manifest(bad_shot); }, "bad shot name rejected");
             std::istringstream bad("gfx.unit_bank = x\n");
             reject([&] { read_resource_manifest(bad); }, "bad bank number rejected");
         }

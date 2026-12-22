@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
 #include <cstring>
 #include <map>
 #include <iostream>
@@ -106,8 +107,9 @@ public:
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
         shades_ = {color("#b27a2c"), color("#3f84a8"), color("#a8443d"), color("#5d9a4e"), color("#7c5ab0"), color("#a95b8c")};
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
-        if (!resources.unit_frames.empty() || !resources.blast_frames.empty())
+        if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
+        prepare_shot_sprites(resources.shot_frames);
         XMapWindow(display_, window_);
     }
 
@@ -324,6 +326,17 @@ private:
             for (const auto& frame : air) full_air_[facing].push_back(make_full(frame, 0.62, facing > 0));
         }
         if (!units.empty() || !blasts.empty()) external_sprites_ = true;
+    }
+
+    void prepare_shot_sprites(const std::map<std::string, std::vector<Image>>& shots) {
+        for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
+            std::string key = weapon_name(static_cast<Weapon>(w));
+            for (auto& c : key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const auto found = shots.find(key);
+            if (found == shots.end()) continue;
+            for (const auto& frame : found->second) full_shot_[w].push_back(make_full(frame, 0.62, false));
+            external_sprites_ = true;
+        }
     }
 
     // Draws per-colour runs centred on (x, y), scaled by `scale` (render only).
@@ -600,6 +613,11 @@ private:
             }
         }
         for (const auto& shot : match.projectiles()) {
+            const auto& own = full_shot_[static_cast<int>(shot.weapon)];
+            if (!own.empty()) {
+                draw_full(own[static_cast<std::size_t>(shot.age / 4) % own.size()], wx(shot.position.x), wy(shot.position.y), 1.0);
+                continue;
+            }
             sprite(sprites_.projectile_sprite(shot.weapon), wx(shot.position.x), wy(shot.position.y), palette_.accent,
                    palette_.muted);
         }
@@ -1076,6 +1094,7 @@ private:
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
     FullSprite full_unit_[2][2];
+    std::vector<FullSprite> full_shot_[80];
     std::vector<FullSprite> full_blast_, full_walk_[2], full_air_[2];
     std::vector<double> last_unit_x_;
     bool full_unit_ready_ = false;
