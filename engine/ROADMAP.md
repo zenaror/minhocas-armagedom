@@ -47,3 +47,16 @@ versão de regras vão para o JSON.
 Feito (22/12): campanha de 12 missões em ordem de dificuldade (página Campaign no menu), misturando alvos simples,
 arma travada, "sem dano às suas unidades" e "proteger a primeira unidade". Vencer (equipe 1) desbloqueia a próxima;
 o progresso fica em `campaign.txt` ao lado das sessões. O modelo está no `Menu` (portátil); só o salvamento é do adaptador PC.
+
+## Formato `.DIR/.SPR` do GOG (derivado, 22/12; só estrutura e números, nenhuma mídia)
+
+`Gfx.dir` (e `Gfx0/1.dir`): cabeçalho `DIR\x1a`, u32 tamanho total, u32 deslocamento da tabela final (lista de offsets,
+muitos zeros); no corpo, 770 bancos `SPR\x1a` em sequência. Cada banco: u32 tamanho, u16 flags (`0xc008`), u16 número
+de cores N, N×3 bytes RGB (índice 0 transparente), u16 número de quadros F, F registros de 12 bytes (u16, **u32 deslocamento do quadro**,
+u32, u16), uma segunda tabela com 14 bytes de cabeçalho e F registros de 12 bytes (índice, ..., largura u16, altura u16 em
+`+8`), e então os dados: cada quadro é um fluxo no **mesmo LZ do `.IMG`** (literal < 0x80; cópia curta/longa; fim com offset 0).
+Verificado no banco 0: 25 quadros de 160×160 = 25600 bytes cada, o fluxo de cada quadro termina exatamente no deslocamento do
+seguinte; renderizado com a paleta do banco virou a animação de uma caixa. Os 770 bancos existem; **a posição da tabela de
+dimensões muda de banco para banco** (nos pequenos o alinhamento difere de 1 byte), então falta decidir como achar largura e altura
+sem depender dessa tabela (por exemplo, pelo tamanho decodificado e por um dos candidatos) e identificar quais bancos são as
+minhocas. Quando fechar, o caminho opcional `image.sprites` poderá montar o atlas a partir da instalação local do usuário.
