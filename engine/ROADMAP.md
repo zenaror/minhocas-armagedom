@@ -94,3 +94,11 @@ Nomes dos bancos (22/12): a tabela final de `Gfx.dir` guarda um nome por banco, 
 157 `wfly1`, 194 `wbrth1` repouso, 200 `wblink1`, 278 `wjump`, 657 `wfall`, 653 `wdie`, 750–753 `circle25..circl100`, 47 `missile`,
 49 `grenade`); sufixos `u`/`d` são as versões olhando para cima/baixo. Correção: a paleta usa índice 0 transparente e índice *i* = cor
 *i−1*, como nos `.IMG`. Falta usar as variantes `u`/`d` por ângulo de mira e os sprites de projétil por nome.
+
+## Mapa local do `WA.exe` (22/12; só números derivados)
+
+Exportação feita uma vez pelo REA/Ghidra no laboratório (`build/pc-decomp-lab/wa-map/`, ignorado pelo Git; nada disso entra no
+Git ou na OMM): 6859 procedimentos reconhecidos, 6329 com corpo exportado, 1 falha isolada de descompilação (endereço
+`0x4bbf30`), 10460 strings no inventário, 556 funções com literais de texto. Os arquivos `pseudo/functions/<endereço>.c` e
+`functions.tsv` (endereço, linhas, chamadas, strings) servem de consulta por texto nas comparações com o GOG. As funções
+`0x495590` e `0x53d0e0` citam nomes de armas. O motor continua com código e conteúdo próprios; o mapa só orienta calibração.
