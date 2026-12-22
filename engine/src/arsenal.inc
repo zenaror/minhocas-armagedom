@@ -53,10 +53,15 @@ const WeaponDef arsenal_table[] = {
     {"Laser sight", "Shows the aim line", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
     {"Cloak", "Hides your unit", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
     {"Flame", "Secondary flame", Behaviour::ballistic, 0, 22, 15, 0, 0, 0, none_child, false, false, false, false},
+    {"Suicide bomber", "Runs forward and blows up, small blast", Behaviour::melee, 80, 26, 60, 0, 0, 0, none_child, false, false, false, false},
+    {"Burrower", "Walks, then a big blast after 5 s", Behaviour::fused, 70, 45, 110, 300, 0, 0, none_child, true, false, false, false},
+    {"Flame thrower", "Short wide burst of fire", Behaviour::gun, 0, 6, 5, 0, 12, 0.15, none_child, false, false, false, false},
+    {"Gas canister", "Bursts into flames on impact", Behaviour::ballistic, 300, 20, 25, 0, 4, 0, Weapon::flame, false, false, false, true},
+    {"Seeker bullet", "Steer it with the target cursor", Behaviour::steered, 420, 12, 50, 0, 0, 0, none_child, false, false, false, false},
 };
 constexpr int arsenal_count = static_cast<int>(sizeof arsenal_table / sizeof arsenal_table[0]);
 constexpr int arsenal_first = static_cast<int>(Weapon::banana);
-static_assert(arsenal_first + arsenal_count - 1 == static_cast<int>(Weapon::flame), "arsenal table must match the enum");
+static_assert(arsenal_first + arsenal_count - 1 == static_cast<int>(Weapon::magicbullet), "arsenal table must match the enum");
 const WeaponDef cluster_def = {"Cluster bomb", "Bounces, splits into 5 fragments after 2.5 s", Behaviour::fused,
                                250, 40, 65, 150, 5, 0, Weapon::fragment, false, false, false, false};
 const WeaponDef base_def = {"", "", Behaviour::ballistic, 0, 0, 0, 0, 0, 0, Weapon::shell, false, false, false, false};

@@ -167,12 +167,14 @@ WeaponInfo weapon_info(Weapon weapon) {
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : (rules_version < 18 ? 7 : static_cast<int>(Weapon::flame) - 1)))); }
+int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : (rules_version < 18 ? 7 : static_cast<int>(Weapon::flame) - 1 + (rules_version >= 21 ? 5 : 0))))); }
 Weapon selectable_weapon(std::uint16_t, int slot) {
-    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : slot >= 7 ? static_cast<Weapon>(slot + 1) : static_cast<Weapon>(slot);
+    return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : slot >= static_cast<int>(Weapon::flame) - 1 ? static_cast<Weapon>(slot + 2)  // rules 21: past the internal flame
+         : slot >= 7 ? static_cast<Weapon>(slot + 1) : static_cast<Weapon>(slot);
 }
 int weapon_slot(Weapon weapon) {
-    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : weapon == Weapon::missile ? 6 : static_cast<int>(weapon) >= static_cast<int>(Weapon::cluster) ? static_cast<int>(weapon) - 1 : static_cast<int>(weapon);
+    return weapon == Weapon::dynamite ? 4 : weapon == Weapon::airstrike ? 5 : weapon == Weapon::missile ? 6 : static_cast<int>(weapon) > static_cast<int>(Weapon::flame) ? static_cast<int>(weapon) - 2
+           : static_cast<int>(weapon) >= static_cast<int>(Weapon::cluster) ? static_cast<int>(weapon) - 1 : static_cast<int>(weapon);
 }
 
 const char* weapon_name(Weapon weapon) {

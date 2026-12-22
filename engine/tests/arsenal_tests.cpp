@@ -35,6 +35,11 @@ Outcome use_weapon(int slot) {
         change.change_weapon = true;
         match.step(change);
     }
+    for (int i = 0; i < 40; ++i) {  // lower the aim so guns and melee reach the ground
+        Input down;
+        down.aim = -1;
+        match.step(down);
+    }
     const auto enemy = match.units()[2].position;
     Input fire;
     fire.release = true;

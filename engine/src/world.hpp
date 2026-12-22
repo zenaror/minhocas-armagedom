@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 20;
+constexpr std::uint16_t current_rules_version = 21;
 
 struct Vec2 {
     double x = 0.0;
@@ -73,7 +73,9 @@ enum class Weapon {
     earthquake, armageddon, nuclear, scales, sanctuary,
     skip, surrender, selectworm,
     lowgravity, fastwalk, laser, invisible,
-    flame
+    flame,
+    // Rules 21: appended after the internal flame so earlier ids keep their values.
+    suicidebomber, molebomb, flamethrower, gascanister, magicbullet
 };
 enum class Behaviour { ballistic, fused, steered, gun, melee, strike, terrain, move, global, turn, toggle };
 // Data for the arsenal weapons (rules 18). Radii are on the 1920-wide reference scale like the rest.

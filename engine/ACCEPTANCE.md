@@ -53,3 +53,7 @@ IA (regras 18): além de bala, morteiro e cápsula, a IA considera arco, bala pe
 Arte (regras 18): seis sprites próprios novos para as famílias do arsenal (flecha, ave, mina, chama,
 andador, peso) além dos oito anteriores; as demais armas reutilizam o sprite da carga ou da bala.
 Sons por arma continuam compartilhados (explosão, disparo e quique).
+
+Regras 21: cinco armas a mais (homicida de curto alcance, escavador, lança-chamas, botijão de gás e bala
+teleguiada), 58 selecionáveis; teste `artillery_arsenal` com a mira abaixada: 38 de 58 com efeito visível.
+O roteiro de equivalência com o jogo de referência (recursos, mapas, menus, missões) está em `ROADMAP.md`.
