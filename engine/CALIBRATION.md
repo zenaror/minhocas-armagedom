@@ -964,3 +964,10 @@ giratória (`fires Minigun`) removeram 51 px cada (10 × 8, disco de ~4 px): reg
 8/10 para 4. Machado (`fires Battle Axe`) e arco (`fires Longbow`) com a mira para cima: 0 px, sem medida
 de raio. O id 19 é `Suicide Bomber` (1 064 px, 54 × 37), arma que o motor ainda não tem; o id 18 é o
 `Kamikaze` já medido. Painel de armas: o fundo agora cobre as 8 células por página.
+
+## Medida extra (22/12): índice 3 do esquema, id de replay 6
+
+No Wine, a seleção de índice 3 (posição 5, id 6) dispara "Grenade (3 sec, min bounce)": remendo único de
+2960 px, 85x51 (diâmetro ~85 na escala de 1920, r ~42 a 50 conforme o limite do terreno). É uma variante
+da granada já calibrada (r 50 → 25 px no motor); a medida não contradiz o valor atual (dentro de ±40 %).
+Não é uma arma nova; o ataque aéreo e o míssil guiado seguem sem medida quantitativa melhor.
