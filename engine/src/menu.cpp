@@ -53,6 +53,13 @@ constexpr std::size_t locked_count = sizeof(locked_specs) / sizeof(locked_specs[
 constexpr std::size_t plain_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
 constexpr std::size_t challenge_count = plain_count + locked_count + clean_count + escort_count;
 
+const ChallengeSpec& challenge_entry(std::size_t index) {
+    return index < plain_count ? challenge_specs[index]
+        : index < plain_count + locked_count ? locked_specs[index - plain_count]
+        : index < plain_count + locked_count + clean_count ? clean_specs[index - plain_count - locked_count]
+        : escort_specs[index - plain_count - locked_count - clean_count];
+}
+
 Config challenge(std::size_t index) {
     const auto& spec = index < plain_count ? challenge_specs[index]
         : index < plain_count + locked_count ? locked_specs[index - plain_count]
@@ -67,6 +74,11 @@ Config challenge(std::size_t index) {
     config.objective = spec.objective;
     return config;
 }
+
+// Campaign order mixes scenario types by rising difficulty (indices into the challenge list above).
+constexpr std::size_t campaign_order[] = {0, 1, 2, 6, 3, 8, 7, 4, 10, 9, 5, 11};
+constexpr std::size_t campaign_count = sizeof(campaign_order) / sizeof(campaign_order[0]);
+static_assert(campaign_count == challenge_count, "campaign covers every challenge once");
 
 int cycle(int value, int min, int max, int direction) {
     if (direction > 0) return value == max ? min : value + 1;
@@ -92,6 +104,17 @@ void Menu::show(MenuPage page) {
 
 void Menu::home() { show(MenuPage::home); }
 
+std::size_t Menu::campaign_size() { return campaign_count; }
+
+void Menu::set_campaign_progress(std::size_t cleared) {
+    campaign_cleared_ = std::min(cleared, campaign_count);
+    if (page_ == MenuPage::home || page_ == MenuPage::campaign) {
+        const auto keep = focused_;
+        rebuild();
+        focused_ = std::min(keep, entries_.size() - 1);
+    }
+}
+
 void Menu::set_replays(std::vector<MenuEntry> items) {
     replays_ = std::move(items);
     if (page_ == MenuPage::home || page_ == MenuPage::replays) {
@@ -111,6 +134,7 @@ void Menu::rebuild() {
                     {"Replays", replays_.empty() ? "None recorded yet" : std::to_string(replays_.size()) + " recorded"},
                     {"Free-for-all", "Four teams / CPU opponents / random arena"},
                     {"Options", "Music volume / sound effects"},
+                    {"Campaign", std::to_string(campaign_cleared_) + " of " + std::to_string(campaign_count) + " missions cleared"},
                     {"Exit", "Close the laboratory"}};
         break;
     case MenuPage::custom:
@@ -129,6 +153,15 @@ void Menu::rebuild() {
         break;
     case MenuPage::replays:
         entries_ = replays_;
+        entries_.push_back({"Back", "Return to game selection"});
+        break;
+    case MenuPage::campaign:
+        entries_.clear();
+        for (std::size_t i = 0; i < campaign_count; ++i) {
+            const auto& entry = challenge_entry(campaign_order[i]);
+            const std::string status = i < campaign_cleared_ ? "Cleared" : (i == campaign_cleared_ ? "Next" : "Locked");
+            entries_.push_back({std::to_string(i + 1) + ". " + entry.name, status + " / " + entry.detail});
+        }
         entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::challenges:
@@ -193,7 +226,8 @@ MenuResult Menu::confirm() {
             return {config, false, std::nullopt};
         }
         case 6: show(MenuPage::options); break;
-        case 7: return {{}, true, std::nullopt};
+        case 7: show(MenuPage::campaign); break;
+        case 8: return {{}, true, std::nullopt};
         }
     } else if (page_ == MenuPage::custom) {
         if (focused_ < 5) adjust(1);
@@ -202,6 +236,15 @@ MenuResult Menu::confirm() {
     } else if (page_ == MenuPage::options) {
         if (focused_ < 2) adjust(1);
         else home();
+    } else if (page_ == MenuPage::campaign) {
+        if (focused_ < campaign_count) {
+            if (focused_ > campaign_cleared_) return {};  // locked
+            MenuResult result;
+            result.start = challenge(campaign_order[focused_]);
+            result.campaign_mission = focused_;
+            return result;
+        }
+        home();
     } else if (page_ == MenuPage::replays) {
         if (focused_ < replays_.size()) {
             MenuResult result;

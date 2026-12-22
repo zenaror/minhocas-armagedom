@@ -67,6 +67,36 @@ int main() {
             check(match.units().size() == 8, "four teams deployed");
         }
         {
+            Menu campaign(5);
+            campaign.activate(7);
+            check(campaign.page() == MenuPage::campaign && campaign.entries().size() == Menu::campaign_size() + 1, "campaign page");
+            check(campaign.entries()[0].detail.rfind("Next", 0) == 0 && campaign.entries()[1].detail.rfind("Locked", 0) == 0,
+                  "first mission open, second locked");
+            check(!campaign.activate(1).start, "locked mission does not start");
+            const auto first = campaign.activate(0);
+            check(first.start && first.campaign_mission && *first.campaign_mission == 0 && first.start->mode == MatchMode::challenge,
+                  "mission 1 starts as a challenge");
+            campaign.set_campaign_progress(3);
+            check(campaign.entries()[2].detail.rfind("Cleared", 0) == 0 && campaign.entries()[3].detail.rfind("Next", 0) == 0,
+                  "progress marks cleared and next");
+            std::size_t objectives = 0, locks = 0;
+            for (std::size_t i = 0; i < Menu::campaign_size(); ++i) {
+                campaign.set_campaign_progress(Menu::campaign_size());
+                const auto mission = campaign.activate(i);
+                check(mission.start.has_value(), "every mission playable when unlocked");
+                Match match(*mission.start);
+                for (int t = 0; t < 120; ++t) match.step({});
+                objectives += mission.start->objective != 0;
+                locks += mission.start->weapon_lock != 0;
+            }
+            check(objectives == 4 && locks == 2, "campaign mixes objectives and weapon locks");
+            campaign.press(MenuKey::back);
+            Menu home(5);
+            home.set_campaign_progress(5);
+            check(home.entries()[7].detail == "5 of 12 missions cleared", "home shows campaign progress");
+            check(home.entries()[8].label == "Exit", "exit follows campaign");
+        }
+        {
             Menu options(5);
             options.activate(6);
             check(options.page() == MenuPage::options && options.entries().size() == 3, "options page");

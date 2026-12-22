@@ -133,6 +133,7 @@ public:
         auto previous = clock::now();
         double accumulator = 0;
         refresh_replays();
+        load_campaign();
         int frames = 0;
         while (running_ && (!frame_limit || frames < frame_limit)) {
             events();
@@ -170,6 +171,7 @@ public:
                     if (player_) player_->advance();
                     else if (!record_path_.empty()) tape_->advance(match_, tick_input);
                     else match_.step(tick_input);
+                    record_campaign_result();
                     const auto& after = visible_match();
                     if (after.tick() != before) audio_.tick(menu_.effects_enabled() ? after.events() : std::vector<Event>{});
                     else audio_.tick({});
@@ -402,7 +404,7 @@ private:
         text(palette_.text, menu_left, 47, "ARTILLERY LAB");
         if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : "Choose a challenge")));
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : "Choose a challenge"))));
         text(palette_.muted, menu_left, 80, section);
         const auto& entries = menu_.entries();
         for (std::size_t i = 0; i < entries.size(); ++i) {
@@ -564,6 +566,28 @@ private:
         std::cout << "playing " << replay_files_[index] << std::endl;
     }
 
+    // Clearing a campaign mission (team 1 wins) unlocks the next one; progress persists next to the sessions.
+    void record_campaign_result() {
+        if (!campaign_mission_ || player_ || match_.phase() != Phase::finished) return;
+        const std::size_t mission = *campaign_mission_;
+        campaign_mission_.reset();
+        if (match_.winner() != 0 || mission < menu_.campaign_progress()) return;
+        menu_.set_campaign_progress(mission + 1);
+        save_campaign();
+        std::cout << "campaign cleared " << menu_.campaign_progress() << "/" << Menu::campaign_size() << std::endl;
+    }
+    std::filesystem::path campaign_path() const { return std::filesystem::path(session_dir_) / "campaign.txt"; }
+    void load_campaign() {
+        if (session_dir_.empty()) return;
+        std::ifstream in(campaign_path());
+        std::size_t cleared = 0;
+        if (in >> cleared) menu_.set_campaign_progress(cleared);
+    }
+    void save_campaign() {
+        if (session_dir_.empty()) return;
+        std::ofstream(campaign_path()) << menu_.campaign_progress() << "\n";
+    }
+
     void apply_options() {
         if (music_ && applied_volume_ != menu_.music_volume()) {
             applied_volume_ = menu_.music_volume();
@@ -577,6 +601,7 @@ private:
         if (result.quit) {
             running_ = false;
         } else if (result.start) {
+            campaign_mission_ = result.campaign_mission;
             config_ = *result.start;
             match_ = make_match();
             if (!session_dir_.empty()) {
@@ -862,6 +887,7 @@ private:
     std::string session_dir_;
     std::vector<std::string> replay_files_;
     bool library_playback_ = false;
+    std::optional<std::size_t> campaign_mission_;
     unsigned session_count_ = 0;
     Display* display_ = nullptr;
     Window window_{};

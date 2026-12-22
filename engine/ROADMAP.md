@@ -43,3 +43,7 @@ Falta mover os parâmetros de IA.
 Decisão (22/12): os parâmetros de IA (lista de candidatas, espaço de busca, fatia por tick) ficam no código; são poucos,
 acoplados à lógica de busca, e qualquer mudança de valor exige versão nova de regras. Só os dados das armas e os raios por
 versão de regras vão para o JSON.
+
+Feito (22/12): campanha de 12 missões em ordem de dificuldade (página Campaign no menu), misturando alvos simples,
+arma travada, "sem dano às suas unidades" e "proteger a primeira unidade". Vencer (equipe 1) desbloqueia a próxima;
+o progresso fica em `campaign.txt` ao lado das sessões. O modelo está no `Menu` (portátil); só o salvamento é do adaptador PC.

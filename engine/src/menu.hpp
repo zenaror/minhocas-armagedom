@@ -9,7 +9,7 @@
 
 namespace artillery {
 
-enum class MenuPage { home, custom, challenges, replays, options };
+enum class MenuPage { home, custom, challenges, replays, options, campaign };
 enum class MenuKey { up, down, left, right, confirm, back };
 
 struct MenuEntry {
@@ -22,6 +22,7 @@ struct MenuResult {
     std::optional<Config> start;
     bool quit = false;
     std::optional<std::size_t> play_replay = std::nullopt;  // index into the list given to set_replays
+    std::optional<std::size_t> campaign_mission = std::nullopt;  // set when `start` is a campaign mission
 };
 
 // Platform-neutral focus, selection, settings and match construction. The PC
@@ -43,6 +44,10 @@ public:
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
+    // Campaign: missions are played in order; clearing one unlocks the next. The adapter stores the count.
+    static std::size_t campaign_size();
+    void set_campaign_progress(std::size_t cleared);
+    std::size_t campaign_progress() const { return campaign_cleared_; }
 
 private:
     void show(MenuPage page);
@@ -59,6 +64,7 @@ private:
     std::vector<MenuEntry> replays_;
     int music_volume_ = 35;
     bool effects_ = true;
+    std::size_t campaign_cleared_ = 0;
 };
 
 }
