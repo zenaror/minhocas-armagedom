@@ -1121,3 +1121,11 @@ Continuam como diferenças sem medida.
 GOG: 5 chamadas de cratera r16 por bomba; motor até as regras 29: fragmentos r40 do tipo `fragment` (que a banana, r60 no GOG,
 também usa). Regras 30: os filhos da bomba de fragmentação passam ao tipo `airstrike` (sem renumerar a enumeração nem as fitas),
 e esse tipo vai de base 24 a 20: ataque aéreo 24→20 (−17 %) e bomba 16→20 (+25 %), ambos dentro de ±40 %.
+
+## Índices 22, 25 e 26 do esquema: sem raio de cratera a medir (22/12)
+
+O índice 22 é a broca, já medida (2926 px em um túnel). Os índices 25 e 26 ficam entre a corda (24) e o teletransporte (27), ambos
+ferramentas de movimento que removem 0 px; por essa vizinhança tratam-se de ferramentas do mesmo tipo (identificação inferida, não
+confirmada por disparo: os ids testados 34, 38 e 39 não dispararam). Sem cratera esperada, não há raio a calibrar: aceito como
+diferença registrada. O míssil guiado segue só com medida de área em terreno plano (r equivalente ~57, motor 40 dentro de ±40 %); a
+leitura pela rotina de cratera exige alvo por cursor no Wine e fica para uma rodada futura.
