@@ -1041,3 +1041,19 @@ posição do impacto muda; a medida é de forma e área, não de trajetória.
 Nova rodada (22/12): índice 4 (id 7) em terceira tentativa, sem disparo (0 px). Os índices 4, 22, 25 e 26 não têm arma
 disparável no esquema do laboratório depois de três rodadas e da técnica de escrita de memória; ficam como valores de projeto
 com tolerância alvo de ±40 % do raio, diferença aceita e calibrável (um dia, com outro esquema, basta um `radius_overrides`).
+
+## Identificação dos índices 4, 22, 25 e 26 (22/12)
+
+A numeração do esquema coincide com a ordem de armas do próprio jogo (confirmada pelos disparos medidos: 2 morteiro, 3 granada,
+5 gás, 6 bomba de petróleo, 13 ataque aéreo, 15 mina, 21 maçarico, 24 corda, 27 teletransporte). Pelo arquivo de idioma da
+instalação de laboratório, os quatro índices que "não disparavam" são:
+
+| índice | arma | leitura |
+|---|---|---|
+| 4 | bomba de fragmentação | já medida por outro caminho (fragmentos ≥ 30 px, regras 17); o disparo direto não saiu no esquema |
+| 22 | furadeira pneumática | ferramenta de terreno, escava um túnel e não faz cratera de explosão; o motor a trata como ferramenta de terreno |
+| 25 | paraquedas | utilitário de movimento, sem efeito no terreno: 0 px é o comportamento correto |
+| 26 | bungee | utilitário de movimento, sem efeito no terreno: 0 px é o comportamento correto |
+
+Portanto dois dos quatro "sem medida" não têm raio a calibrar (comportamento esperado de 0 px), um já tem medida por outro
+caminho, e só a furadeira (túnel, não disco) fica sem comparação numérica, como diferença aceita.
