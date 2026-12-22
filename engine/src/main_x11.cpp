@@ -479,6 +479,15 @@ private:
         for (const auto& blast : match.blasts()) {
             const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
+            // Own smoke effect (render only): pale puffs drift outward from the blast centre and shrink away.
+            const double progress = (19 - blast.ticks) / 18.0;
+            const int puff = std::max(1, static_cast<int>(blast.radius * 0.22 * (1.2 - progress)));
+            for (int k = 0; k < 10; ++k) {
+                const double angle = k * 0.6283 + std::fmod(blast.position.x * 0.013, 6.283);
+                const double reach = blast.radius * progress * (0.35 + 0.07 * (k % 5));
+                circle(palette_.text, wx(blast.position.x + std::cos(angle) * reach),
+                       wy(blast.position.y + std::sin(angle) * reach - 4.0 * progress * blast.radius * 0.1), puff);
+            }
             const int phase = std::min(3, (19 - blast.ticks) / 5);
             sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
                    std::max(1, static_cast<int>(blast.radius / 7)));
