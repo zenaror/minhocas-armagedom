@@ -44,6 +44,7 @@ constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
 struct Palette {
     unsigned long sky, star, soil, rock, grass, water, panel, text, muted, accent;
     std::array<unsigned long, 6> teams;
+    unsigned long soil_dark = 0, soil_light = 0, edge = 0;   // render-only terrain shading
 };
 
 class Desktop {
@@ -209,6 +210,17 @@ private:
         return pixel.pixel;
     }
 
+    // Brightness-scaled copy of a #rrggbb theme colour (render only).
+    unsigned long scaled_color(const char* hex, double factor) {
+        unsigned value = static_cast<unsigned>(std::strtoul(hex + 1, nullptr, 16));
+        const auto channel = [&](int shift) {
+            return std::min(255, static_cast<int>(((value >> shift) & 255) * factor));
+        };
+        char text[8];
+        std::snprintf(text, sizeof text, "#%02x%02x%02x", channel(16), channel(8), channel(0));
+        return color(text);
+    }
+
     void rect(Drawable dst, unsigned long color, int x, int y, int w, int h) {
         XSetForeground(display_, gc_, color);
         XFillRectangle(display_, dst, gc_, x, y, static_cast<unsigned>(w), static_cast<unsigned>(h));
@@ -301,6 +313,8 @@ private:
         const auto* t = themes[seed % 4];
         palette_.sky = color(t[0]); palette_.soil = color(t[1]);
         palette_.rock = color(t[2]); palette_.grass = color(t[3]);
+        palette_.soil_dark = scaled_color(t[1], 0.84); palette_.soil_light = scaled_color(t[1], 1.12);
+        palette_.edge = scaled_color(t[2], 0.6);
     }
 
     void render_scene(Drawable dst, Rect r) {
@@ -334,11 +348,20 @@ private:
                     continue;
                 }
                 const int begin = x;
-                const bool top = !terrain.solid(x, y - 1);
+                // Exposed surface: a 3 px grass cap on top, a dark outline on undersides and sides; below it the soil
+                // gets soft diagonal bands so large masses do not read as one flat colour.
+                const auto band = [&](int px) { return ((y + px / 28) / 9) % 3; };
+                const auto cap = [&](int px) { return !terrain.solid(px, y - 1) || !terrain.solid(px, y - 2) || !terrain.solid(px, y - 3); };
+                const auto rim = [&](int px) { return !terrain.solid(px, y + 1) || !terrain.solid(px - 1, y) || !terrain.solid(px + 1, y); };
+                const int kind0 = cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x));
                 while (++x < x1 && cells[y * world_width + x] &&
-                       ((!terrain.solid(x, y - 1)) == top)) {}
-                const auto color = top ? palette_.grass : (y > 455 ? palette_.rock : palette_.soil);
-                rect(dst, color, begin, y, x - begin, 1);
+                       (cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x))) == kind0) {}
+                unsigned long fill = palette_.soil;
+                if (kind0 == 1) fill = palette_.grass;
+                else if (kind0 == 2) fill = palette_.edge;
+                else if (y > 455) fill = palette_.rock;
+                else fill = kind0 == 3 ? palette_.soil : (kind0 == 4 ? palette_.soil_dark : palette_.soil_light);
+                rect(dst, fill, begin, y, x - begin, 1);
             }
         }
         // Seeded scenery (render only): small crystals and rocks standing on the surface.
@@ -370,7 +393,7 @@ private:
         Rect area{0, 0, world_width, world_height};
         const Rect dirty = terrain.dirty_rect();
         const bool partial = scene_revision_ != std::numeric_limits<std::uint64_t>::max() && !dirty.empty();
-        if (partial) area = {dirty.x - 1, dirty.y - 1, dirty.w + 2, dirty.h + 2};
+        if (partial) area = {dirty.x - 4, dirty.y - 4, dirty.w + 8, dirty.h + 8};  // shading looks 3 px around
         render_scene(scene_, area);
         terrain.clear_dirty();
         scene_revision_ = terrain.revision();
