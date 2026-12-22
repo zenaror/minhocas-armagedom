@@ -91,3 +91,6 @@ corda (0 px, como o motor). Só limite inferior: ataque aéreo (≥~42 px por bo
 as demais armas novas; seguem com valores de projeto, marcadas como não calibradas, tolerância alvo ±40 % do raio.
 Esse é o limite de evidência desta etapa, não uma afirmação de equivalência. A meta aceita diferenças desde
 que registradas e calibráveis; novas medidas viram regras seguintes com goldens próprios.
+
+Regras 25: raios de impacto da garrafa incendiária (base 7) e do botijão de gás (base 2), a partir das medidas do
+Wine (134 px e 0 px); o dano passa a vir principalmente das chamas. CTest 27/27 com 27 goldens r25.

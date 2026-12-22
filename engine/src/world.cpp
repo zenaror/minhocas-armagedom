@@ -106,6 +106,10 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
     if (rules >= 20 && (weapon == Weapon::handgun || weapon == Weapon::minigun)) base = 4.0;
     // Rules 24: a reference blow torch removed 3864 px, its widest patch 108 x 59 (~27 px half-height).
     if (rules >= 24 && weapon == Weapon::blowtorch) base = 27.0;
+    // Rules 25: the reference fire bottle left a 134 px dent (~6.5 px) and the gas projectile removed nothing;
+    // the damage comes from the spreading fire, so the impact radii shrink.
+    if (rules >= 25 && weapon == Weapon::molotov) base = 7.0;
+    if (rules >= 25 && weapon == Weapon::gascanister) base = 2.0;
     return radius_for(rules, base);
 }
 
