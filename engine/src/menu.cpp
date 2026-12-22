@@ -23,6 +23,7 @@ struct ChallengeSpec {
     int turns;
     int units;
     int lock;  // Weapon index + 1, 0 = free choice
+    int objective = 0;
 };
 constexpr ChallengeSpec challenge_specs[] = {
     {"Ridge shot", "One target / four turns / ridges", 41, Arena::ridges, 4, 1, 0},
@@ -38,18 +39,26 @@ constexpr ChallengeSpec locked_specs[] = {
     {"Mortar rain", "Two targets / six turns / basin / one weapon", 433, Arena::basin, 6, 2,
      static_cast<int>(Weapon::mortar) + 1},
 };
+constexpr ChallengeSpec clean_specs[] = {
+    {"Clean run", "Two targets / six turns / hills / keep your units unharmed", 521, Arena::rolling, 6, 2, 0, 1},
+    {"Careful caverns", "Two targets / seven turns / caverns / keep your units unharmed", 557, Arena::caverns, 7, 2, 0, 1},
+};
+constexpr std::size_t clean_count = sizeof(clean_specs) / sizeof(clean_specs[0]);
 constexpr std::size_t locked_count = sizeof(locked_specs) / sizeof(locked_specs[0]);
 constexpr std::size_t plain_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
-constexpr std::size_t challenge_count = plain_count + locked_count;
+constexpr std::size_t challenge_count = plain_count + locked_count + clean_count;
 
 Config challenge(std::size_t index) {
-    const auto& spec = index < plain_count ? challenge_specs[index] : locked_specs[index - plain_count];
+    const auto& spec = index < plain_count ? challenge_specs[index]
+        : index < plain_count + locked_count ? locked_specs[index - plain_count]
+        : clean_specs[index - plain_count - locked_count];
     Config config = practice(spec.seed);
     config.mode = MatchMode::challenge;
     config.arena = spec.arena;
     config.turn_limit = spec.turns;
     config.units_per_team = spec.units;
     config.weapon_lock = spec.lock;
+    config.objective = spec.objective;
     return config;
 }
 
@@ -120,6 +129,7 @@ void Menu::rebuild() {
         entries_.clear();
         for (const auto& spec : challenge_specs) entries_.push_back({spec.name, spec.detail});
         for (const auto& spec : locked_specs) entries_.push_back({spec.name, spec.detail});
+        for (const auto& spec : clean_specs) entries_.push_back({spec.name, spec.detail});
         entries_.push_back({"Back", "Return to game selection"});
         break;
     }

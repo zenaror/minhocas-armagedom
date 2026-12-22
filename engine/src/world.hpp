@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 22;
+constexpr std::uint16_t current_rules_version = 23;
 
 struct Vec2 {
     double x = 0.0;
@@ -164,6 +164,7 @@ struct Config {
     Arena arena = Arena::rolling;
     MatchMode mode = MatchMode::skirmish;
     int turn_limit = 0;
+    int objective = 0;    // rules 23, challenges only: 0 clear the targets, 1 also keep your own units unharmed
     int weapon_lock = 0;  // rules 22, challenges only: 0 free choice, else Weapon index + 1
 };
 
@@ -173,7 +174,7 @@ inline bool operator==(const Config& a, const Config& b) {
     return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
            a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team &&
            a.rules_version == b.rules_version && a.arena == b.arena &&
-           a.mode == b.mode && a.turn_limit == b.turn_limit && a.weapon_lock == b.weapon_lock;
+           a.mode == b.mode && a.turn_limit == b.turn_limit && a.weapon_lock == b.weapon_lock && a.objective == b.objective;
 }
 
 class Match {

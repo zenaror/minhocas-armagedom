@@ -75,3 +75,6 @@ as rodadas de calibração no Wine das armas ainda sem medida.
 
 Regras 22: desafios com arma travada (`Config::weapon_lock`, gravado na fita); dois desafios novos
 ("Bazooka only", "Mortar rain"), 8 no total. CTest 24/24 com 27 goldens r22.
+
+Regras 23: objetivo de desafio "sem dano às suas unidades" (`Config::objective`, gravado na fita); dois desafios novos
+("Clean run", "Careful caverns"), 10 no total. CTest 25/25 com 27 goldens r23.
