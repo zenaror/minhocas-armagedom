@@ -65,8 +65,8 @@ mapa customizado a partir de imagem (`--map`, gravado na fita), opções de som,
 leitor opcional de `.IMG`/BMP/WAV de uma instalação local (nada de mídia no repositório).
 
 Diferenças aceitas, com tolerância de ±40 % do raio nas armas medidas:
-- míssil guiado: só medida qualitativa (≥37 px no GOG, motor 45);
-- ataque aéreo: limite inferior (≥~42 px por bomba, motor 40; a união dos discos não cabe no terreno medido);
+- míssil guiado: medido em bloco plano (22/12): disco equivalente r ≈ 57 px, motor dentro de ±40 %;
+- ataque aéreo: medido em bloco plano (22/12): r ≈ 45,5 px por bomba (largura 199 = 4·27 + 2r), motor 40 (−12 %);
 - armas novas sem medida no GOG: valores de projeto, marcados como não calibrados;
 - socos e bola de fogo: o GOG não escava terreno; o motor escava (diferença de projeto).
 

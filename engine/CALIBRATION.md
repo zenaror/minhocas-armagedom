@@ -1022,3 +1022,18 @@ continua dentro de ±40 % da melhor medida.
 A fita do laboratório (`.WAgame`) guarda só a semente do mapa e o esquema de armas; não há imagem, caminho de arquivo
 nem pasta de mapas customizados nos bytes inspecionados. Um terreno plano exigiria uma semente que o gere ou editar o
 jogo, o que não é feito. Conclusão: o ataque aéreo e o míssil guiado ficam com limite inferior e medida qualitativa.
+
+## Ataque aéreo e míssil guiado com terreno plano (22/12, autorizado: cópia de laboratório, sem tocar a instalação)
+
+Técnica: o `trace.py` do laboratório, no tick 680 (antes do disparo, ~700), escreve com o gdb um bloco sólido de topo plano na
+máscara de terreno em memória (x 860–1260, y 120–320, linhas de 400 px). Nenhum arquivo do jogo é alterado; a máscara some ao
+fechar o processo. Replays `s127` (ataque aéreo, id 27 forjado) e `s93` (míssil guiado); snapshots dos ticks 690 e 1099.
+
+| arma | removido | caixa | leitura |
+|---|---|---|---|
+| ataque aéreo (5 bombas) | 7994 px | 199 × 78 (x 925–1123, topo y 120) | largura = 4·27 + 2r → r ≈ 45,5 px por bomba (motor 40: −12 %, dentro de ±40 %) |
+| míssil guiado | 10113 px | 172 × 98 (x 925–1096, topo y 120) | área equivalente a um disco de r ≈ 57; motor 40: dentro de ±40 % do raio medido |
+
+Antes (terreno irregular) eram só limites inferiores (≥ 42 e ≥ 37); agora há medida em terreno controlado. Sem mudança de
+regras: os valores do motor ficam dentro da tolerância. Limite que permanece: a RNG diverge com o terreno alterado, então a
+posição do impacto muda; a medida é de forma e área, não de trajetória.
