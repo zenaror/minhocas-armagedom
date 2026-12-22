@@ -81,3 +81,13 @@ Regras 23: objetivo de desafio "sem dano às suas unidades" (`Config::objective`
 
 Regras 24: o maçarico passa a base 27 (medida no Wine: remendo de 108x59, 3864 px). Medidas extras desta rodada:
 granada com 3 s (dentro da tolerância), mina (-12 %, dentro). CTest 26/26 com 27 goldens r24.
+
+## Cobertura da calibração e diferenças aceitas (22/12, commit e550cc2)
+
+Medidas no GOG (Wine) com resultado quantitativo: bazuca, granada (e variante de 3 s), dinamite, morteiro (meio disco),
+fragmentação, banana, kamikaze, escopeta, uzi, pistola/minigun, mina (-12 %), maçarico (ajustado nas regras 24),
+corda (0 px, como o motor). Só limite inferior: ataque aéreo (≥~42 px por bomba, motor 40) e míssil guiado
+(≥37 px, motor 45). Sem medida possível no esquema do laboratório (os índices 4, 22, 25 e 26 não disparam):
+as demais armas novas; seguem com valores de projeto, marcadas como não calibradas, tolerância alvo ±40 % do raio.
+Esse é o limite de evidência desta etapa, não uma afirmação de equivalência. A meta aceita diferenças desde
+que registradas e calibráveis; novas medidas viram regras seguintes com goldens próprios.
