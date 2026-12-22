@@ -89,3 +89,8 @@ Integração: o manifesto aceita `gfx.dir` e `gfx.unit_bank`; o renderizador X11
 da arte própria, mantendo nomes, barras e HUD do motor, e cai para a arte própria se a chave não estiver no manifesto. O banco 194
 é uma pose de repouso; os bancos 145–199 contêm poses de minhoca. O teste usa um contêiner sintético feito à mão; nenhuma mídia
 é commitada.
+
+Nomes dos bancos (22/12): a tabela final de `Gfx.dir` guarda um nome por banco, na mesma ordem dos 770 bancos (ex.: 145 `wwalk`,
+157 `wfly1`, 194 `wbrth1` repouso, 200 `wblink1`, 278 `wjump`, 657 `wfall`, 653 `wdie`, 750–753 `circle25..circl100`, 47 `missile`,
+49 `grenade`); sufixos `u`/`d` são as versões olhando para cima/baixo. Correção: a paleta usa índice 0 transparente e índice *i* = cor
+*i−1*, como nos `.IMG`. Falta usar as variantes `u`/`d` por ângulo de mira e os sprites de projétil por nome.

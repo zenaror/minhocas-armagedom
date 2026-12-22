@@ -11,7 +11,7 @@ sound.match_finished=DATA/Wav/Effects/NukeFlash.wav
 music.ingame=DATA/Streams/ingame-01-generic.wav
 # Optional full-colour unit pictures from the local sprite container; the bank number is the idle unit.
 # gfx.dir=DATA/Gfx/Gfx.dir
-# gfx.unit_bank=194
-# gfx.walk_bank=244
-# gfx.air_bank=155
-# gfx.blast_bank=68
+# gfx.unit_bank=194   (wbrth1: standing, breathing)
+# gfx.walk_bank=145   (wwalk)
+# gfx.air_bank=157    (wfly1)
+# gfx.blast_bank=751  (circle50)
