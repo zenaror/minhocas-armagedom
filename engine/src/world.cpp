@@ -101,6 +101,9 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
     // rapid-fire gun (about 370 px per pellet, ~11 px) put their radii at 30 and 10.
     if (rules >= 19 && weapon == Weapon::kamikaze) base = 30.0;
     if (rules >= 19 && (weapon == Weapon::uzi || weapon == Weapon::minigun)) base = 10.0;
+    // Rules 20: a reference pistol shot and a reference chain-gun burst each removed 51 px (10 x 8 bbox),
+    // a disc of about 4 px: the single-pellet guns drop to 4 (the rapid-fire reference stays at 10).
+    if (rules >= 20 && (weapon == Weapon::handgun || weapon == Weapon::minigun)) base = 4.0;
     return radius_for(rules, base);
 }
 

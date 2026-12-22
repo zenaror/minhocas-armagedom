@@ -727,7 +727,7 @@ private:
 
     void draw_arsenal(const Match& match) {
         const int count = selectable_weapons(match.config().rules_version);
-        rect(frame_, palette_.panel, screen_width / 2 - 244, offset_y + 112, 488, 232);
+        rect(frame_, palette_.panel, screen_width / 2 - 244, offset_y + 112, 488, 424);
         text(palette_.accent, screen_width / 2 - 228, offset_y + 134, "ARSENAL");
         const int first = (arsenal_sel_ / arsenal_page) * arsenal_page;
         for (int i = first; i < std::min(count, first + arsenal_page); ++i) {
@@ -741,7 +741,7 @@ private:
                  std::to_string(static_cast<int>(info.radius)) + "  speed " + std::to_string(static_cast<int>(info.speed)));
             text(palette_.muted, x + 12, y + 60, info.note);
         }
-        text(palette_.muted, screen_width / 2 - 228, offset_y + 336, "Arrows choose   Enter/Space/click select   A/Esc close   page " +
+        text(palette_.muted, screen_width / 2 - 228, offset_y + 516, "Arrows choose   Enter/Space/click select   A/Esc close   page " +
              std::to_string(arsenal_sel_ / arsenal_page + 1) + "/" + std::to_string((count + arsenal_page - 1) / arsenal_page));
     }
 

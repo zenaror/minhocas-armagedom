@@ -957,3 +957,10 @@ disparam (`fires Fire Punch`, `Dragon Ball`) e removem 0 px de terreno: no GOG e
 atingem unidades. O motor cava um disco (raio base 40 e 60) ao redor do golpe: diferença aceita
 registrada, a corrigir numa regra futura. Arco, pistola e machado não dispararam outra vez (a
 gravação instável do replay e o id forjado não bateram), então seguem sem medida.
+
+Terceiro lote (`s150`–`s154`, base única com várias entradas do esquema habilitadas, só o Wine
+repetido; ids forjados): todas as cinco armas dispararam. Pistola (`fires Handgun`) e metralhadora
+giratória (`fires Minigun`) removeram 51 px cada (10 × 8, disco de ~4 px): regras 20 baixam as duas de
+8/10 para 4. Machado (`fires Battle Axe`) e arco (`fires Longbow`) com a mira para cima: 0 px, sem medida
+de raio. O id 19 é `Suicide Bomber` (1 064 px, 54 × 37), arma que o motor ainda não tem; o id 18 é o
+`Kamikaze` já medido. Painel de armas: o fundo agora cobre as 8 células por página.
