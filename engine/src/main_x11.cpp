@@ -338,6 +338,24 @@ private:
                 rect(dst, color, begin, y, x - begin, 1);
             }
         }
+        // Seeded scenery (render only): small crystals and rocks standing on the surface.
+        std::uint32_t prop_state = match.config().seed * 2654435761u + 17u;
+        for (int i = 0; i < 18; ++i) {
+            prop_state = prop_state * 1664525u + 1013904223u;
+            const int px = static_cast<int>((prop_state >> 8) % world_width);
+            prop_state = prop_state * 1664525u + 1013904223u;
+            const int height = 5 + static_cast<int>((prop_state >> 12) % 9);
+            const bool crystal = (prop_state >> 4) % 2 == 0;
+            const int base = terrain.surface(px);
+            if (base <= 20 || base >= world_height - 14) continue;
+            for (int row = 0; row < height; ++row) {
+                const int half = crystal ? (height - row) / 3 : std::min(row + 1, 4);
+                const int py = base - 1 - row;
+                const int left = std::max(x0, px - half), right = std::min(x1, px + half + 1);
+                if (py < y0 || py >= y1 || left >= right) continue;
+                rect(dst, crystal ? palette_.star : palette_.rock, left, py, right - left, 1);
+            }
+        }
         const int water_top = std::max(y0, world_height - 12);
         if (water_top < y1) rect(dst, palette_.water, x0, water_top, x1 - x0, y1 - water_top);
     }
