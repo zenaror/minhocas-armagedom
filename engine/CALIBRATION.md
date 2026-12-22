@@ -985,3 +985,9 @@ pequenos), isto é, um túnel curto e largo na escala de 1920 (~55 px de altura 
 O maçarico do motor (`Torch`, base 14 por passo, alcance 70) escava um túnel mais fino; a espessura de ~14 na
 escala do motor ~7 px contra ~27 do GOG fica fora de ±40 %. Diferença registrada, ainda sem mudança de regras
 (candidata às regras 24: raio do maçarico ~27 na escala de 1920).
+
+## Medida extra (22/12): índice 24 do esquema, id de replay 37 — corda
+
+No Wine dispara "Ninja Rope" e remove 0 px, como esperado de uma ferramenta de movimento. O motor também não
+escava com a corda (`Behaviour::move`). Sem diferença de terreno; o comportamento de balanço não foi comparado.
+Os índices 4 e 22 não dispararam em duas rodadas (provavelmente armas indisponíveis neste esquema).
