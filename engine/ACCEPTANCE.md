@@ -101,3 +101,6 @@ Regras 26: objetivo de desafio "manter viva a primeira unidade" (`Config::object
 Regras 28: raios medidos pela rotina de cratera do GOG (breakpoint no Wine, terreno plano): ataque aéreo vira 4 bombas r24
 (eram 5 × r40), morteiro 18 (era 36), metralhadora de mão 4 (era 10). Banana (r60, motor 40) e granada (r40, motor 53)
 ficam dentro de ±40 %. CTest com 27 goldens r28 e tabela `calibration_rules28.csv`.
+
+Regras 29: escopeta com raio 20 (chamada de cratera medida no GOG: r20 por tiro; era 12). Bomba de fragmentação: GOG 5 × r16
+contra fragmentos r40 do motor, diferença registrada (tipo de filho compartilhado com a banana).

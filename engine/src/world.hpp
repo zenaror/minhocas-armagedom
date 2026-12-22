@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 28;
+constexpr std::uint16_t current_rules_version = 29;
 
 struct Vec2 {
     double x = 0.0;

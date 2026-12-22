@@ -1100,3 +1100,14 @@ Correção: a leitura anterior do ataque aéreo ("5 bombas, r ≈ 45,5") somava 
 as chamadas reais mostram 4 bombas de r24. Regras 28: bomba do ataque aéreo r24 (peso `airstrike`, 4 bombas a 16 px),
 morteiro 18, metralhadora de mão 4; as regras 1–27 ficam congeladas. O míssil guiado (r57 por área) não foi remedido
 com a rotina e segue como estava.
+
+## Segunda rodada da rotina de cratera (22/12) e regras 29
+
+| arma (esquema, id) | chamadas de cratera no GOG | motor |
+| --- | --- | --- |
+| escopeta (9, 11) | r20 por tiro (dois tiros) | 12 → **20 nas regras 29** |
+| bomba de fragmentação (4, 7), segunda execução | 5 × r16 | fragmentos r40 (+150 %): fora de ±40 % |
+
+A primeira execução da bomba de fragmentação não disparou (gravação instável); a segunda sim. Os fragmentos da bomba usam o
+mesmo tipo `fragment` da banana (GOG r60) e do meteoro, então corrigir só a bomba pede um tipo de filho próprio, o que
+renumera a enumeração de armas e as fitas: fica como diferença registrada, candidata a regras futuras com migração de fitas.

@@ -502,7 +502,12 @@
    "from_rules": 28,
    "base": 24,
    "note": "reference crater calls: four bombs r24, 32 px apart"
+  },
+  {
+   "weapon": "shotgun",
+   "from_rules": 29,
+   "base": 20,
+   "note": "reference crater call r20 per shot"
   }
-
 ]
 }
