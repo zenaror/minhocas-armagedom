@@ -971,3 +971,9 @@ No Wine, a seleção de índice 3 (posição 5, id 6) dispara "Grenade (3 sec, m
 2960 px, 85x51 (diâmetro ~85 na escala de 1920, r ~42 a 50 conforme o limite do terreno). É uma variante
 da granada já calibrada (r 50 → 25 px no motor); a medida não contradiz o valor atual (dentro de ±40 %).
 Não é uma arma nova; o ataque aéreo e o míssil guiado seguem sem medida quantitativa melhor.
+
+## Medida extra (22/12): índice 15 do esquema, id de replay 22 — mina
+
+No Wine dispara "Mine": remendo único de 3700 px, 84x68 (raio equivalente ~34 na escala de 1920, limitado pelo
+terreno, portanto um limite inferior). O motor usa base 60 (30 px). Diferença de cerca de -12 %, dentro de
+±40 %; sem alteração de regras. O índice 4 (id 7) não disparou nesta rodada (gravação instável), sem número.
