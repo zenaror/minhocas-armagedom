@@ -558,6 +558,27 @@ private:
         text(palette_.text, 16, 64, weapon_name(match.weapon()));
         rect(frame_, palette_.rock, 145, 55, 160, 10);
         rect(frame_, palette_.accent, 145, 55, static_cast<int>(160 * match.charge()), 10);
+        {   // Team health bars (bottom left) and wind gauge (bottom right); render only.
+            const int base = offset_y + view_height_ - 8;
+            const int teams = match.config().teams;
+            for (int t = 0; t < teams; ++t) {
+                int total = 0;
+                for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
+                const int full = std::max(1, match.config().units_per_team * 100);
+                const int y = base - (teams - 1 - t) * 17 - 14;
+                rect(frame_, palette_.panel, 8, y, 190, 14);
+                text(palette_.teams[t], 13, y + 11, "T" + std::to_string(t + 1));
+                rect(frame_, palette_.rock, 42, y + 3, 148, 8);
+                rect(frame_, palette_.teams[t], 42, y + 3, 148 * std::min(total, full) / full, 8);
+            }
+            const int cx = screen_width - 120;
+            rect(frame_, palette_.panel, cx - 66, base - 14, 132, 14);
+            text(palette_.muted, cx - 62, base - 3, "WIND");
+            rect(frame_, palette_.rock, cx - 20, base - 11, 80, 8);
+            const int span = static_cast<int>(40.0 * match.wind() / 12.0);
+            rect(frame_, palette_.accent, span >= 0 ? cx + 20 : cx + 20 + span, base - 11, std::abs(span), 8);
+            rect(frame_, palette_.text, cx + 20, base - 13, 1, 12);
+        }
         if (arsenal_open_ && !finished) draw_arsenal(match);
         if (finished) {
             rect(frame_, palette_.panel, 300, 200, 360, 80);
