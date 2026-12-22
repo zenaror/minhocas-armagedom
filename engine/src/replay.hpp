@@ -19,6 +19,9 @@ public:
     explicit Replay(Config config = {});
 
     const Config& config() const { return config_; }
+    // Custom maps (Arena::custom) travel inside the tape as a run-length mask.
+    void set_map(std::vector<std::uint8_t> mask) { map_ = std::move(mask); }
+    const std::vector<std::uint8_t>& map() const { return map_; }
     std::uint32_t ticks() const { return ticks_; }
 
     // Advance the live match and record only actual simulation ticks.
@@ -41,6 +44,7 @@ private:
     };
 
     Config config_;
+    std::vector<std::uint8_t> map_;
     std::vector<Run> runs_;
     std::vector<Checkpoint> checkpoints_;
     std::uint32_t ticks_ = 0;

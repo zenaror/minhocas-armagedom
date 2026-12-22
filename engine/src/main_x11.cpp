@@ -68,7 +68,7 @@ public:
         }
         if (playback) player_.emplace(*tape_);
         else if (tape_) match_ = tape_->restore();
-        else if (!record_path_.empty()) tape_.emplace(config_);
+        else if (!record_path_.empty()) { tape_.emplace(config_); tape_->set_map(custom_map_); }
         display_ = XOpenDisplay(nullptr);
         if (!display_) return;
         const int screen = DefaultScreen(display_);
@@ -563,6 +563,7 @@ private:
             match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
+                tape_->set_map(custom_map_);
                 const auto time = std::chrono::steady_clock::now().time_since_epoch().count();
                 const auto name = "session_" + std::to_string(config_.seed) +
                     "_" + std::to_string(time) + "_" + std::to_string(++session_count_) + ".artr";

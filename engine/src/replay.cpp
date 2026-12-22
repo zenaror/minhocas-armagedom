@@ -155,6 +155,18 @@ void Replay::write(std::ostream& output, const Match& end) const {
         writer.put(static_cast<unsigned>(config_.mode), 1);
         writer.put(config_.turn_limit, 1);
     }
+    if (config_.arena == Arena::custom) {
+        std::vector<std::uint32_t> lengths;  // alternating empty/solid runs, starting with empty
+        bool solid = false;
+        std::uint32_t length = 0;
+        for (auto cell : map_) {
+            if ((cell != 0) != solid) { lengths.push_back(length); length = 0; solid = !solid; }
+            ++length;
+        }
+        lengths.push_back(length);
+        writer.put(lengths.size(), 4);
+        for (auto value : lengths) writer.put(value, 4);
+    }
     writer.put(ticks_, 4);
     writer.put(runs_.size(), 4);
     writer.put(checkpoints_.size(), 4);
@@ -197,7 +209,22 @@ Replay Replay::read(std::istream& input) {
         config.mode = static_cast<MatchMode>(reader.get(1));
         config.turn_limit = static_cast<int>(reader.get(1));
     }
+    std::vector<std::uint8_t> map;
+    if (config.arena == Arena::custom) {
+        const auto total = static_cast<std::size_t>(world_width) * world_height;
+        const auto count = reader.get(4);
+        if (count == 0 || count > total + 1) throw std::runtime_error("invalid replay map");
+        bool solid = false;
+        for (std::uint64_t i = 0; i < count; ++i) {
+            const auto length = reader.get(4);
+            if (length > total - map.size()) throw std::runtime_error("invalid replay map run");
+            map.insert(map.end(), static_cast<std::size_t>(length), solid ? 1 : 0);
+            solid = !solid;
+        }
+        if (map.size() != total) throw std::runtime_error("incomplete replay map");
+    }
     Replay replay(config);
+    replay.map_ = std::move(map);
     replay.ticks_ = static_cast<std::uint32_t>(reader.get(4));
     const auto run_count = reader.get(4);
     const auto checkpoint_count = reader.get(4);
@@ -245,7 +272,8 @@ Match Replay::restore() const {
     return player.match();
 }
 
-ReplayPlayer::ReplayPlayer(const Replay& replay) : replay_(replay), match_(replay.config_) {
+ReplayPlayer::ReplayPlayer(const Replay& replay)
+    : replay_(replay), match_(replay.map_.empty() ? Match(replay.config_) : Match(replay.config_, replay.map_)) {
     if (!replay_.ticks_ && replay_.final_hash_) verify_state(match_, *replay_.final_hash_);
 }
 

@@ -191,5 +191,5 @@ Com `--resources <pasta do GOG> --manifest tools/gog-manifest.example.txt` o `ar
 música de partida do jogo (`external_sounds=9 external_music=1`).
 
 Mapa customizado: `artillery_pc --map imagem.bmp` (ou `.IMG`) converte qualquer imagem do jogador em terreno
-(pixels opacos e não escuros viram sólido; escala para 960x540). A fita de replay não guarda o mapa, então
-repetir uma partida com mapa customizado exige a mesma imagem.
+(pixels opacos e não escuros viram sólido; escala para 960x540). A fita de replay guarda o mapa customizado (máscara
+comprimida), então a partida pode ser repetida sem a imagem.

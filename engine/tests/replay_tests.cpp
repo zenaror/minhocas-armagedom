@@ -46,6 +46,21 @@ Input scripted_input(int tick) {
 
 int main() {
     try {
+        {   // a custom map travels inside the tape and the recording verifies
+            std::vector<std::uint8_t> mask(static_cast<std::size_t>(world_width) * world_height, 0);
+            for (int y = 330; y < world_height - 12; ++y)
+                for (int x = 0; x < world_width; ++x) mask[y * world_width + x] = (x / 90 + y / 40) % 7 != 0;
+            Config config; config.seed = 12; config.teams = 2; config.units_per_team = 2;
+            config.ai_first_team = true;
+            Match match(config, mask);
+            Replay tape(match.config());
+            tape.set_map(mask);
+            for (int i = 0; i < 900; ++i) tape.advance(match, Input{});
+            const auto bytes = encode(tape, match);
+            const Replay loaded = decode(bytes);
+            check(loaded.map() == mask, "custom map restored from tape");
+            check(loaded.restore().state_hash() == match.state_hash(), "custom map replay verifies");
+        }
         // Rules-1 fixtures: recordings made by the previous native build,
         // including a complete AI match and a real keyboard-controlled shot.
         const std::string legacy[] = {
