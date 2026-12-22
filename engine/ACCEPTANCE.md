@@ -57,3 +57,18 @@ Sons por arma continuam compartilhados (explosão, disparo e quique).
 Regras 21: cinco armas a mais (homicida de curto alcance, escavador, lança-chamas, botijão de gás e bala
 teleguiada), 58 selecionáveis; teste `artillery_arsenal` com a mira abaixada: 38 de 58 com efeito visível.
 O roteiro de equivalência com o jogo de referência (recursos, mapas, menus, missões) está em `ROADMAP.md`.
+
+## Estado em 22/12 (commit d286c3c) e diferenças aceitas
+
+Entregue: 58 armas próprias, 5 arenas procedurais com 4 temas de cor e objetos de cenário (só visuais),
+mapa customizado a partir de imagem (`--map`, gravado na fita), opções de som, 6 desafios próprios,
+leitor opcional de `.IMG`/BMP/WAV de uma instalação local (nada de mídia no repositório).
+
+Diferenças aceitas, com tolerância de ±40 % do raio nas armas medidas:
+- míssil guiado: só medida qualitativa (≥37 px no GOG, motor 45);
+- ataque aéreo: limite inferior (≥~42 px por bomba, motor 40; a união dos discos não cabe no terreno medido);
+- armas novas sem medida no GOG: valores de projeto, marcados como não calibrados;
+- socos e bola de fogo: o GOG não escava terreno; o motor escava (diferença de projeto).
+
+Pendente: campanha de missões com objetivos variados, fluxo de partida rápida/treino mais completo e
+as rodadas de calibração no Wine das armas ainda sem medida.
