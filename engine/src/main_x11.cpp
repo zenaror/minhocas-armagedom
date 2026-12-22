@@ -678,16 +678,16 @@ private:
             const double progress = (19 - blast.ticks) / 18.0;
             const int puff = std::max(2, static_cast<int>(blast.radius * 0.34 * (1.1 - 0.6 * progress)));
             if (!full_smoke_.empty()) {
-                // Local smoke pictures: puffs rise from the blast, each one a little further along the animation.
-                const std::size_t usable = std::min<std::size_t>(full_smoke_.size(), 19);
-                for (int k = 0; k < 6; ++k) {
-                    const double along = std::min(1.0, progress * (0.8 + 0.1 * k));
-                    const auto& puff_frame = full_smoke_[std::min(usable - 1, static_cast<std::size_t>(along * usable))];
-                    const double angle = k * 1.047 + std::fmod(blast.position.x * 0.013, 6.283);
-                    const double reach = blast.radius * (0.1 + 0.5 * progress) * (0.5 + 0.1 * k);
-                    draw_full(puff_frame, wx(blast.position.x + std::cos(angle) * reach),
-                              wy(blast.position.y + std::sin(angle) * reach - blast.radius * 0.6 * progress),
-                              std::max(0.5, blast.radius * 0.06));
+                // Local smoke pictures: a dense cloud of white puffs rises from the blast, each one a little further
+                // along the animation, plus orange sparks thrown out and falling (render only).
+                if (blast.ticks == 18) smoke_clouds_.push_back({blast.position.x, blast.position.y, blast.radius, 0.0});
+                for (int k = 0; k < 12; ++k) {
+                    const double angle = -3.14159 * (0.1 + 0.8 * ((k * 7) % 12) / 11.0);
+                    const double speed = blast.radius * (0.9 + 0.12 * (k % 5));
+                    const double t = (19 - blast.ticks) / 18.0;
+                    const double px = blast.position.x + std::cos(angle) * speed * t;
+                    const double py = blast.position.y + std::sin(angle) * speed * t + blast.radius * 1.6 * t * t;
+                    rect(frame_, k % 3 ? palette_.accent : palette_.text, wx(px), wy(py), 2, 2);
                 }
             } else
             for (int k = 0; k < 14; ++k) {
@@ -705,6 +705,26 @@ private:
             }
             sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
                    std::max(1, static_cast<int>(blast.radius / 7)));
+        }
+        if (!full_smoke_.empty()) {
+            // Render-only lingering smoke (the blast itself lasts 0.3 s; the reference smoke hangs for over a second).
+            const std::size_t usable = std::min<std::size_t>(full_smoke_.size(), 19);
+            for (auto& cloud : smoke_clouds_) {
+                const double progress = std::min(1.0, cloud[3] / 95.0);
+                for (int k = 0; k < 14; ++k) {
+                    const double along = std::min(1.0, progress * (0.7 + 0.05 * k));
+                    const auto& puff_frame = full_smoke_[std::min(usable - 1, static_cast<std::size_t>(along * usable))];
+                    const double angle = k * 0.8976 + std::fmod(cloud[0] * 0.013, 6.283);
+                    const double reach = cloud[2] * (0.15 + 0.6 * std::min(1.0, progress * 2.0)) * (0.4 + 0.07 * k);
+                    draw_full(puff_frame, wx(cloud[0] + std::cos(angle) * reach * 1.1),
+                              wy(cloud[1] + std::sin(angle) * reach * 0.8 - cloud[2] * (0.35 + 0.9 * progress)),
+                              std::max(1.3, cloud[2] * 0.17));
+                }
+                cloud[3] += 1.0;
+            }
+            smoke_clouds_.erase(std::remove_if(smoke_clouds_.begin(), smoke_clouds_.end(),
+                                               [](const std::array<double, 4>& c) { return c[3] >= 100.0; }),
+                                smoke_clouds_.end());
         }
         if (!player_ && !match.is_ai_turn() &&
             ((match.phase() == Phase::aiming && weapon_needs_target(match.weapon())) ||
@@ -1161,6 +1181,7 @@ private:
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
+    std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;
     bool full_unit_ready_ = false;
     bool external_sprites_ = false;
