@@ -1057,3 +1057,12 @@ instalação de laboratório, os quatro índices que "não disparavam" são:
 
 Portanto dois dos quatro "sem medida" não têm raio a calibrar (comportamento esperado de 0 px), um já tem medida por outro
 caminho, e só a furadeira (túnel, não disco) fica sem comparação numérica, como diferença aceita.
+
+## Furadeira pneumática medida (22/12): índice 22 do esquema, id de replay 33
+
+Disparo confirmado no log ("Pneumatic Drill"; o id 35 era o Baseball Bat). O túnel removeu 2926 px numa caixa de 22 × 155
+(escala de referência de 1920 de largura): um túnel vertical de ~22 px de largura e ~155 px de profundidade.
+O motor (`Drill`, alcance 80 e raio base 14 na escala do motor/referência, passo de 6) cava ~160 px de fundo (−3 %
+contra 155 medidos) com ~28 px de largura (+27 % contra 22). Ambos dentro de ±40 %: sem mudança de regras.
+Com isso os índices 4, 22, 25 e 26 estão cobertos: 4 (fragmentação, medida antes), 22 (furadeira, acima), 25 e 26
+(utilitários, 0 px correto).
