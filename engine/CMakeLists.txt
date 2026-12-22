@@ -8,8 +8,19 @@ endif()
 
 option(ARTILLERY_BUILD_PC "Build the X11 desktop frontend" ON)
 option(ARTILLERY_PC_AUDIO "Enable optional SDL3 PC audio playback" ON)
-add_library(artillery_core src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp src/controls.cpp src/camera.cpp src/music.cpp src/sprites.cpp)
+# Weapon data lives in data/arsenal.json (base -> family -> weapon); a generator emits the C++ table so the
+# core keeps no file I/O.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(ARSENAL_TABLE ${CMAKE_CURRENT_BINARY_DIR}/generated/arsenal_table.inc)
+add_custom_command(OUTPUT ${ARSENAL_TABLE}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_arsenal.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/data/arsenal.json ${ARSENAL_TABLE}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/arsenal.json ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_arsenal.py
+    COMMENT "Generating arsenal table")
+add_library(artillery_core ${ARSENAL_TABLE} src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp src/controls.cpp src/camera.cpp src/music.cpp src/sprites.cpp)
 target_include_directories(artillery_core PUBLIC src)
+target_include_directories(artillery_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_features(artillery_core PUBLIC cxx_std_17)
 # Fused multiply-add changes double results (seen with -march=native: replay hash
 # diverges); keep the simulation bit-stable across CPUs and compilers.

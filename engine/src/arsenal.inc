@@ -5,60 +5,9 @@
 
 namespace {
 constexpr Weapon none_child = Weapon::shell;
-// name, note, kind, speed, radius, damage, fuse, count, spread, child, walks, flies, impact, split_on_impact
-const WeaponDef arsenal_table[] = {
-    {"Banana bomb", "Bounces, splits into 5 blasts after 2.5 s", Behaviour::fused, 260, 40, 80, 150, 5, 0, Weapon::fragment, false, false, false, false},
-    {"Holy bomb", "Bounces, one huge blast after 3 s", Behaviour::fused, 250, 120, 200, 180, 0, 0, none_child, false, false, false, false},
-    {"Super banana", "Splits into 5 shells after 2.5 s", Behaviour::fused, 250, 40, 80, 150, 5, 0, Weapon::shell, false, false, false, false},
-    {"Mine", "Dropped, goes off after 3 s", Behaviour::fused, 60, 60, 120, 180, 0, 0, none_child, false, false, false, false},
-    {"Walker", "Walks along the ground, blows after 5 s", Behaviour::fused, 80, 60, 120, 300, 0, 0, none_child, true, false, false, false},
-    {"Flyer", "Flies straight, blows on contact or after 5 s", Behaviour::fused, 300, 60, 130, 300, 0, 0, none_child, false, true, true, false},
-    {"Fire bottle", "Shatters into 5 flames on impact", Behaviour::ballistic, 330, 25, 20, 0, 5, 0, Weapon::flame, false, false, false, true},
-    {"Slow walker", "Plods along, big blast after 6 s", Behaviour::fused, 60, 70, 140, 360, 0, 0, none_child, true, false, false, false},
-    {"Heavy drop", "Pick a point: one huge weight falls", Behaviour::strike, 0, 100, 180, 0, 1, 0, Weapon::donkey, false, false, false, false},
-    {"Longbow", "Fast thin arrow", Behaviour::ballistic, 520, 16, 40, 0, 0, 0, none_child, false, false, false, false},
-    {"Homing bird", "Steer it with the target cursor", Behaviour::steered, 300, 40, 60, 0, 0, 0, none_child, false, false, false, false},
-    {"Walker launcher", "Fires a heavy shell", Behaviour::ballistic, 340, 55, 100, 0, 0, 0, none_child, false, false, false, false},
-    {"Scattergun", "Two quick pellets", Behaviour::gun, 0, 12, 25, 0, 2, 0.02, none_child, false, false, false, false},
-    {"Pistol", "Six aimed shots", Behaviour::gun, 0, 8, 12, 0, 6, 0.04, none_child, false, false, false, false},
-    {"Machine pistol", "Ten loose shots", Behaviour::gun, 0, 8, 8, 0, 10, 0.08, none_child, false, false, false, false},
-    {"Chain gun", "Twenty wild shots", Behaviour::gun, 0, 8, 6, 0, 20, 0.10, none_child, false, false, false, false},
-    {"Flame fist", "Punch that also digs", Behaviour::melee, 30, 40, 30, 0, 10, 0, none_child, false, false, false, false},
-    {"Spirit fist", "Long reach punch", Behaviour::melee, 70, 60, 35, 0, 14, 0, none_child, false, false, false, false},
-    {"Dash blast", "Dashes forward and explodes", Behaviour::melee, 80, 90, 50, 0, 0, 0, none_child, false, false, false, false},
-    {"Poke", "Light shove", Behaviour::melee, 30, 0, 5, 0, 14, 0, none_child, false, false, false, false},
-    {"Club", "Knocks a unit far away", Behaviour::melee, 30, 0, 20, 0, 36, 0, none_child, false, false, false, false},
-    {"Axe", "Heavy chop that digs", Behaviour::melee, 28, 36, 40, 0, 6, 0, none_child, false, false, false, false},
-    {"Fire rain", "Pick a point: eight flames fall", Behaviour::strike, 0, 0, 0, 0, 8, 22, Weapon::flame, false, false, false, false},
-    {"Shell rain", "Pick a point: six shells fall", Behaviour::strike, 0, 0, 0, 0, 6, 28, Weapon::shell, false, false, false, false},
-    {"Mine rain", "Pick a point: five mines fall", Behaviour::strike, 0, 0, 0, 0, 5, 30, Weapon::mine, false, false, false, false},
-    {"Plank", "Pick a point: lays a solid plank", Behaviour::terrain, 60, 6, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Torch", "Burns a tunnel along the aim", Behaviour::terrain, 70, 14, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Drill", "Bores straight down", Behaviour::terrain, 80, 14, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Teleport", "Pick a point to jump to", Behaviour::move, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Jet burst", "Boost up and forward", Behaviour::move, 170, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Grapple hop", "Zip along the aim", Behaviour::move, 90, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Soft lowering", "Slow descent for this turn", Behaviour::move, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Canopy", "Slow descent for this turn", Behaviour::move, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Tremor", "Pits open across the land", Behaviour::global, 0, 30, 0, 0, 24, 0, none_child, false, false, false, false},
-    {"Meteor storm", "Rain of blasts across the world", Behaviour::global, 0, 0, 0, 0, 24, 0, Weapon::fragment, false, false, false, false},
-    {"Fallout", "Every unit loses half its health", Behaviour::global, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Evener", "Every unit ends on the same health", Behaviour::global, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Sanctuary", "Heals your whole team", Behaviour::global, 0, 0, 25, 0, 0, 0, none_child, false, false, false, false},
-    {"Skip turn", "Ends the turn", Behaviour::turn, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Surrender", "Your team gives up", Behaviour::turn, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Pick unit", "Switch to the next unit of your team", Behaviour::turn, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Low gravity", "Lighter gravity this turn", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Fast walk", "Faster walking this turn", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Laser sight", "Shows the aim line", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Cloak", "Hides your unit", Behaviour::toggle, 0, 0, 0, 0, 0, 0, none_child, false, false, false, false},
-    {"Flame", "Secondary flame", Behaviour::ballistic, 0, 22, 15, 0, 0, 0, none_child, false, false, false, false},
-    {"Suicide bomber", "Runs forward and blows up, small blast", Behaviour::melee, 80, 26, 60, 0, 0, 0, none_child, false, false, false, false},
-    {"Burrower", "Walks, then a big blast after 5 s", Behaviour::fused, 70, 45, 110, 300, 0, 0, none_child, true, false, false, false},
-    {"Flame thrower", "Short wide burst of fire", Behaviour::gun, 0, 6, 5, 0, 12, 0.15, none_child, false, false, false, false},
-    {"Gas canister", "Bursts into flames on impact", Behaviour::ballistic, 300, 20, 25, 0, 4, 0, Weapon::flame, false, false, false, true},
-    {"Seeker bullet", "Steer it with the target cursor", Behaviour::steered, 420, 12, 50, 0, 0, 0, none_child, false, false, false, false},
-};
+// Table generated from data/arsenal.json (fields: name, note, kind, speed, radius, damage, fuse, count, spread,
+// child, walks, flies, impact, split_on_impact).
+#include "arsenal_table.inc"
 constexpr int arsenal_count = static_cast<int>(sizeof arsenal_table / sizeof arsenal_table[0]);
 constexpr int arsenal_first = static_cast<int>(Weapon::banana);
 static_assert(arsenal_first + arsenal_count - 1 == static_cast<int>(Weapon::magicbullet), "arsenal table must match the enum");

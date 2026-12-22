@@ -1,0 +1,421 @@
+{
+ "_comment": "Weapon data: base -> family (Behaviour) -> weapon overrides. Radii are on the 1920 reference scale; per-rules-version overrides stay in shot_radius until they move here.",
+ "base": {
+  "speed": 0,
+  "radius": 0,
+  "damage": 0,
+  "fuse": 0,
+  "count": 0,
+  "spread": 0,
+  "child": null,
+  "walks": false,
+  "flies": false,
+  "impact": false,
+  "split_on_impact": false
+ },
+ "families": {
+  "fused": {
+   "speed": 250,
+   "radius": 60,
+   "damage": 80,
+   "fuse": 300
+  },
+  "ballistic": {
+   "speed": 330,
+   "radius": 25,
+   "damage": 20
+  },
+  "strike": {
+   "count": 1,
+   "child": "donkey"
+  },
+  "steered": {
+   "speed": 300,
+   "radius": 40,
+   "damage": 60
+  },
+  "gun": {
+   "radius": 8,
+   "damage": 25,
+   "count": 2,
+   "spread": 0.02
+  },
+  "melee": {
+   "speed": 30,
+   "damage": 30,
+   "count": 14
+  },
+  "terrain": {
+   "speed": 60,
+   "radius": 14
+  },
+  "move": {},
+  "global": {},
+  "turn": {},
+  "toggle": {}
+ },
+ "weapons": [
+  {
+   "name": "Banana bomb",
+   "note": "Bounces, splits into 5 blasts after 2.5 s",
+   "family": "fused",
+   "speed": 260,
+   "radius": 40,
+   "fuse": 150,
+   "count": 5,
+   "child": "fragment"
+  },
+  {
+   "name": "Holy bomb",
+   "note": "Bounces, one huge blast after 3 s",
+   "family": "fused",
+   "radius": 120,
+   "damage": 200,
+   "fuse": 180
+  },
+  {
+   "name": "Super banana",
+   "note": "Splits into 5 shells after 2.5 s",
+   "family": "fused",
+   "radius": 40,
+   "fuse": 150,
+   "count": 5,
+   "child": "shell"
+  },
+  {
+   "name": "Mine",
+   "note": "Dropped, goes off after 3 s",
+   "family": "fused",
+   "speed": 60,
+   "damage": 120,
+   "fuse": 180
+  },
+  {
+   "name": "Walker",
+   "note": "Walks along the ground, blows after 5 s",
+   "family": "fused",
+   "speed": 80,
+   "damage": 120,
+   "walks": true
+  },
+  {
+   "name": "Flyer",
+   "note": "Flies straight, blows on contact or after 5 s",
+   "family": "fused",
+   "speed": 300,
+   "damage": 130,
+   "flies": true,
+   "impact": true
+  },
+  {
+   "name": "Fire bottle",
+   "note": "Shatters into 5 flames on impact",
+   "family": "ballistic",
+   "count": 5,
+   "child": "flame",
+   "split_on_impact": true
+  },
+  {
+   "name": "Slow walker",
+   "note": "Plods along, big blast after 6 s",
+   "family": "fused",
+   "speed": 60,
+   "radius": 70,
+   "damage": 140,
+   "fuse": 360,
+   "walks": true
+  },
+  {
+   "name": "Heavy drop",
+   "note": "Pick a point: one huge weight falls",
+   "family": "strike",
+   "radius": 100,
+   "damage": 180
+  },
+  {
+   "name": "Longbow",
+   "note": "Fast thin arrow",
+   "family": "ballistic",
+   "speed": 520,
+   "radius": 16,
+   "damage": 40
+  },
+  {
+   "name": "Homing bird",
+   "note": "Steer it with the target cursor",
+   "family": "steered"
+  },
+  {
+   "name": "Walker launcher",
+   "note": "Fires a heavy shell",
+   "family": "ballistic",
+   "speed": 340,
+   "radius": 55,
+   "damage": 100
+  },
+  {
+   "name": "Scattergun",
+   "note": "Two quick pellets",
+   "family": "gun",
+   "radius": 12
+  },
+  {
+   "name": "Pistol",
+   "note": "Six aimed shots",
+   "family": "gun",
+   "damage": 12,
+   "count": 6,
+   "spread": 0.04
+  },
+  {
+   "name": "Machine pistol",
+   "note": "Ten loose shots",
+   "family": "gun",
+   "damage": 8,
+   "count": 10,
+   "spread": 0.08
+  },
+  {
+   "name": "Chain gun",
+   "note": "Twenty wild shots",
+   "family": "gun",
+   "damage": 6,
+   "count": 20,
+   "spread": 0.1
+  },
+  {
+   "name": "Flame fist",
+   "note": "Punch that also digs",
+   "family": "melee",
+   "radius": 40,
+   "count": 10
+  },
+  {
+   "name": "Spirit fist",
+   "note": "Long reach punch",
+   "family": "melee",
+   "speed": 70,
+   "radius": 60,
+   "damage": 35
+  },
+  {
+   "name": "Dash blast",
+   "note": "Dashes forward and explodes",
+   "family": "melee",
+   "speed": 80,
+   "radius": 90,
+   "damage": 50,
+   "count": 0
+  },
+  {
+   "name": "Poke",
+   "note": "Light shove",
+   "family": "melee",
+   "damage": 5
+  },
+  {
+   "name": "Club",
+   "note": "Knocks a unit far away",
+   "family": "melee",
+   "damage": 20,
+   "count": 36
+  },
+  {
+   "name": "Axe",
+   "note": "Heavy chop that digs",
+   "family": "melee",
+   "speed": 28,
+   "radius": 36,
+   "damage": 40,
+   "count": 6
+  },
+  {
+   "name": "Fire rain",
+   "note": "Pick a point: eight flames fall",
+   "family": "strike",
+   "count": 8,
+   "spread": 22,
+   "child": "flame"
+  },
+  {
+   "name": "Shell rain",
+   "note": "Pick a point: six shells fall",
+   "family": "strike",
+   "count": 6,
+   "spread": 28,
+   "child": "shell"
+  },
+  {
+   "name": "Mine rain",
+   "note": "Pick a point: five mines fall",
+   "family": "strike",
+   "count": 5,
+   "spread": 30,
+   "child": "mine"
+  },
+  {
+   "name": "Plank",
+   "note": "Pick a point: lays a solid plank",
+   "family": "terrain",
+   "radius": 6
+  },
+  {
+   "name": "Torch",
+   "note": "Burns a tunnel along the aim",
+   "family": "terrain",
+   "speed": 70
+  },
+  {
+   "name": "Drill",
+   "note": "Bores straight down",
+   "family": "terrain",
+   "speed": 80
+  },
+  {
+   "name": "Teleport",
+   "note": "Pick a point to jump to",
+   "family": "move"
+  },
+  {
+   "name": "Jet burst",
+   "note": "Boost up and forward",
+   "family": "move",
+   "speed": 170
+  },
+  {
+   "name": "Grapple hop",
+   "note": "Zip along the aim",
+   "family": "move",
+   "speed": 90
+  },
+  {
+   "name": "Soft lowering",
+   "note": "Slow descent for this turn",
+   "family": "move"
+  },
+  {
+   "name": "Canopy",
+   "note": "Slow descent for this turn",
+   "family": "move"
+  },
+  {
+   "name": "Tremor",
+   "note": "Pits open across the land",
+   "family": "global",
+   "radius": 30,
+   "count": 24
+  },
+  {
+   "name": "Meteor storm",
+   "note": "Rain of blasts across the world",
+   "family": "global",
+   "count": 24,
+   "child": "fragment"
+  },
+  {
+   "name": "Fallout",
+   "note": "Every unit loses half its health",
+   "family": "global"
+  },
+  {
+   "name": "Evener",
+   "note": "Every unit ends on the same health",
+   "family": "global"
+  },
+  {
+   "name": "Sanctuary",
+   "note": "Heals your whole team",
+   "family": "global",
+   "damage": 25
+  },
+  {
+   "name": "Skip turn",
+   "note": "Ends the turn",
+   "family": "turn"
+  },
+  {
+   "name": "Surrender",
+   "note": "Your team gives up",
+   "family": "turn"
+  },
+  {
+   "name": "Pick unit",
+   "note": "Switch to the next unit of your team",
+   "family": "turn"
+  },
+  {
+   "name": "Low gravity",
+   "note": "Lighter gravity this turn",
+   "family": "toggle"
+  },
+  {
+   "name": "Fast walk",
+   "note": "Faster walking this turn",
+   "family": "toggle"
+  },
+  {
+   "name": "Laser sight",
+   "note": "Shows the aim line",
+   "family": "toggle"
+  },
+  {
+   "name": "Cloak",
+   "note": "Hides your unit",
+   "family": "toggle"
+  },
+  {
+   "name": "Flame",
+   "note": "Secondary flame",
+   "family": "ballistic",
+   "speed": 0,
+   "radius": 22,
+   "damage": 15
+  },
+  {
+   "name": "Suicide bomber",
+   "note": "Runs forward and blows up, small blast",
+   "family": "melee",
+   "speed": 80,
+   "radius": 26,
+   "damage": 60,
+   "count": 0
+  },
+  {
+   "name": "Burrower",
+   "note": "Walks, then a big blast after 5 s",
+   "family": "fused",
+   "speed": 70,
+   "radius": 45,
+   "damage": 110,
+   "walks": true
+  },
+  {
+   "name": "Flame thrower",
+   "note": "Short wide burst of fire",
+   "family": "gun",
+   "radius": 6,
+   "damage": 5,
+   "count": 12,
+   "spread": 0.15
+  },
+  {
+   "name": "Gas canister",
+   "note": "Bursts into flames on impact",
+   "family": "ballistic",
+   "speed": 300,
+   "radius": 20,
+   "damage": 25,
+   "count": 4,
+   "child": "flame",
+   "split_on_impact": true
+  },
+  {
+   "name": "Seeker bullet",
+   "note": "Steer it with the target cursor",
+   "family": "steered",
+   "speed": 420,
+   "radius": 12,
+   "damage": 50
+  }
+ ]
+}

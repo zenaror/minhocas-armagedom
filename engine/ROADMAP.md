@@ -31,3 +31,7 @@ Hoje os números ficam em `src/arsenal.inc` (tabela) e em `shot_radius` (raios p
 3. Os goldens não mudam com a refatoração (mesmos números); cada mudança de valor continua exigindo versão de regras.
 4. Composição de dados em vez de hierarquia de classes no núcleo: a herança "base -> família -> arma" é resolvida
    no gerador, e o núcleo recebe structs planas.
+
+Feito (22/12, primeira fatia): `data/arsenal.json` (base -> família -> arma) e `tools/gen_arsenal.py`, ligados ao CMake;
+a tabela C++ é gerada no build e o CTest completo (28/28) passou com os mesmos goldens. Falta mover os raios por versão
+de regras (`shot_radius`) e os parâmetros de IA para o mesmo formato.
