@@ -94,3 +94,6 @@ que registradas e calibráveis; novas medidas viram regras seguintes com goldens
 
 Regras 25: raios de impacto da garrafa incendiária (base 7) e do botijão de gás (base 2), a partir das medidas do
 Wine (134 px e 0 px); o dano passa a vir principalmente das chamas. CTest 27/27 com 27 goldens r25.
+
+Regras 26: objetivo de desafio "manter viva a primeira unidade" (`Config::objective` = 2); dois desafios novos
+("Escort duty", "Lone guard"), 12 no total. CTest 28/28 com 27 goldens r26.

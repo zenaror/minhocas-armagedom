@@ -51,8 +51,8 @@ int main() {
         {
             Menu missions(5);
             missions.activate(3);
-            check(missions.entries().size() == 11, "ten challenges plus back");
-            for (std::size_t i = 0; i < 10; ++i) {
+            check(missions.entries().size() == 13, "twelve challenges plus back");
+            for (std::size_t i = 0; i < 12; ++i) {
                 const auto picked = missions.activate(i);
                 check(picked.start && picked.start->mode == MatchMode::challenge, "challenge starts");
                 Match match(*picked.start);

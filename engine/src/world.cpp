@@ -359,7 +359,7 @@ void validate_match_config(const Config& config) {
     if (config.mode != MatchMode::skirmish &&
         (config.teams != 2 || config.ai_opponents || config.ai_first_team))
         throw std::invalid_argument("practice and challenge require a player and stationary targets");
-    if (config.objective != 0 && (config.rules_version < 23 || config.mode != MatchMode::challenge || config.objective != 1))
+    if (config.objective != 0 && (config.rules_version < 23 || config.mode != MatchMode::challenge || config.objective > (config.rules_version >= 26 ? 2 : 1)))
         throw std::invalid_argument("objective needs rules 23 and a challenge");
     if (config.weapon_lock != 0 && (config.rules_version < 22 || config.mode != MatchMode::challenge ||
         config.weapon_lock > selectable_weapons(config.rules_version)))
@@ -449,6 +449,12 @@ void Match::end_turn() {
     if (config_.objective == 1 && std::any_of(units_.begin(), units_.end(),
             [](const Unit& u) { return u.team == 0 && u.health < 100; })) {
         winner_ = 1;  // a unit of yours was hurt: the clean-run objective failed
+        phase_ = Phase::finished;
+        emit(EventKind::match_finished, {}, weapon_, 0, winner_);
+        return;
+    }
+    if (config_.objective == 2 && !units_.empty() && units_.front().health <= 0) {
+        winner_ = 1;  // the escorted unit (first unit of team 0) fell: the objective failed
         phase_ = Phase::finished;
         emit(EventKind::match_finished, {}, weapon_, 0, winner_);
         return;

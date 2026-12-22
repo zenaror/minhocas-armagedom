@@ -43,15 +43,21 @@ constexpr ChallengeSpec clean_specs[] = {
     {"Clean run", "Two targets / six turns / hills / keep your units unharmed", 521, Arena::rolling, 6, 2, 0, 1},
     {"Careful caverns", "Two targets / seven turns / caverns / keep your units unharmed", 557, Arena::caverns, 7, 2, 0, 1},
 };
+constexpr ChallengeSpec escort_specs[] = {
+    {"Escort duty", "Two targets / eight turns / islands / keep your first unit alive", 611, Arena::islands, 8, 3, 0, 2},
+    {"Lone guard", "Three targets / nine turns / caverns / keep your first unit alive", 647, Arena::caverns, 9, 3, 0, 2},
+};
+constexpr std::size_t escort_count = sizeof(escort_specs) / sizeof(escort_specs[0]);
 constexpr std::size_t clean_count = sizeof(clean_specs) / sizeof(clean_specs[0]);
 constexpr std::size_t locked_count = sizeof(locked_specs) / sizeof(locked_specs[0]);
 constexpr std::size_t plain_count = sizeof(challenge_specs) / sizeof(challenge_specs[0]);
-constexpr std::size_t challenge_count = plain_count + locked_count + clean_count;
+constexpr std::size_t challenge_count = plain_count + locked_count + clean_count + escort_count;
 
 Config challenge(std::size_t index) {
     const auto& spec = index < plain_count ? challenge_specs[index]
         : index < plain_count + locked_count ? locked_specs[index - plain_count]
-        : clean_specs[index - plain_count - locked_count];
+        : index < plain_count + locked_count + clean_count ? clean_specs[index - plain_count - locked_count]
+        : escort_specs[index - plain_count - locked_count - clean_count];
     Config config = practice(spec.seed);
     config.mode = MatchMode::challenge;
     config.arena = spec.arena;
@@ -130,6 +136,7 @@ void Menu::rebuild() {
         for (const auto& spec : challenge_specs) entries_.push_back({spec.name, spec.detail});
         for (const auto& spec : locked_specs) entries_.push_back({spec.name, spec.detail});
         for (const auto& spec : clean_specs) entries_.push_back({spec.name, spec.detail});
+        for (const auto& spec : escort_specs) entries_.push_back({spec.name, spec.detail});
         entries_.push_back({"Back", "Return to game selection"});
         break;
     }

@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 25;
+constexpr std::uint16_t current_rules_version = 26;
 
 struct Vec2 {
     double x = 0.0;
@@ -164,7 +164,7 @@ struct Config {
     Arena arena = Arena::rolling;
     MatchMode mode = MatchMode::skirmish;
     int turn_limit = 0;
-    int objective = 0;    // rules 23, challenges only: 0 clear the targets, 1 also keep your own units unharmed
+    int objective = 0;    // rules 23, challenges only: 0 clear the targets, 1 keep your units unharmed, 2 (rules 26) keep your first unit alive
     int weapon_lock = 0;  // rules 22, challenges only: 0 free choice, else Weapon index + 1
 };
 

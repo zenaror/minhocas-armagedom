@@ -20,3 +20,14 @@ Estado real em 22/12, por área, contra o jogo de referência:
 Ordem de execução: (1) recursos de som e decodificação de sprites/fundos; (2) mapas aleatórios,
 temas e mapas customizados; (3) menus, partida rápida, treinamento, opções; (4) missões do jogo;
 (5) restante da calibração das armas. Cada passo com teste, commit local e registro na OMM.
+
+## Próxima refatoração: dados das armas em JSON (sugestão do Operador, 22/12)
+
+Hoje os números ficam em `src/arsenal.inc` (tabela) e em `shot_radius` (raios por versão de regras). Plano:
+1. Camadas de dados: base comum, depois famílias (`Behaviour`: balística, espoletada, teleguiada, tiro, corpo a corpo,
+   ataque, terreno, movimento, global, turno, alternância), depois ajustes de cada arma e de cada versão de regras.
+2. Formato JSON lido por um gerador no passo de compilação (CMake) que emite a tabela C++; o núcleo continua sem
+   E/S de arquivo, portátil e determinístico (Vita incluso). Validação no gerador: campos, faixas e herança.
+3. Os goldens não mudam com a refatoração (mesmos números); cada mudança de valor continua exigindo versão de regras.
+4. Composição de dados em vez de hierarquia de classes no núcleo: a herança "base -> família -> arma" é resolvida
+   no gerador, e o núcleo recebe structs planas.
