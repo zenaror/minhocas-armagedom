@@ -120,3 +120,5 @@ Fumaça (22/12, fecho): os quadros do meio saíam partidos porque o início dos 
 (a diferença cresce no meio da animação). `decode_smoke_bank` alinha cada quadro pela simetria esquerda-direita (bolas de fumaça são
 simétricas) e o banco 760 (`smklt50`) sai com 19 bolas limpas mais fragmentos finais; chave `gfx.smoke_bank`. O banco 759 (`smklt25`)
 ainda não alinha por esse critério e os de fumaça escura (763–765) não foram testados; sem a chave vale a fumaça própria.
+Leitor de fumaça nos bancos 759–766 (22/12): 759, 760 e 764 carregam; 761 e 762 usam o leitor comum de bancos (não a lista de quadros); 763, 765 e 766
+seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora da paleta (formato de dados ainda não fechado), então só o 760 é recomendado.
