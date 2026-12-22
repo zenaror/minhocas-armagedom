@@ -60,3 +60,11 @@ seguinte; renderizado com a paleta do banco virou a animação de uma caixa. Os 
 dimensões muda de banco para banco** (nos pequenos o alinhamento difere de 1 byte), então falta decidir como achar largura e altura
 sem depender dessa tabela (por exemplo, pelo tamanho decodificado e por um dos candidatos) e identificar quais bancos são as
 minhocas. Quando fechar, o caminho opcional `image.sprites` poderá montar o atlas a partir da instalação local do usuário.
+
+Atualização do formato `.SPR` (22/12): a tabela de dimensões é uma lista de entradas de 12 bytes cujos últimos 8 bytes são
+quatro u16 `x0, y0, x1, y1` (largura = x1 − x0, altura = y1 − y0). Conferido por contagem de bytes decodificados em três bancos:
+banco 0 (160 × 160 = 25600), banco 74 (68 × 62 = 4216, quadro 0) e banco 99 (88 × 54 = 4752, quadro 0). Em 469 dos 770 bancos o
+primeiro quadro foi localizado por varredura; nos demais o ponto de partida dos dados ainda não bate com a regra do deslocamento
+do segundo quadro, e o banco 98 decodifica o dobro da área esperada (dois quadros empilhados). Ainda falta: localizar de modo
+determinístico o início dos dados, tratar os bancos de quadros empilhados e identificar quais bancos são as minhocas por inspeção
+visual local. Sem isso o motor não carrega sprites do GOG; o caminho `image.sprites` continua aceitando só um atlas BMP.
