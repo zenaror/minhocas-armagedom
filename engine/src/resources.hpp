@@ -50,6 +50,7 @@ struct ResourceManifest {
     std::string soil;    // optional tiled terrain texture (`image.soil`)
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
     int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
+    std::map<std::string, int> gfx_holds;  // `gfx.hold.<weapon>` = bank of the unit holding that weapon
     std::map<std::string, int> gfx_shots;  // `gfx.shot.<weapon name, lower case, _>` = bank
     int gfx_walk_bank = -1;    // walking cycle (`gfx.walk_bank`)
     int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
@@ -63,6 +64,7 @@ struct ResourcePack {
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
     std::optional<Image> soil;
+    std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
     std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
     std::vector<Image> walk_frames, air_frames;

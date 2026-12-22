@@ -20,3 +20,5 @@ music.ingame=DATA/Streams/ingame-01-generic.wav
 # gfx.shot.cluster_bomb=53
 # Terrain texture tiled over soil (any DATA/Level/<theme>/SOIL.IMG):
 # image.soil=DATA/Level/Art/SOIL.IMG
+# Weapon held while aiming (frames follow the aim angle): bank 672 is the bazooka pose
+# gfx.hold.shell=672

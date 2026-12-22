@@ -110,7 +110,8 @@ public:
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         if (resources.soil) prepare_soil(*resources.soil);
-        prepare_shot_sprites(resources.shot_frames);
+        prepare_shot_sprites(resources.shot_frames, full_shot_);
+        prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         for (int facing = 0; facing < 2; ++facing)
             for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, 0.62, facing > 0));
         XMapWindow(display_, window_);
@@ -355,13 +356,16 @@ private:
         external_sprites_ = true;
     }
 
-    void prepare_shot_sprites(const std::map<std::string, std::vector<Image>>& shots) {
+    void prepare_shot_sprites(const std::map<std::string, std::vector<Image>>& shots, std::vector<FullSprite> (&out)[80],
+                              bool mirrored = false) {
         for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
             std::string key = weapon_name(static_cast<Weapon>(w));
             for (auto& c : key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             const auto found = shots.find(key);
             if (found == shots.end()) continue;
-            for (const auto& frame : found->second) full_shot_[w].push_back(make_full(frame, 0.62, false));
+            for (int facing = 0; facing < (mirrored ? 2 : 1); ++facing)
+                for (const auto& frame : found->second)
+                    (mirrored ? out[w] : out[w]).push_back(make_full(frame, 0.62, mirrored && facing == 1));
             external_sprites_ = true;
         }
     }
@@ -617,6 +621,13 @@ private:
                     draw_full(air[static_cast<std::size_t>(match.tick() / 4) % air.size()], x, sprite_y, 1.0);
                 else if (moved && !walk.empty())
                     draw_full(walk[static_cast<std::size_t>(static_cast<int>(std::fabs(u.position.x)) / 2) % walk.size()], x, sprite_y, 1.0);
+                else if (i == match.active_unit() && match.phase() == Phase::aiming &&
+                         !full_hold_[static_cast<int>(match.weapon())].empty()) {
+                    const auto& pose = full_hold_[static_cast<int>(match.weapon())];
+                    const std::size_t per_side = pose.size() / 2;
+                    const std::size_t frame = std::min(per_side - 1, static_cast<std::size_t>(u.angle / 90.0 * per_side));
+                    draw_full(pose[(u.facing > 0 ? per_side : 0) + frame], x, sprite_y, 1.0);
+                }
                 else if (i == match.active_unit() && match.phase() == Phase::aiming && u.angle >= 30 &&
                          !full_unit_up_[u.facing > 0].empty())
                     draw_full(full_unit_up_[u.facing > 0][0], x, sprite_y, 1.0);   // aiming upward
@@ -1133,6 +1144,7 @@ private:
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
     FullSprite full_unit_[2][2];
+    std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
     std::vector<FullSprite> full_blast_, full_walk_[2], full_air_[2];
     std::vector<double> last_unit_x_;

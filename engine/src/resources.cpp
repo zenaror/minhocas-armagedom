@@ -432,13 +432,14 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (equal == std::string::npos) throw std::runtime_error("invalid resource entry at line " + std::to_string(line_number));
         const auto key = trim(std::string_view(text).substr(0, equal));
         const auto value = trim(std::string_view(text).substr(equal + 1));
-        if (key.rfind("gfx.shot.", 0) == 0) {
+        if (key.rfind("gfx.shot.", 0) == 0 || key.rfind("gfx.hold.", 0) == 0) {
+            auto& table = key[4] == 's' ? manifest.gfx_shots : manifest.gfx_holds;
             const auto name = key.substr(9);
             if (name.empty() || name.size() > 32 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
-                manifest.gfx_shots.count(name) || value.empty() || value.size() > 4 ||
+                table.count(name) || value.empty() || value.size() > 4 ||
                 value.find_first_not_of("0123456789") != std::string::npos)
                 throw std::runtime_error("invalid or duplicate shot sprite entry");
-            manifest.gfx_shots[name] = std::stoi(value);
+            table[name] = std::stoi(value);
             continue;
         }
         if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank") {
@@ -533,6 +534,12 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
             auto file = open(manifest.gfx_dir);
             if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
             pack.shot_frames[shot.first] = decode_sprite_bank(*file, static_cast<unsigned>(shot.second));
+        }
+    if (!manifest.gfx_dir.empty())
+        for (const auto& hold : manifest.gfx_holds) {
+            auto file = open(manifest.gfx_dir);
+            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+            pack.hold_frames[hold.first] = decode_sprite_bank(*file, static_cast<unsigned>(hold.second));
         }
     if (!manifest.gfx_dir.empty() && manifest.gfx_blast_bank >= 0) {
         auto file = open(manifest.gfx_dir);
