@@ -951,3 +951,9 @@ Capturas no Wine com o mesmo método da banana (entrada do esquema reescrita, id
 | Metralhadora de mão (13, 10) | `fires Uzi`; 3 671 px, remendos de 2 170 e 1 202 px, ~370 px por tiro, raio ~11 | 10 (era 8); metralhadora giratória 10 |
 | Soco de fogo (16, 16), soco espiritual (17, 17), arco (15, 12) | disparam (`fires Fire Punch`, `Dragon Ball`, `Longbow`) mas a mira padrão aponta para o céu: 0 px, sem medida de raio | valores de projeto |
 | Machado (9, 20), pistola (12, 8) | nenhuma linha `fires`: id/entrada não corresponde ou a seleção reverteu para a bazuca | valores de projeto |
+
+Segundo lote (`s140`–`s144`, mira para baixo, ao menos 60 passos): soco de fogo e soco espiritual
+disparam (`fires Fire Punch`, `Dragon Ball`) e removem 0 px de terreno: no GOG esses socos só
+atingem unidades. O motor cava um disco (raio base 40 e 60) ao redor do golpe: diferença aceita
+registrada, a corrigir numa regra futura. Arco, pistola e machado não dispararam outra vez (a
+gravação instável do replay e o id forjado não bateram), então seguem sem medida.
