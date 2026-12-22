@@ -84,6 +84,7 @@ void Menu::rebuild() {
                     {"Practice range", "Stationary targets / no turn timer"},
                     {"Challenges", "Limited turns / scenario objectives"},
                     {"Replays", replays_.empty() ? "None recorded yet" : std::to_string(replays_.size()) + " recorded"},
+                    {"Free-for-all", "Four teams / CPU opponents / random arena"},
                     {"Options", "Music volume / sound effects"},
                     {"Exit", "Close the laboratory"}};
         break;
@@ -155,8 +156,16 @@ MenuResult Menu::confirm() {
         case 4:
             if (!replays_.empty()) show(MenuPage::replays);
             break;
-        case 5: show(MenuPage::options); break;
-        case 6: return {{}, true, std::nullopt};
+        case 5: {
+            Config config;
+            config.seed = next_seed();
+            config.teams = 4;
+            config.units_per_team = 2;
+            config.arena = static_cast<Arena>(config.seed % 5);
+            return {config, false, std::nullopt};
+        }
+        case 6: show(MenuPage::options); break;
+        case 7: return {{}, true, std::nullopt};
         }
     } else if (page_ == MenuPage::custom) {
         if (focused_ < 5) adjust(1);

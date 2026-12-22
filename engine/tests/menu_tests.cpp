@@ -60,8 +60,15 @@ int main() {
             }
         }
         {
+            Menu ffa(5);
+            const auto big = ffa.activate(5);
+            check(big.start && big.start->teams == 4 && big.start->ai_opponents, "free-for-all quick match");
+            Match match(*big.start);
+            check(match.units().size() == 8, "four teams deployed");
+        }
+        {
             Menu options(5);
-            options.activate(5);
+            options.activate(6);
             check(options.page() == MenuPage::options && options.entries().size() == 3, "options page");
             options.activate(0, 1);
             options.activate(0, 1);
