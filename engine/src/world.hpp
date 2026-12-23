@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 40;
+constexpr std::uint16_t current_rules_version = 41;
 
 struct Vec2 {
     double x = 0.0;
@@ -54,6 +54,7 @@ private:
 struct Unit {
     Vec2 position;
     double vertical_velocity = 0.0;
+    double horizontal_velocity = 0.0;  // rules 41: forward jump speed, cleared on landing or a wall
     int team = 0;
     int health = 100;
     double angle = 50.0;

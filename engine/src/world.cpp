@@ -18,7 +18,9 @@ constexpr double gravity = 190.0;
 // the measured per-shot median.
 double gravity_for(std::uint16_t rules) { return rules >= 9 ? 300.0 : gravity; }
 double wind_scale_for(std::uint16_t rules) { return rules >= 9 ? 25.0 : 1.0; }
-double jump_for(std::uint16_t rules) { return rules >= 9 ? -140.0 : -111.0; }
+double jump_for(std::uint16_t rules) { return rules >= 41 ? -93.0 : (rules >= 9 ? -140.0 : -111.0); }  // rules 41: reference hop rises 29 units (1920 scale) = 14.5 here
+// Rules 41: the reference forward jump covers 2.25 units per 50 Hz tick (112 per second, 56 on this 960-wide world).
+constexpr double hop_speed = 56.0;
 double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
 // Rules 10: blast radius at 60 percent. In the reference, units 58 px from a bazooka
 // impact were affected and one 191 px away was not (1920-wide map, so 29 px and 96 px
@@ -512,10 +514,15 @@ void Match::update_units() {
         const double dy = unit.vertical_velocity * tick_seconds;
         const int substeps = std::max(1, static_cast<int>(std::ceil(std::abs(dy))));
         unit.grounded = false;
+        if (config_.rules_version >= 41 && unit.horizontal_velocity != 0.0) {
+            const Vec2 across{unit.position.x + unit.horizontal_velocity * tick_seconds, unit.position.y};
+            if (body_clear(across)) unit.position = across; else unit.horizontal_velocity = 0.0;
+        }
         for (int i = 0; i < substeps; ++i) {
             Vec2 proposed{unit.position.x, unit.position.y + dy / substeps};
             if (!body_clear(proposed)) {
                 unit.grounded = dy >= 0.0;
+                if (unit.grounded) unit.horizontal_velocity = 0.0;
                 unit.vertical_velocity = 0;
                 break;
             }
@@ -955,6 +962,7 @@ void Match::step(const Input& input) {
     if (input.move) walk_active(input.move);
     if (input.jump && u.grounded) {
         u.vertical_velocity = jump_for(config_.rules_version);
+        if (config_.rules_version >= 41) u.horizontal_velocity = u.facing * hop_speed;
         u.grounded = false;
         switched_allowed_ = false;
         emit(EventKind::jump, u.position, weapon_, 0, u.team);
@@ -1012,6 +1020,7 @@ std::uint64_t Match::state_hash() const {
         hash_double(hash, u.position.x);
         hash_double(hash, u.position.y);
         hash_double(hash, u.vertical_velocity);
+        if (config_.rules_version >= 41) hash_double(hash, u.horizontal_velocity);
         hash_double(hash, u.angle);
         hash_word(hash, u.team);
         hash_word(hash, u.health);
