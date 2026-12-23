@@ -574,6 +574,12 @@
    "from_rules": 38,
    "base": 56,
    "note": "reference banana children r67 in the Blast Zone scheme: base 56"
+  },
+  {
+   "weapon": "sheep",
+   "from_rules": 42,
+   "base": 75,
+   "note": "reference sheep crater call r75 (custom game, Armageddon scheme)"
   }
 ]
 }
