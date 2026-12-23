@@ -167,3 +167,6 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   Conferido em todos os 221 ticks registrados (não só no tick 0): os tipos de tarefa e suas quantidades máximas são idênticos aos de `gog-s127r`.
   `DAT_0088e3fc` vem de um campo de diálogo multiplicado por 100 (`FUN_00429830`, em 0x429830); a ligação dele com a quantidade de objetos não foi provada.
   Próximo caminho: partida ao vivo pela interface do GOG com objetos ligados no mapa, ou achar quem cria as tarefas de mina e barril.
+  Mina pelo REA (23/12), sem resultado: `mineon.spr` (0x66768c) e `MineArm` (0x66a88c) não têm referência direta; `mineon.spr` aparece em duas tabelas de
+  nomes em `.data` (0x6ad480 e 0x6af178), também sem referência de código na base nem no deslocamento do índice 44 (0x6af0c8). Falta seguir a tabela pelo
+  acesso indexado (ou usar um ponto de parada na criação de tarefas) para chegar à classe da mina e do barril.
