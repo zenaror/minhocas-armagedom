@@ -897,7 +897,8 @@ void Match::walk_active(int direction) {
     auto& u = units_[active_];
     switched_allowed_ = false;
     u.facing = direction < 0 ? -1 : 1;
-    const double dx = u.facing * (fast_walk_ ? 2.3 : 1.15);
+    // Rules 39: the reference worm walks 1.1 to 2.3 % of the map per second (measured two ways, see CALIBRATION.md), against 7.2 % before.
+    const double dx = u.facing * (fast_walk_ ? 2.3 : 1.15) * (config_.rules_version >= 39 ? 0.3 : 1.0);
     for (int lift = 0; lift <= (u.grounded ? 4 : 0); ++lift) {
         Vec2 p{u.position.x + dx, u.position.y - lift};
         if (body_clear(p)) {
