@@ -104,6 +104,7 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite || weapon_def(weapon).kind == Behaviour::fused; }
 int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
+    if (weapon == Weapon::cluster && rules >= 36) return 180;  // reference default 3 s
     return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : (weapon == Weapon::charge && rules >= 35 ? 180 : 150));  // rules 34: dynamite 5 s; rules 35: grenade 3 s (reference ticks run at 50 per second)
 }
 
@@ -154,7 +155,7 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
     else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 5 s fuse, huge blast";
-    else if (weapon == Weapon::cluster) note = "Bounces, splits into 5 fragments after 2.5 s";
+    else if (weapon == Weapon::cluster) note = "Bounces, blasts and drops 5 bomblets after 3 s";
     else if (weapon == Weapon::missile) note = "Steer it with the target cursor while it flies";
     else if (weapon == Weapon::airstrike) note = "Pick a point: five bombs fall in a row";
     if (static_cast<int>(weapon) > static_cast<int>(Weapon::cluster)) note = weapon_def(weapon).note;
@@ -653,7 +654,10 @@ void Match::update_projectiles() {
             advance(shot, wind_, config_.rules_version);
         }
         if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon, config_.rules_version))) {
-            if (weapon_def(shot.weapon).count > 0) {  // rules 18: no central blast, the children scatter
+            if (shot.weapon == Weapon::cluster && config_.rules_version >= 36) {  // reference: carrier blast, then five bomblets
+                detonate(shot.position, shot.weapon);
+                scatter(shot, next_projectiles_, Weapon::airstrike, 5);
+            } else if (weapon_def(shot.weapon).count > 0) {  // rules 18: no central blast, the children scatter
                 scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
             } else {
                 detonate(shot.position, shot.weapon);

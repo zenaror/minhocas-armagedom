@@ -1169,3 +1169,9 @@ Regras 35: granada medida no GOG com a arma confirmada pelo HUD ("Grenade, 3 Sec
 segundo: com disparo em 250, a explosão veio em 302 (pavio 1 s), 403 (3 s, o padrão) e 504 (5 s, disparo em 252). A cratera tem raio 50 nas três, igual à medida
 por pixels da regra 15 (disco de 46,5 a 50,8) e ao bazuca; o 40 da regra 33 vinha de uma gravação cuja arma não foi confirmada e fica corrigido. O motor passa a usar
 base 50 e pavio padrão de 3 s (180 ticks) para `charge`; as teclas 1 a 5 já multiplicavam o ajuste por 60 ticks.
+
+Regras 36: bomba de fragmentação medida no GOG com a arma confirmada pelo HUD ("Cluster Bomb (3), 3 Sec"; F3 três vezes, teclas 1 a 5 para o pavio). Disparo
+(soltar o espaço) no tick 310; o portador explode com cratera r20 52, 152 e 252 ticks depois (pavios de 1, 3 e 5 s) e cinco bombinhas r20 explodem de 38 a 63 ticks
+depois do portador. O motor usava pavio de 2,5 s, sem explosão do portador e filhos do tipo fragmento (r60). Agora: pavio padrão de 3 s, explosão do portador
+(base 20) e cinco bombinhas do tipo pequeno (base 20). A mesma regra elevou a base do ataque aéreo a 20 de forma explícita (já era 20). A cratera r50 extra que aparece
+um tick depois do portador (c0, tick 526) é a mesma anomalia das outras gravações e não foi atribuída à arma.
