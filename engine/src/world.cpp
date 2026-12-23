@@ -45,6 +45,7 @@ double charge_step_for(std::uint16_t rules) { return rules >= 11 ? 1.0 / (1.7 * 
 double speed_scale_for(std::uint16_t rules) { return rules >= 11 ? 1.15 : 1.0; }
 int damage_for(std::uint16_t rules, int base) { return rules >= 9 ? base * 45 / 100 : base; }
 constexpr double unit_radius = 9.0;
+constexpr double barrel_radius = 6.0;
 constexpr int turn_duration = 20 * 60;
 constexpr int settle_duration = 120;
 
@@ -391,6 +392,13 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
             units_.push_back(unit);
         }
     }
+    if (config.rules_version >= 31 && config.mode == MatchMode::skirmish) {
+        std::uint32_t state = config.seed ^ 0xba44e1u;
+        for (int i = 0; i < 3; ++i) {
+            const int x = world_width * (i + 1) / 4 - 30 + static_cast<int>(random_word(state) % 61u);
+            barrels_.push_back({{static_cast<double>(x), terrain_.surface(x) - barrel_radius}});
+        }
+    }
     start_turn(0);
 }
 
@@ -538,6 +546,29 @@ void Match::detonate(Vec2 position, Weapon weapon) {
         }
     }
     blasts_.push_back({position, radius, 18});
+    if (config_.rules_version >= 31) detonate_barrels(position, radius);
+}
+
+// Rules 31: every barrel inside the blast goes off with a charge-sized blast of its own (chains resolve in order).
+void Match::detonate_barrels(Vec2 position, double radius) {
+    std::vector<Vec2> hit;
+    for (auto it = barrels_.begin(); it != barrels_.end();) {
+        if (distance(position, it->position) < radius + barrel_radius) {
+            hit.push_back(it->position);
+            it = barrels_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (const Vec2& place : hit) detonate(place, Weapon::charge);
+}
+
+// Rules 31: a barrel left without ground falls one pixel per tick and is lost under the world.
+void Match::update_barrels() {
+    for (auto it = barrels_.begin(); it != barrels_.end();) {
+        if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + barrel_radius + 1))) it->position.y += 1.0;
+        it = it->position.y > world_height + 20.0 ? barrels_.erase(it) : it + 1;
+    }
 }
 
 void Match::split(const Shot& carrier, std::vector<Shot>& next) {
@@ -838,6 +869,7 @@ void Match::step(const Input& input) {
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
     update_units();
+    if (config_.rules_version >= 31) update_barrels();
 
     if (phase_ == Phase::projectile) {
         if (config_.rules_version >= 8 && input.has_target && weapon_steered(weapon_)) {
@@ -971,6 +1003,10 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, ai_best_hits_);
         hash_double(hash, ai_best_score_);
         hash_double(hash, ai_best_power_);
+    }
+    if (config_.rules_version >= 31) {
+        hash_word(hash, barrels_.size());
+        for (const auto& b : barrels_) { hash_double(hash, b.position.x); hash_double(hash, b.position.y); }
     }
     if (config_.rules_version >= 18) {
         hash_word(hash, rng_);

@@ -662,6 +662,13 @@ private:
                 circle(palette_.accent, tx, ty, 3);
             }
         }
+        for (const auto& barrel : match.barrels()) {  // rules 31: own explosive barrel drawing
+            const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
+            rect(frame_, palette_.muted, bx - 6, by - 7, 12, 14);
+            rect(frame_, palette_.accent, bx - 6, by - 3, 12, 3);
+            rect(frame_, palette_.accent, bx - 6, by + 3, 12, 2);
+            rect(frame_, palette_.text, bx - 2, by - 1, 4, 5);
+        }
         for (const auto& shot : match.projectiles()) {
             const auto& own = full_shot_[static_cast<int>(shot.weapon)];
             if (!own.empty()) {

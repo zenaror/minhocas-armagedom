@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 30;
+constexpr std::uint16_t current_rules_version = 31;
 
 struct Vec2 {
     double x = 0.0;
@@ -122,6 +122,11 @@ struct Shot {
     int fuse = 0;  // rules 7: fuse in ticks chosen at launch, 0 = the weapon's default
 };
 
+// Rules 31: explosive barrels stand on the terrain in skirmish matches; any blast that reaches one sets it off.
+struct Barrel {
+    Vec2 position;
+};
+
 struct Blast {
     Vec2 position;
     double radius = 0;
@@ -188,6 +193,7 @@ public:
     const std::vector<Unit>& units() const { return units_; }
     const std::vector<Shot>& projectiles() const { return projectiles_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+    const std::vector<Barrel>& barrels() const { return barrels_; }
     const std::vector<Event>& events() const { return events_; }
     Phase phase() const { return phase_; }
     std::size_t active_unit() const { return active_; }
@@ -207,6 +213,8 @@ private:
     void start_turn(int team);
     void end_turn();
     void update_units();
+    void update_barrels();
+    void detonate_barrels(Vec2 position, double radius);
     void fire(double power);
     void detonate(Vec2 position, Weapon weapon);
     void update_projectiles();
@@ -240,6 +248,7 @@ private:
     std::vector<Shot> projectiles_;
     std::vector<Shot> next_projectiles_;
     std::vector<Blast> blasts_;
+    std::vector<Barrel> barrels_;
     std::vector<Event> events_;
     int tick_ = 0;
     int remaining_ = 0;

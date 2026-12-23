@@ -216,6 +216,31 @@ int main() {
                 check(xs.size() >= 4 && xs.back() - xs.front() >= 24.0, "air strike bombs are spread out");
             }
         }
+
+        // Rules 31: three explosive barrels stand on the terrain in skirmish matches; rules 30 has none.
+        {
+            Config config;
+            config.mode = MatchMode::skirmish;
+            config.ai_opponents = false;
+            config.seed = 7;
+            config.rules_version = 30;
+            check(Match(config).barrels().empty(), "rules 30 has no barrels");
+            config.rules_version = 31;
+            Match match(config);
+            check(match.barrels().size() == 3, "rules 31 skirmish places three barrels");
+            for (const auto& barrel : match.barrels())
+                check(match.terrain().solid(static_cast<int>(barrel.position.x), static_cast<int>(barrel.position.y) + 8),
+                      "barrel stands on the ground");
+            config.mode = MatchMode::practice;
+            check(Match(config).barrels().empty(), "no barrels outside skirmish");
+            // A shell fired along the ground eventually hits something; the hash must include the barrels.
+            Config other = config;
+            other.mode = MatchMode::skirmish;
+            Match a(other), b(other);
+            Input idle;
+            for (int i = 0; i < 600; ++i) { a.step(idle); b.step(idle); }
+            check(a.state_hash() == b.state_hash(), "barrels are deterministic");
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

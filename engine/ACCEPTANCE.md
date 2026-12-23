@@ -106,3 +106,7 @@ Regras 29: escopeta com raio 20 (chamada de cratera medida no GOG: r20 por tiro;
 contra fragmentos r40 do motor, diferença registrada (tipo de filho compartilhado com a banana).
 
 Regras 30: os fragmentos da bomba de fragmentação usam o tipo pequeno (base 20, medido r16 no GOG); o ataque aéreo vai de 24 a 20.
+
+Regras 31: barris explosivos no mapa (3 por partida de escaramuça, posições derivadas da semente, caem se o chão some, entram no
+hash); qualquer explosão que os alcance os detona com uma explosão do tamanho da carga (base 50), e as cadeias se resolvem em ordem.
+O tamanho da explosão do barril é valor de projeto: o barril do GOG ainda não foi medido pela rotina de cratera.

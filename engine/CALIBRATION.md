@@ -1129,3 +1129,9 @@ ferramentas de movimento que removem 0 px; por essa vizinhança tratam-se de fer
 confirmada por disparo: os ids testados 34, 38 e 39 não dispararam). Sem cratera esperada, não há raio a calibrar: aceito como
 diferença registrada. O míssil guiado segue só com medida de área em terreno plano (r equivalente ~57, motor 40 dentro de ±40 %); a
 leitura pela rotina de cratera exige alvo por cursor no Wine e fica para uma rodada futura.
+
+## Regras 31: barris explosivos (22/12)
+
+O lado a lado com o GOG mostrou barris, minas e vigas no mapa. Regras 31 traz os barris: 3 por escaramuça, explosão do tamanho da carga
+(base 50, a mesma da bazuca) com dano de carga, cadeia entre barris próximos. O valor é de projeto, sem medida: o próximo passo é
+medir o barril do GOG com a rotina de cratera (breakpoint no Wine) e ajustar nas regras seguintes. Minas no mapa e vigas ficam para depois.
