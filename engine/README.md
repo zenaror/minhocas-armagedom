@@ -232,3 +232,6 @@ Map objects: `gfx.barrel_bank` (oil drum, bank 118 in the tested install), `gfx.
 
 `image.level_grass=DATA/Level/<theme>/Level.dir` reads the container's `grass.img` and tiles its top strip (64 x 8) along the exposed
 top of the terrain, in place of the engine's own thin edge line.
+
+`gfx.arrow_bank` is the first of six consecutive banks (one per team colour; 19 to 24 in the tested install) holding the bobbing arrow
+drawn over the active unit while it aims.

@@ -59,6 +59,7 @@ struct ResourceManifest {
     int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
     std::string level_back;    // `image.level_back`: a level container whose first sprite bank is the play-field backdrop
     int gfx_barrel_bank = -1, gfx_mine_bank = -1, gfx_mine_on_bank = -1;  // map objects (`gfx.barrel_bank`, `gfx.mine_bank`, `gfx.mine_on_bank`)
+    int gfx_arrow_bank = -1;   // first of six team-colour bobbing arrows over the active unit (`gfx.arrow_bank`)
     int gfx_smoke_bank = -1;   // bank of smoke puff frames (`gfx.smoke_bank`)
     int gfx_blast_bank = -1;   // bank whose frames are an explosion animation (`gfx.blast_bank`)
 };
@@ -76,6 +77,7 @@ struct ResourcePack {
     std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
     std::vector<Image> walk_frames, air_frames;
     std::vector<Image> barrel_frames, mine_frames, mine_on_frames;
+    std::vector<Image> arrow_frames[6];
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)

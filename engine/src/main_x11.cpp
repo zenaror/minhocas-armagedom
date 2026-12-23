@@ -112,6 +112,8 @@ public:
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 0.62, false));
+        for (int t = 0; t < 6; ++t)
+            for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
         if (resources.soil) prepare_soil(*resources.soil);
@@ -670,6 +672,11 @@ private:
                 const int width = static_cast<int>(std::strlen(name)) * 7 + 6;
                 rect(frame_, palette_.panel, x - width / 2, y - 56, width, 14);
                 text(team_color, x - width / 2 + 3, y - 45, name);
+            }
+            if (i == match.active_unit() && match.phase() == Phase::aiming && !full_arrow_[u.team % 6].empty()) {
+                const auto& arrow = full_arrow_[u.team % 6];   // bobbing team-colour arrow over the name tag
+                const int bob = static_cast<int>(3.0 * std::sin(match.tick() / 6.0));
+                draw_full(arrow[static_cast<std::size_t>(match.tick() / 5) % arrow.size()], x, y - 76 + bob, 1.0);
             }
             if (i == match.active_unit() && match.phase() == Phase::aiming) {
                 const double a = u.angle * pi / 180.0;
@@ -1233,7 +1240,7 @@ private:
     FullSprite full_unit_[2][2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
-    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_;
+    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;

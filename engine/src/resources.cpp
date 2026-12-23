@@ -515,9 +515,9 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             continue;
         }
         if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank" ||
-            key == "gfx.smoke_bank" || key == "gfx.barrel_bank" || key == "gfx.mine_bank" || key == "gfx.mine_on_bank") {
+            key == "gfx.smoke_bank" || key == "gfx.arrow_bank" || key == "gfx.barrel_bank" || key == "gfx.mine_bank" || key == "gfx.mine_on_bank") {
             int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
-                        key == "gfx.barrel_bank" ? manifest.gfx_barrel_bank : key == "gfx.mine_bank" ? manifest.gfx_mine_bank :
+                        key == "gfx.arrow_bank" ? manifest.gfx_arrow_bank : key == "gfx.barrel_bank" ? manifest.gfx_barrel_bank : key == "gfx.mine_bank" ? manifest.gfx_mine_bank :
                         key == "gfx.mine_on_bank" ? manifest.gfx_mine_on_bank :
                         key == "gfx.smoke_bank" ? manifest.gfx_smoke_bank :
                         key == "gfx.walk_bank" ? manifest.gfx_walk_bank : manifest.gfx_air_bank;
@@ -695,6 +695,13 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
         *frames = decode_sprite_bank(*file, static_cast<unsigned>(bank));
     }
+    if (!manifest.gfx_dir.empty() && manifest.gfx_arrow_bank >= 0)
+        for (int team = 0; team < 6; ++team) {
+            auto file = open(manifest.gfx_dir);
+            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
+            try { pack.arrow_frames[team] = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_arrow_bank + team)); }
+            catch (const std::exception&) {}
+        }
     if (!manifest.gfx_dir.empty())
         for (const auto& shot : manifest.gfx_shots) {
             auto file = open(manifest.gfx_dir);
