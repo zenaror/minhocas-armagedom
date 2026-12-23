@@ -52,6 +52,7 @@ struct ResourceManifest {
     std::string soil;    // optional tiled terrain texture (`image.soil`)
     std::map<std::string, std::string> cue_sounds;     // `sound.cue.<name>` (step, tick, select)
     std::map<std::string, std::string> weapon_sounds;  // `sound.<event>.<weapon>` = file, key `<event>.<weapon>`
+    std::map<std::string, std::string> menu_images;  // `image.menu.<name>` = bitmap shown beside a menu row (single, multi, options)
     std::string flags[6];     // `image.flag1` .. `image.flag6`: team flags (bitmaps)
     std::string level_grass;  // `image.level_grass`: level container whose edge picture gives the terrain's top strip
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
@@ -78,6 +79,7 @@ struct ResourcePack {
     std::optional<Image> sprites;
     std::optional<Image> soil;
     std::optional<Image> flags[6];
+    std::map<std::string, Image> menu_images;  // from `image.menu.<name>`
     std::optional<Image> grass_under;  // 64 x 8 strip tiled along the undersides of terrain
     std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key

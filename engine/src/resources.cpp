@@ -555,6 +555,11 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             continue;
         }
         if (!relative_resource_path(value)) throw std::runtime_error("invalid relative resource path");
+        if (key.compare(0, 11, "image.menu.") == 0 && key.size() > 11) {
+            if (!manifest.menu_images.emplace(key.substr(11), value).second)
+                throw std::runtime_error("unknown or duplicate resource key: " + key);
+            continue;
+        }
         std::string* destination = nullptr;
         if (key == "image.background") destination = &manifest.background;
         else if (key == "music.ingame") destination = &manifest.music;
@@ -689,6 +694,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.level_back);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_back);
         pack.background = decode_level_backdrop(*file);
+    }
+    for (const auto& [name, path] : manifest.menu_images) {
+        auto file = open(path);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + path);
+        pack.menu_images[name] = decode_picture(*file);
     }
     for (int team = 0; team < 6; ++team) {
         if (manifest.flags[team].empty()) continue;

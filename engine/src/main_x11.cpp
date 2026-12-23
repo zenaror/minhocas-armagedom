@@ -129,6 +129,7 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
+        for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 74, 46));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 0.62, false));
         for (int c = 0; c < 3; ++c)
@@ -370,6 +371,16 @@ private:
 
     // Optional terrain texture (render only): the picture becomes a tile that fills soil regions.
     void prepare_soil(const Image& source) { soil_tile_ = make_tile(source); }
+    // Nearest-neighbour reduction used for the small menu pictures.
+    static Image scaled_copy(const Image& source, unsigned width, unsigned height) {
+        Image out;
+        out.width = width; out.height = height; out.pixels.resize(static_cast<std::size_t>(width) * height);
+        for (unsigned y = 0; y < height; ++y)
+            for (unsigned x = 0; x < width; ++x)
+                out.pixels[static_cast<std::size_t>(y) * width + x] =
+                    source.pixels[static_cast<std::size_t>(y * source.height / height) * source.width + x * source.width / width];
+        return out;
+    }
     Pixmap make_tile(const Image& source) {
         const int screen = DefaultScreen(display_);
         const auto depth = DefaultDepth(display_, screen);
@@ -624,7 +635,16 @@ private:
             const bool selected = i == menu_.focused();
             rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
             if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
-            text(selected ? palette_.accent : palette_.text, menu_left + 18, y + 29, entries[i].label);
+            int label_x = menu_left + 18;
+            if (menu_.page() == MenuPage::home) {
+                const char* key = entries[i].label == "Quick skirmish" ? "singleplayer" :
+                                  entries[i].label == "Custom match" ? "multiplayer" :
+                                  entries[i].label == "Options" ? "options" : nullptr;
+                const auto tile = key ? menu_tiles_.find(key) : menu_tiles_.end();
+                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 74, 46, menu_left + 8, y);
+                label_x = menu_left + 96;
+            }
+            text(selected ? palette_.accent : palette_.text, label_x, y + 29, entries[i].label);
             if (entries[i].adjustable) {
                 text(palette_.muted, menu_left + menu_width - 300, y + 29, "<");
                 text(palette_.text, menu_left + menu_width - 272, y + 29, entries[i].detail);
@@ -1349,6 +1369,7 @@ private:
     Pixmap scene_{};
     Pixmap background_{};
     Pixmap soil_tile_{}, grass_tile_{}, under_tile_{};
+    std::map<std::string, Pixmap> menu_tiles_;
     unsigned long black_ = 0, white_ = 0, red_ = 0;
     long message_key_ = -1;
     int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;

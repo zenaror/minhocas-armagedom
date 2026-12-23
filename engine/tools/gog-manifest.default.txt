@@ -72,3 +72,6 @@ sound.launch.teleport=DATA/Wav/Effects/TELEPORT.WAV
 sound.cue.step=DATA/Wav/Effects/Walk-Expand.wav
 sound.cue.tick=DATA/Wav/Effects/TIMERTICK.WAV
 sound.cue.select=DATA/Wav/Effects/WORMSELECT.WAV
+image.menu.singleplayer=graphics/MainMenu/singleplayer.bmp
+image.menu.multiplayer=graphics/MainMenu/multiplayer.bmp
+image.menu.options=graphics/MainMenu/options.bmp
