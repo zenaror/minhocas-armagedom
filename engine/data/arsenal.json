@@ -556,6 +556,12 @@
    "from_rules": 36,
    "base": 20,
    "note": "bomblet type, kept at base 20"
+  },
+  {
+   "weapon": "mine",
+   "from_rules": 37,
+   "base": 50,
+   "note": "reference mine crater call r50 (planted mine in a custom game with the Armageddon scheme)"
   }
 ]
 }

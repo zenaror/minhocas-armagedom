@@ -1175,3 +1175,9 @@ Regras 36: bomba de fragmentação medida no GOG com a arma confirmada pelo HUD 
 depois do portador. O motor usava pavio de 2,5 s, sem explosão do portador e filhos do tipo fragmento (r60). Agora: pavio padrão de 3 s, explosão do portador
 (base 20) e cinco bombinhas do tipo pequeno (base 20). A mesma regra elevou a base do ataque aéreo a 20 de forma explícita (já era 20). A cratera r50 extra que aparece
 um tick depois do portador (c0, tick 526) é a mesma anomalia das outras gravações e não foi atribuída à arma.
+
+Regras 37: mina plantada medida no GOG numa partida personalizada (multijogador local, esquema Armageddon; a partida rápida do modo um jogador tem esquema fixo e não
+oferece estas armas). F5 três vezes escolhe a mina (id 22 no registro de troca de arma do replay; o primeiro toque é perdido porque o turno ainda não começou),
+disparo no tick 705 e uma cratera r50 no tick 1059, em (735,434) na escala 1920, a mesma nas gravações com as teclas 1 e 3 do ajuste de pavio: o pavio da mina vem
+do esquema, não das teclas. O motor usava base 60 para `mine`; agora 50 (regras 37). O intervalo entre plantar e explodir (354 ticks do GOG) não foi calibrado:
+mistura armar, cair e o pavio do esquema. Outras armas da linha F5 deste esquema: dinamite 21, mina 22, ovelha 23, toupeira 26.
