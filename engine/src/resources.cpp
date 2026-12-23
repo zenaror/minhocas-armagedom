@@ -542,6 +542,8 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         else if (key == "image.soil") destination = &manifest.soil;
         else if (key == "image.level_back") destination = &manifest.level_back;
         else if (key == "image.level_grass") destination = &manifest.level_grass;
+        else if (key.size() == 11 && key.compare(0, 10, "image.flag") == 0 && key[10] >= '1' && key[10] <= '6')
+            destination = &manifest.flags[key[10] - '1'];
         else if (key == "gfx.dir") destination = &manifest.gfx_dir;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
@@ -657,6 +659,12 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.level_back);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_back);
         pack.background = decode_level_backdrop(*file);
+    }
+    for (int team = 0; team < 6; ++team) {
+        if (manifest.flags[team].empty()) continue;
+        auto file = open(manifest.flags[team]);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.flags[team]);
+        pack.flags[team] = decode_picture(*file);
     }
     if (!manifest.level_grass.empty()) {
         auto file = open(manifest.level_grass);

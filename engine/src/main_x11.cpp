@@ -115,6 +115,8 @@ public:
         for (int c = 0; c < 3; ++c)
             if (!resources.cloud_frames[c].empty()) full_cloud_[c].push_back(make_full(resources.cloud_frames[c].front(), 0.5, false));
         for (int t = 0; t < 6; ++t)
+            if (resources.flags[t]) full_flag_[t].push_back(make_full(*resources.flags[t], std::min(1.0, 18.0 / resources.flags[t]->width), false));
+        for (int t = 0; t < 6; ++t)
             for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
@@ -855,12 +857,13 @@ private:
                 for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
                 const int full = std::max(1, match.config().units_per_team * 100);
                 const int y = base - (teams - 1 - t) * 17 - 14;
-                const int left = screen_width / 2 - 85;   // reference layout: team plates at the bottom centre
-                rect(frame_, black_, left, y, 170, 14);
+                const int left = screen_width / 2 - 93;   // reference layout: team plates at the bottom centre
+                rect(frame_, black_, left, y, 186, 14);
                 text(palette_.teams[t], left + 5, y + 11, std::to_string(t + 1) + "-UP");
-                rect(frame_, white_, left + 46, y + 2, 120, 10);
-                rect(frame_, black_, left + 47, y + 3, 118, 8);
-                rect(frame_, palette_.teams[t], left + 47, y + 3, 118 * std::min(total, full) / full, 8);
+                if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 46, y + 7, 1.0);
+                rect(frame_, white_, left + 62, y + 2, 120, 10);
+                rect(frame_, black_, left + 63, y + 3, 118, 8);
+                rect(frame_, palette_.teams[t], left + 63, y + 3, 118 * std::min(total, full) / full, 8);
             }
             if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box (bottom left)
                 const int seconds = (match.turn_ticks() + 59) / 60;
@@ -1298,7 +1301,7 @@ private:
     FullSprite full_unit_[2][2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
-    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3];
+    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;

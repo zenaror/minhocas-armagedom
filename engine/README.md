@@ -238,3 +238,5 @@ drawn over the active unit while it aims.
 
 `gfx.cloud_bank` is the first of three consecutive banks (small, medium, large clouds; 766 to 768 in the tested install). Seven clouds
 drift across the sky with the wind and are skipped where they would sit inside terrain.
+
+`image.flag1` to `image.flag6` are the team flags (the installed game keeps 20 x 17 bitmaps under `User/Flags`), drawn on each team's plate.
