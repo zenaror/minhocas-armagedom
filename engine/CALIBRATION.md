@@ -1159,3 +1159,8 @@ gatilho das minas, morteiro e demais armas ainda não conferidas contra a rotina
 Alvo do Operador: ~99 % de fidelidade ao GOG. Valores já medidos pela rotina de cratera que ainda divergiam: granada 3 s r40
 (motor 53 → 40, tipo `charge` base 40), bazuca r50 (tipo `shell`, 53 → 50) e filhos da banana r60 (tipo `fragment`, 40 → 60;
 o meteoro usa o mesmo tipo e acompanha). Regras anteriores ficam congeladas.
+
+Regras 34: dinamite medida no GOG (partida gravada no laboratório, F5 segurada por 20 ticks, ponto de parada na rotina de cratera): uma cratera de raio 75
+(escala 1920) 250 ticks depois do disparo, isto é, pavio fixo de 5 s. O motor usava raio 88 e pavio de 3,5 s. Agora `dynamite` tem base 75 e 300 ticks
+(5 s a 60 Hz), e o ajuste de pavio das teclas 1 a 5 não vale para a dinamite. A cratera de raio 50 no tick seguinte, perto do worm, aparece também sem
+nenhuma arma escolhida e não foi atribuída a nenhuma arma.

@@ -116,3 +116,4 @@ ela explode um segundo depois com a explosão da arma "Mine"; qualquer explosão
 O tamanho vem da arma Mine já calibrada (base 60); o comportamento de gatilho do GOG ainda não foi medido.
 
 Regras 33: raios medidos no GOG passam a valer: granada r40, bazuca r50, filhos da banana r60 (escala 1920; o motor usa metade).
+Regras 34: dinamite r75 e pavio fixo de 5 s, medidos no GOG.

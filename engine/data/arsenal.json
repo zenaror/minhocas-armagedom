@@ -532,6 +532,12 @@
    "from_rules": 33,
    "base": 60,
    "note": "reference banana children r60 each"
+  },
+  {
+   "weapon": "dynamite",
+   "from_rules": 34,
+   "base": 75,
+   "note": "reference dynamite crater call r75 (5 s fuse, 250 reference ticks)"
   }
 ]
 }

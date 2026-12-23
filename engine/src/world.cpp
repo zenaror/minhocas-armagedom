@@ -102,9 +102,9 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
 }
 
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite || weapon_def(weapon).kind == Behaviour::fused; }
-int fuse_ticks(Weapon weapon) {
+int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
-    return own ? own : (weapon == Weapon::dynamite ? 210 : 150);
+    return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : 150);  // rules 34: reference fuse is 5 s
 }
 
 Shot launch(const Unit& u, double power, Weapon weapon, std::uint16_t rules) {
@@ -153,7 +153,7 @@ WeaponInfo weapon_info(Weapon weapon) {
     else if (weapon == Weapon::charge) note = "Bounces, explodes after 2.5 s";
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
-    else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 3.5 s fuse, huge blast";
+    else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 5 s fuse, huge blast";
     else if (weapon == Weapon::cluster) note = "Bounces, splits into 5 fragments after 2.5 s";
     else if (weapon == Weapon::missile) note = "Steer it with the target cursor while it flies";
     else if (weapon == Weapon::airstrike) note = "Pick a point: five bombs fall in a row";
@@ -532,7 +532,7 @@ void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int t
 void Match::fire(double power) {
     guide_valid_ = false;
     projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_, config_.rules_version));
-    if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_) projectiles_.back().fuse = fuse_setting_ * 60;
+    if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_ && !(config_.rules_version >= 34 && weapon_ == Weapon::dynamite)) projectiles_.back().fuse = fuse_setting_ * 60;  // rules 34: the reference dynamite fuse is fixed
     charge_ = 0;
     phase_ = Phase::projectile;
     emit(EventKind::launch, projectiles_.back().position, weapon_, 0, active_team_);
@@ -652,7 +652,7 @@ void Match::update_projectiles() {
         } else {
             advance(shot, wind_, config_.rules_version);
         }
-        if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon))) {
+        if (is_fused(shot.weapon) && shot.age >= (shot.fuse ? shot.fuse : fuse_ticks(shot.weapon, config_.rules_version))) {
             if (weapon_def(shot.weapon).count > 0) {  // rules 18: no central blast, the children scatter
                 scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
             } else {
