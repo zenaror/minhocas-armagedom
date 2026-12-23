@@ -805,7 +805,9 @@ private:
                 const int by = base - 28;
                 rect(frame_, red_, 8, by, 48, 30);
                 rect(frame_, black_, 10, by + 2, 44, 26);
-                text(white_, seconds < 10 ? 26 : 19, by + 20, std::to_string(seconds));
+                if (title_font_) XSetFont(display_, gc_, title_font_->fid);
+                text(white_, seconds < 10 ? 26 : 20, by + 22, std::to_string(seconds));
+                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
             }
             const int cx = screen_width - 120;
             rect(frame_, palette_.panel, cx - 66, base - 14, 132, 14);
