@@ -125,3 +125,4 @@ Regras 39: andar do worm ~3x mais lento (estimativa entre duas medidas do GOG qu
 Regras 40: mina plantada explode 7,08 s depois (medido no GOG, Armageddon).
 Regras 41: pulo mais baixo (14,5 px) e salto para a frente de 56 px/s, medidos no GOG.
 Regras 42: ovelha r75 explode 19,9 s depois (medido no GOG, Armageddon).
+Regras 43: bomba-toupeira r30 explode 14 s depois (medido no GOG, Armageddon).
