@@ -514,6 +514,14 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             table[name] = std::stoi(value);
             continue;
         }
+        if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
+            const auto name = key.substr(10);
+            if ((name != "step" && name != "tick" && name != "select") || manifest.cue_sounds.count(name) ||
+                !relative_resource_path(value))
+                throw std::runtime_error("invalid or duplicate sound cue entry");
+            manifest.cue_sounds[name] = value;
+            continue;
+        }
         if (key.rfind("sound.", 0) == 0 && key.find('.', 6) != std::string::npos) {   // sound.<event>.<weapon>
             const auto rest = key.substr(6);
             const auto dot = rest.find('.');
@@ -661,6 +669,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.sounds[i]);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.sounds[i]);
         pack.sounds[i] = decode_wave_effect(*file);
+    }
+    for (const auto& [name, path] : manifest.cue_sounds) {
+        auto file = open(path);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + path);
+        pack.cue_sounds[name] = decode_wave_effect(*file);
     }
     for (const auto& [key, path] : manifest.weapon_sounds) {
         auto file = open(path);

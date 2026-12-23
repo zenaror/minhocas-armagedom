@@ -128,6 +128,10 @@ void PcAudio::replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<s
     mixer_.replace_weapon_effect(kind, weapon, std::move(samples));
 }
 
+int PcAudio::add_cue(std::vector<std::int16_t> samples) { return mixer_.add_cue(std::move(samples)); }
+
+void PcAudio::play_cue(int cue, int x) { mixer_.play_cue(cue, x); }
+
 void PcAudio::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {
     mixer_.replace_effect(kind, std::move(samples));
 }

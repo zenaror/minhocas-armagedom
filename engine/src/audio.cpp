@@ -94,6 +94,30 @@ void AudioMixer::replace_weapon_effect(EventKind kind, Weapon weapon, std::vecto
     effects_.push_back(std::move(samples));
 }
 
+int AudioMixer::add_cue(std::vector<std::int16_t> samples) {
+    if (samples.empty() || samples.size() > audio_sample_rate * 30 || effects_.size() >= effects_.capacity())
+        throw std::invalid_argument("invalid external sound cue");
+    reset();
+    for (auto& sample : samples) sample = static_cast<std::int16_t>(sample / 4);
+    effects_.push_back(std::move(samples));
+    return static_cast<int>(effects_.size() - 1);
+}
+
+void AudioMixer::start_voice(std::size_t effect, int x) {
+    auto slot = std::find_if(voices_.begin(), voices_.end(), [](const Voice& v) { return !v.active; });
+    if (slot == voices_.end()) {
+        slot = std::min_element(voices_.begin(), voices_.end(), [this](const Voice& a, const Voice& b) {
+            return effects_[a.effect].size() - a.cursor < effects_[b.effect].size() - b.cursor;
+        });
+    }
+    *slot = {effect, 0, 32 + 192 * std::clamp(x, 0, world_width) / world_width, true};
+}
+
+void AudioMixer::play_cue(int cue, int x) {
+    if (cue < 9 || static_cast<std::size_t>(cue) >= effects_.size() || effects_[static_cast<std::size_t>(cue)].empty()) return;
+    start_voice(static_cast<std::size_t>(cue), x);
+}
+
 void AudioMixer::consume(const std::vector<Event>& events) {
     for (const auto& event : events) {
         auto index = static_cast<std::size_t>(event.kind);

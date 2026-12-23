@@ -165,6 +165,23 @@ int main() {
             other.consume({{EventKind::launch, 1, {480, 1}, Weapon::shell}});
             other.render(quiet.data(), 4);
             check(quiet[0] == 0 && quiet[2] == 0, "other weapons keep the generic sound");
+            AudioMixer cue_mixer;
+            const int cue = cue_mixer.add_cue(std::vector<std::int16_t>{16000, 16000, 16000, 16000});
+            check(cue >= 9, "cue gets its own effect slot");
+            std::array<std::int16_t, 8> cue_out{};
+            cue_mixer.play_cue(cue, 480);
+            cue_mixer.render(cue_out.data(), 4);
+            check(cue_out[0] != 0, "cue plays when asked");
+            std::array<std::int16_t, 8> cue_quiet{};
+            AudioMixer silent;
+            silent.add_cue(std::vector<std::int16_t>{16000, 16000});
+            silent.render(cue_quiet.data(), 4);
+            check(cue_quiet[0] == 0, "cue is silent until triggered");
+            std::istringstream cue_ok("sound.cue.step = sounds/hit.wav\n");
+            check(read_resource_manifest(cue_ok).cue_sounds.count("step") == 1, "cue manifest key");
+            bool cue_rejected = false;
+            try { std::istringstream in("sound.cue.jump = a.wav\n"); read_resource_manifest(in); } catch (const std::exception&) { cue_rejected = true; }
+            check(cue_rejected, "unknown cue rejected");
             std::istringstream good("sound.launch.mortar = sounds/hit.wav\n");
             check(read_resource_manifest(good).weapon_sounds.count("launch.mortar") == 1, "weapon sound manifest key");
             for (const char* bad : {"sound.nothing.mortar = a.wav\n", "sound.launch.Mortar = a.wav\n", "sound.launch. = a.wav\n",

@@ -61,6 +61,11 @@ public:
             audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
             ++external_sounds_;
         }
+        for (auto& [name, samples] : resources.cue_sounds) {
+            const int id = audio_.add_cue(std::move(samples));
+            (name == "step" ? cue_step_ : name == "tick" ? cue_tick_ : cue_select_) = id;
+            ++external_sounds_;
+        }
         for (auto& [key, samples] : resources.weapon_sounds) {   // `<event>.<weapon>`: sounds that belong to one weapon
             const auto dot = key.find('.');
             const std::string event = key.substr(0, dot), name = key.substr(dot + 1);
@@ -214,6 +219,7 @@ public:
                     else match_.step(tick_input);
                     record_campaign_result();
                     const auto& after = visible_match();
+                    if (after.tick() != before && menu_.effects_enabled() && !player_) play_cues(after);
                     if (after.tick() != before) audio_.tick(menu_.effects_enabled() ? after.events() : std::vector<Event>{});
                     else audio_.tick({});
                 }
@@ -637,6 +643,32 @@ private:
         const std::size_t count = menu_.entries().size();
         if (count <= menu_visible) return 0;
         return std::min(menu_.focused() >= menu_visible ? menu_.focused() - menu_visible + 1 : std::size_t{0}, count - menu_visible);
+    }
+
+    // Sounds the original game plays that the simulation does not publish: footsteps, the clock's last ticks and
+    // the select cue at a turn change. Derived from visible state only (audio side, never feeds back).
+    void play_cues(const Match& match) {
+        if (match.phase() == Phase::finished) return;
+        const auto& units = match.units();
+        const auto active = match.active_unit();
+        if (cue_unit_ != active || cue_team_ != match.active_team()) {
+            cue_unit_ = active; cue_team_ = match.active_team();
+            cue_last_x_ = units[active].position.x;
+            cue_last_second_ = 99;
+            if (cue_select_ >= 0) audio_.play_cue(cue_select_, static_cast<int>(units[active].position.x));
+        }
+        const double x = units[active].position.x;
+        if (cue_step_ >= 0 && units[active].grounded && std::fabs(x - cue_last_x_) > 0.05 && match.tick() - cue_step_tick_ >= 14) {
+            audio_.play_cue(cue_step_, static_cast<int>(x));
+            cue_step_tick_ = match.tick();
+        }
+        cue_last_x_ = x;
+        const int second = (match.turn_ticks() + 59) / 60;
+        if (cue_tick_ >= 0 && match.config().mode != MatchMode::practice && match.phase() == Phase::aiming && second <= 5 &&
+            second != cue_last_second_) {
+            audio_.play_cue(cue_tick_, static_cast<int>(x));
+            cue_last_second_ = second;
+        }
     }
 
     static const char* unit_name(const std::vector<Unit>& units, std::size_t i) {
@@ -1319,6 +1351,10 @@ private:
     Pixmap soil_tile_{}, grass_tile_{}, under_tile_{};
     unsigned long black_ = 0, white_ = 0, red_ = 0;
     long message_key_ = -1;
+    int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
+    std::size_t cue_unit_ = static_cast<std::size_t>(-1);
+    int cue_team_ = -1;
+    double cue_last_x_ = 0;
     int message_tick_ = 0;
     Pixmap verify_{};
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;

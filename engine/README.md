@@ -244,3 +244,6 @@ drift across the sky with the wind and are skipped where they would sit inside t
 Per-weapon sounds: `sound.<event>.<weapon>` (event is launch, bounce, split, explosion or damage; weapon is the lower-case name with
 underscores, for example `sound.launch.shell`) replaces the generic effect only for that weapon. The default manifest maps about thirty
 weapons to the installed game's effects; weapons without an entry keep the generic sound.
+
+Front-end cues: `sound.cue.step`, `sound.cue.tick` and `sound.cue.select` play footsteps, the clock's last five seconds and the turn-change
+sound. They are derived from visible state on the audio side only and never reach the simulation, so replays and hashes are unaffected.

@@ -23,6 +23,9 @@ public:
     void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
     // A sound used only when the event came from `weapon` (launch, explosion, ...); other weapons keep the default effect.
     void replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<std::int16_t> samples);
+    // Cues are sounds the front end triggers from visible state (footsteps, clock ticks); they never touch the simulation.
+    int add_cue(std::vector<std::int16_t> samples);
+    void play_cue(int cue, int x);
     void consume(const std::vector<Event>& events);
     void render(std::int16_t* stereo, std::size_t frames);
     // Background music mixed under the effects; gain is a percentage of full scale.
@@ -31,6 +34,7 @@ public:
     std::size_t active_voices() const;
 
 private:
+    void start_voice(std::size_t effect, int x);
     struct Voice {
         std::size_t effect = 0;
         std::size_t cursor = 0;

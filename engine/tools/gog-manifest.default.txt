@@ -69,3 +69,6 @@ sound.launch.club=DATA/Wav/Effects/BaseBallBatRelease.wav
 sound.launch.spirit_fist=DATA/Wav/Effects/DragonBallRelease.wav
 sound.launch.suicide_bomber=DATA/Wav/Effects/KAMIKAZERELEASE.WAV
 sound.launch.teleport=DATA/Wav/Effects/TELEPORT.WAV
+sound.cue.step=DATA/Wav/Effects/Walk-Expand.wav
+sound.cue.tick=DATA/Wav/Effects/TIMERTICK.WAV
+sound.cue.select=DATA/Wav/Effects/WORMSELECT.WAV
