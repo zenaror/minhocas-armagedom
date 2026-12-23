@@ -514,6 +514,18 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             table[name] = std::stoi(value);
             continue;
         }
+        if (key.rfind("sound.", 0) == 0 && key.find('.', 6) != std::string::npos) {   // sound.<event>.<weapon>
+            const auto rest = key.substr(6);
+            const auto dot = rest.find('.');
+            const auto event = rest.substr(0, dot), weapon = rest.substr(dot + 1);
+            static const std::array<std::string_view, 5> events{"launch", "bounce", "split", "explosion", "damage"};
+            if (std::find(events.begin(), events.end(), event) == events.end() || weapon.empty() || weapon.size() > 32 ||
+                weapon.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
+                manifest.weapon_sounds.count(rest) || !relative_resource_path(value) || manifest.weapon_sounds.size() >= 200)
+                throw std::runtime_error("invalid or duplicate weapon sound entry");
+            manifest.weapon_sounds[rest] = value;
+            continue;
+        }
         if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank" ||
             key == "gfx.smoke_bank" || key == "gfx.cloud_bank" || key == "gfx.arrow_bank" || key == "gfx.barrel_bank" || key == "gfx.mine_bank" || key == "gfx.mine_on_bank") {
             int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
@@ -649,6 +661,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.sounds[i]);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.sounds[i]);
         pack.sounds[i] = decode_wave_effect(*file);
+    }
+    for (const auto& [key, path] : manifest.weapon_sounds) {
+        auto file = open(path);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + path);
+        pack.weapon_sounds[key] = decode_wave_effect(*file);
     }
     if (!manifest.background.empty()) {
         auto file = open(manifest.background);

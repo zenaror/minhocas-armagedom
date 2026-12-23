@@ -124,6 +124,10 @@ void PcAudio::set_music(std::shared_ptr<MusicStream> music, int gain_percent) {
 unsigned PcAudio::music_underruns() const { return music_ ? music_->underruns() : 0; }
 bool PcAudio::enabled() const { return device_ != nullptr; }
 
+void PcAudio::replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<std::int16_t> samples) {
+    mixer_.replace_weapon_effect(kind, weapon, std::move(samples));
+}
+
 void PcAudio::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {
     mixer_.replace_effect(kind, std::move(samples));
 }

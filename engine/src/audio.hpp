@@ -21,6 +21,8 @@ class AudioMixer {
 public:
     AudioMixer();
     void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
+    // A sound used only when the event came from `weapon` (launch, explosion, ...); other weapons keep the default effect.
+    void replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<std::int16_t> samples);
     void consume(const std::vector<Event>& events);
     void render(std::int16_t* stereo, std::size_t frames);
     // Background music mixed under the effects; gain is a percentage of full scale.
@@ -35,7 +37,8 @@ private:
         int pan = 0;
         bool active = false;
     };
-    std::array<std::vector<std::int16_t>, 9> effects_;
+    std::vector<std::vector<std::int16_t>> effects_;   // 9 default effects, then per-weapon replacements
+    std::vector<std::array<int, 3>> weapon_slots_;      // {event kind, weapon, index into effects_}
     std::array<Voice, 16> voices_{};
     std::shared_ptr<MusicSource> music_;
     int music_gain_ = 0;  // 0..256

@@ -150,6 +150,30 @@ int main() {
         check(samples[0] == 0 && samples[2] == 2032 && samples[4] == 4064,
               "external sample uses fixed presaturation headroom");
         check(mixer.active_voices() == 0, "external sample tail");
+        {   // a sound that belongs to one weapon only plays for that weapon
+            AudioMixer weapon_mixer;
+            weapon_mixer.replace_effect(EventKind::launch, std::vector<std::int16_t>{0, 0, 0, 0});
+            weapon_mixer.replace_weapon_effect(EventKind::launch, Weapon::mortar, std::vector<std::int16_t>{8000, 8000, 8000, 8000});
+            std::array<std::int16_t, 8> out{};
+            weapon_mixer.consume({{EventKind::launch, 1, {480, 1}, Weapon::mortar}});
+            weapon_mixer.render(out.data(), 4);
+            check(out[0] != 0 && out[2] != 0, "weapon sound plays for its weapon");
+            AudioMixer other;
+            other.replace_effect(EventKind::launch, std::vector<std::int16_t>{0, 0, 0, 0});
+            other.replace_weapon_effect(EventKind::launch, Weapon::mortar, std::vector<std::int16_t>{8000, 8000, 8000, 8000});
+            std::array<std::int16_t, 8> quiet{};
+            other.consume({{EventKind::launch, 1, {480, 1}, Weapon::shell}});
+            other.render(quiet.data(), 4);
+            check(quiet[0] == 0 && quiet[2] == 0, "other weapons keep the generic sound");
+            std::istringstream good("sound.launch.mortar = sounds/hit.wav\n");
+            check(read_resource_manifest(good).weapon_sounds.count("launch.mortar") == 1, "weapon sound manifest key");
+            for (const char* bad : {"sound.nothing.mortar = a.wav\n", "sound.launch.Mortar = a.wav\n", "sound.launch. = a.wav\n",
+                                    "sound.launch.mortar = /abs.wav\n"}) {
+                bool rejected = false;
+                try { std::istringstream in(bad); read_resource_manifest(in); } catch (const std::exception&) { rejected = true; }
+                check(rejected, "invalid weapon sound entry rejected");
+            }
+        }
         {   // sprite container with one hand-made bank: 2 colours, 1 frame of 2x2 pixels
             std::string bank = "SPR\x1a";
             le(bank, 0, 4); le(bank, 0xc008, 2); le(bank, 2, 2);  // size (unused), flags, colours

@@ -15,6 +15,7 @@ public:
     PcAudio(const PcAudio&) = delete;
     PcAudio& operator=(const PcAudio&) = delete;
     void replace_effect(EventKind kind, std::vector<std::int16_t> samples);
+    void replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<std::int16_t> samples);
     // Streams the track through a worker thread so a slow disk never stalls a tick.
     void set_music(std::shared_ptr<MusicStream> music, int gain_percent = 35);
     unsigned music_underruns() const;

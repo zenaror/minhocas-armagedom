@@ -50,6 +50,7 @@ struct ResourceManifest {
     std::string sprites; // 192x48 sprite atlas (see sprites.hpp)
     std::string music;   // streamed PCM16 WAV, looped under the effects
     std::string soil;    // optional tiled terrain texture (`image.soil`)
+    std::map<std::string, std::string> weapon_sounds;  // `sound.<event>.<weapon>` = file, key `<event>.<weapon>`
     std::string flags[6];     // `image.flag1` .. `image.flag6`: team flags (bitmaps)
     std::string level_grass;  // `image.level_grass`: level container whose edge picture gives the terrain's top strip
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
@@ -68,6 +69,7 @@ struct ResourceManifest {
 
 struct ResourcePack {
     std::array<std::vector<std::int16_t>, 9> sounds;
+    std::map<std::string, std::vector<std::int16_t>> weapon_sounds;
     std::optional<Image> background;
     BackgroundMode background_mode = BackgroundMode::cover;
     std::shared_ptr<MusicStream> music;

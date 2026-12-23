@@ -240,3 +240,7 @@ drawn over the active unit while it aims.
 drift across the sky with the wind and are skipped where they would sit inside terrain.
 
 `image.flag1` to `image.flag6` are the team flags (the installed game keeps 20 x 17 bitmaps under `User/Flags`), drawn on each team's plate.
+
+Per-weapon sounds: `sound.<event>.<weapon>` (event is launch, bounce, split, explosion or damage; weapon is the lower-case name with
+underscores, for example `sound.launch.shell`) replaces the generic effect only for that weapon. The default manifest maps about thirty
+weapons to the installed game's effects; weapons without an entry keep the generic sound.

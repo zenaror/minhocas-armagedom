@@ -61,6 +61,20 @@ public:
             audio_.replace_effect(static_cast<EventKind>(i), std::move(resources.sounds[i]));
             ++external_sounds_;
         }
+        for (auto& [key, samples] : resources.weapon_sounds) {   // `<event>.<weapon>`: sounds that belong to one weapon
+            const auto dot = key.find('.');
+            const std::string event = key.substr(0, dot), name = key.substr(dot + 1);
+            static const char* const events[] = {"launch", "bounce", "split", "explosion", "damage"};
+            int kind = -1;
+            for (int e = 0; e < 5; ++e) if (event == events[e]) kind = e;   // matches the first five EventKind values
+            for (int w = 0; w <= static_cast<int>(Weapon::magicbullet) && kind >= 0; ++w) {
+                std::string weapon_key = weapon_name(static_cast<Weapon>(w));
+                for (auto& c : weapon_key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (weapon_key != name) continue;
+                audio_.replace_weapon_effect(static_cast<EventKind>(kind), static_cast<Weapon>(w), samples);
+                ++external_sounds_;
+            }
+        }
         if (resources.sprites) {
             sprites_ = SpriteSet::from_atlas(*resources.sprites);
             external_sprites_ = true;

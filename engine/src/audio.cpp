@@ -44,6 +44,9 @@ std::int16_t compress(int sample) {
 }
 
 AudioMixer::AudioMixer() {
+    effects_.resize(9);
+    effects_.reserve(9 + 256);
+    weapon_slots_.reserve(256);
     // Synthesis is preparation work, never repeated for explosions in-play.
     for (std::size_t i = 0; i < effects_.size(); ++i) {
         const auto spec = effect(static_cast<EventKind>(i));
@@ -73,7 +76,7 @@ AudioMixer::AudioMixer() {
 
 void AudioMixer::replace_effect(EventKind kind, std::vector<std::int16_t> samples) {
     const auto index = static_cast<std::size_t>(kind);
-    if (index >= effects_.size() || samples.empty() || samples.size() > audio_sample_rate * 30)
+    if (index >= 9 || samples.empty() || samples.size() > audio_sample_rate * 30)
         throw std::invalid_argument("invalid external sound effect");
     reset();
     // Preserve relative dynamics with fixed headroom before mixing.
@@ -81,9 +84,21 @@ void AudioMixer::replace_effect(EventKind kind, std::vector<std::int16_t> sample
     effects_[index] = std::move(samples);
 }
 
+void AudioMixer::replace_weapon_effect(EventKind kind, Weapon weapon, std::vector<std::int16_t> samples) {
+    if (samples.empty() || samples.size() > audio_sample_rate * 30) throw std::invalid_argument("invalid external sound effect");
+    reset();
+    for (auto& sample : samples) sample = static_cast<std::int16_t>(sample / 4);
+    for (auto& slot : weapon_slots_)
+        if (slot[0] == static_cast<int>(kind) && slot[1] == static_cast<int>(weapon)) { effects_[slot[2]] = std::move(samples); return; }
+    weapon_slots_.push_back({static_cast<int>(kind), static_cast<int>(weapon), static_cast<int>(effects_.size())});
+    effects_.push_back(std::move(samples));
+}
+
 void AudioMixer::consume(const std::vector<Event>& events) {
     for (const auto& event : events) {
-        const auto index = static_cast<std::size_t>(event.kind);
+        auto index = static_cast<std::size_t>(event.kind);
+        for (const auto& slot : weapon_slots_)
+            if (slot[0] == static_cast<int>(event.kind) && slot[1] == static_cast<int>(event.weapon)) index = static_cast<std::size_t>(slot[2]);
         if (index >= effects_.size() || effects_[index].empty()) continue;
         auto slot = std::find_if(voices_.begin(), voices_.end(),
             [](const Voice& v) { return !v.active; });
