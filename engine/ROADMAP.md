@@ -160,3 +160,7 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   equipes e terreno; **não há tarefa de objeto**. Os mapas das gravações têm quantidade de objetos zero (a quantidade vem do mapa, não do esquema).
   Para medir, é preciso uma gravação cujo mapa tenha objetos (o cabeçalho do mapa fica logo depois do bloco `SCHM`, ainda não decodificado) ou
   uma partida ao vivo com um mapa gerado com objetos; só então o gdb em 0x506120 pode ver a explosão de um barril ou mina.
+- Cabeçalho do mapa pelo REA (23/12): o leitor de gravações é `FUN_00462df0`. Depois do bloco `SCHM` ele lê a semente (4 bytes), dois bytes
+  (`DAT_0087250c`, `DAT_00872508`), um nome de mapa com prefixo de tamanho (vazio = mapa gerado), um byte e 13 sinalizadores de vaga, e então as equipes.
+  `FUN_004a1260` grava `DAT_00872508 = DAT_0088e3fc / 20` (0 a 12). Pôr 8 nesse byte (deslocamento 266 do `pc-s127`) deu a mesma árvore de tarefas do tick 0
+  (sem objetos): ele não é a quantidade de objetos. A contagem continua desconhecida; mapa gerado provavelmente a decide na geração, não na gravação.
