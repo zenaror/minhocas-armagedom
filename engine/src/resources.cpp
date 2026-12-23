@@ -695,6 +695,14 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
                 for (unsigned x = 0; x < 64; ++x) strip.pixels.push_back(edge.pixels[static_cast<std::size_t>(y) * edge.width + x]);
             pack.grass = std::move(strip);
         }
+        if (edge.width >= 128 && edge.height >= 12) {  // the right piece: the underside, eight opaque rows above its wavy bottom
+            Image strip;
+            strip.width = 64;
+            strip.height = 8;
+            for (unsigned y = 4; y < 12; ++y)
+                for (unsigned x = 64; x < 128; ++x) strip.pixels.push_back(edge.pixels[static_cast<std::size_t>(y) * edge.width + x]);
+            pack.grass_under = std::move(strip);
+        }
     }
     if (!manifest.sprites.empty()) {
         auto file = open(manifest.sprites);

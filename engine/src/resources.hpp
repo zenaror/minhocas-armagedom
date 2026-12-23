@@ -76,6 +76,7 @@ struct ResourcePack {
     std::optional<Image> sprites;
     std::optional<Image> soil;
     std::optional<Image> flags[6];
+    std::optional<Image> grass_under;  // 64 x 8 strip tiled along the undersides of terrain
     std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key

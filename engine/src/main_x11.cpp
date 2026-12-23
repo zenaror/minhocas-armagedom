@@ -136,6 +136,7 @@ public:
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
         if (resources.soil) prepare_soil(*resources.soil);
         if (resources.grass) grass_tile_ = make_tile(*resources.grass);
+        if (resources.grass_under) under_tile_ = make_tile(*resources.grass_under);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         for (int facing = 0; facing < 2; ++facing)
@@ -148,6 +149,7 @@ public:
         if (background_) XFreePixmap(display_, background_);
         if (soil_tile_) XFreePixmap(display_, soil_tile_);
         if (grass_tile_) XFreePixmap(display_, grass_tile_);
+        if (under_tile_) XFreePixmap(display_, under_tile_);
         if (verify_) XFreePixmap(display_, verify_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
@@ -506,7 +508,12 @@ private:
                     for (int d = 1; d <= cap_depth; ++d) if (!terrain.solid(px, y - d)) return true;
                     return false;
                 };
-                const auto rim = [&](int px) { return !terrain.solid(px, y + 1) || !terrain.solid(px - 1, y) || !terrain.solid(px + 1, y); };
+                const int under_depth = under_tile_ ? 8 : 1;
+                const auto rim = [&](int px) {
+                    for (int d = 1; d <= under_depth; ++d) if (!terrain.solid(px, y + d)) return true;
+                    return !terrain.solid(px - 1, y) || !terrain.solid(px + 1, y);
+                };
+                const auto bottom = [&](int px) { int by = y + 1; while (by < y + 9 && terrain.solid(px, by)) ++by; return by; };
                 const int kind0 = cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x));
                 while (++x < x1 && cells[y * world_width + x] &&
                        (cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x))) == kind0) {}
@@ -515,7 +522,13 @@ private:
                 else if (kind0 == 2) fill = palette_.edge;
                 else if (y > 455) fill = palette_.rock;
                 else fill = kind0 == 3 ? palette_.soil : (kind0 == 4 ? palette_.soil_dark : palette_.soil_light);
-                if (grass_tile_ && kind0 == 1) {
+                if (under_tile_ && kind0 == 2 && bottom(begin) <= y + 8) {
+                    XSetTile(display_, gc_, under_tile_);
+                    XSetFillStyle(display_, gc_, FillTiled);
+                    XSetTSOrigin(display_, gc_, 0, bottom(begin) - 8);
+                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
+                    XSetFillStyle(display_, gc_, FillSolid);
+                } else if (grass_tile_ && kind0 == 1) {
                     XSetTile(display_, gc_, grass_tile_);
                     XSetFillStyle(display_, gc_, FillTiled);
                     XSetTSOrigin(display_, gc_, 0, terrain.surface(begin));
@@ -1303,7 +1316,7 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     Pixmap background_{};
-    Pixmap soil_tile_{}, grass_tile_{};
+    Pixmap soil_tile_{}, grass_tile_{}, under_tile_{};
     unsigned long black_ = 0, white_ = 0, red_ = 0;
     long message_key_ = -1;
     int message_tick_ = 0;
