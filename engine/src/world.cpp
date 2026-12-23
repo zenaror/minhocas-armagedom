@@ -105,6 +105,7 @@ bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weap
 int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
     if (weapon == Weapon::cluster && rules >= 36) return 180;  // reference default 3 s
+    if (weapon == Weapon::banana && rules >= 38) return 180;  // reference banana: 152 reference ticks after release, same 3 s
     return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : (weapon == Weapon::charge && rules >= 35 ? 180 : 150));  // rules 34: dynamite 5 s; rules 35: grenade 3 s (reference ticks run at 50 per second)
 }
 
@@ -657,6 +658,9 @@ void Match::update_projectiles() {
             if (shot.weapon == Weapon::cluster && config_.rules_version >= 36) {  // reference: carrier blast, then five bomblets
                 detonate(shot.position, shot.weapon);
                 scatter(shot, next_projectiles_, Weapon::airstrike, 5);
+            } else if (shot.weapon == Weapon::banana && config_.rules_version >= 38) {  // reference: parent blast, then the children
+                detonate(shot.position, shot.weapon);
+                scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
             } else if (weapon_def(shot.weapon).count > 0) {  // rules 18: no central blast, the children scatter
                 scatter(shot, next_projectiles_, weapon_def(shot.weapon).child, weapon_def(shot.weapon).count);
             } else {

@@ -120,3 +120,4 @@ Regras 34: dinamite r75 e pavio fixo de 5 s, medidos no GOG.
 Regras 35: granada r50 e pavio padrão de 3 s, medidos no GOG com a arma confirmada.
 Regras 36: bomba de fragmentação com explosão do portador r20, cinco bombinhas r20 e pavio padrão de 3 s, medidos no GOG.
 Regras 37: mina r50 medida no GOG em partida personalizada.
+Regras 38: banana r56 com explosão própria e pavio de 3 s, medida no GOG (Blast Zone).

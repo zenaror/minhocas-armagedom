@@ -1181,3 +1181,11 @@ oferece estas armas). F5 três vezes escolhe a mina (id 22 no registro de troca 
 disparo no tick 705 e uma cratera r50 no tick 1059, em (735,434) na escala 1920, a mesma nas gravações com as teclas 1 e 3 do ajuste de pavio: o pavio da mina vem
 do esquema, não das teclas. O motor usava base 60 para `mine`; agora 50 (regras 37). O intervalo entre plantar e explodir (354 ticks do GOG) não foi calibrado:
 mistura armar, cair e o pavio do esquema. Outras armas da linha F5 deste esquema: dinamite 21, mina 22, ovelha 23, toupeira 26.
+
+Regras 38: banana medida no GOG numa partida personalizada com o esquema Blast Zone (o único dos doze esquemas locais com banana, míssil guiado, ataque
+aéreo e barris no mapa). Ids de arma desse esquema no registro `33 11 <id> 01`: F1 3,4,5,1; F2 6 granada, 7 fragmentação, 8 banana, 9; F3 11 a 15; F4 16,17,18,20;
+F5 21 dinamite, 22 mina, 23 ovelha, 24, 26 toupeira; F7 32 a 35 (ataque aéreo e afins); F8 37 a 40. O Blast Zone aumenta as explosões por 1,2 (a granada faz r60
+nele contra r50 no Armageddon), então os raios medidos são divididos por 1,2. Banana: explosão própria r67 (base 56) 152 ticks de referência depois do disparo
+(3 s), e os filhos saem com cratera r67 (base 56) cerca de 22 ticks depois. O motor usava pavio de 2,5 s, sem explosão própria, e filhos r60 (valor das regras 33,
+medido com id forjado, que na verdade tinha sido uma granada). Agora a banana explode r56 aos 3 s e solta cinco filhos r56. Atraso de 22 ticks dos filhos, número
+exato de filhos e mina do Blast Zone (barril r? ainda não medido) ficam para depois.

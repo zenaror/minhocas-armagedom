@@ -57,7 +57,7 @@
  "weapons": [
   {
    "name": "Banana bomb",
-   "note": "Bounces, splits into 5 blasts after 2.5 s",
+   "note": "Bounces, blasts and splits into 5 blasts after 3 s",
    "family": "fused",
    "speed": 260,
    "radius": 40,
@@ -562,6 +562,18 @@
    "from_rules": 37,
    "base": 50,
    "note": "reference mine crater call r50 (planted mine in a custom game with the Armageddon scheme)"
+  },
+  {
+   "weapon": "banana",
+   "from_rules": 38,
+   "base": 56,
+   "note": "reference banana blast r67 in the Blast Zone scheme, whose scale is 1.2 (grenade 60 vs 50 in Armageddon): base 56"
+  },
+  {
+   "weapon": "fragment",
+   "from_rules": 38,
+   "base": 56,
+   "note": "reference banana children r67 in the Blast Zone scheme: base 56"
   }
 ]
 }
