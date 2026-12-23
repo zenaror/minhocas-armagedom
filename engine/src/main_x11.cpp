@@ -112,6 +112,8 @@ public:
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 0.62, false));
+        for (int c = 0; c < 3; ++c)
+            if (!resources.cloud_frames[c].empty()) full_cloud_[c].push_back(make_full(resources.cloud_frames[c].front(), 0.5, false));
         for (int t = 0; t < 6; ++t)
             for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
@@ -623,6 +625,23 @@ private:
         const auto wx = [&](double x) { return view_left + static_cast<int>(std::lround(x)) - cam_x; };
         const auto wy = [&](double y) { return offset_y + static_cast<int>(std::lround(y)) - cam_y; };
         const bool finished = match.phase() == Phase::finished;
+        if (!full_cloud_[0].empty() || !full_cloud_[1].empty() || !full_cloud_[2].empty()) {   // drifting clouds (render only)
+            std::uint32_t cloud_state = match.config().seed * 2246822519u + 5u;
+            for (int c = 0; c < 7; ++c) {
+                cloud_state = cloud_state * 1664525u + 1013904223u;
+                const int kind = static_cast<int>((cloud_state >> 10) % 3);
+                const double base = static_cast<double>((cloud_state >> 8) % (world_width + 300));
+                cloud_state = cloud_state * 1664525u + 1013904223u;
+                const double height = 50.0 + static_cast<double>((cloud_state >> 9) % 140);
+                if (full_cloud_[kind].empty()) continue;
+                const double drift = match.tick() * (0.05 + 0.012 * match.wind());
+                double cx = std::fmod(base + drift, world_width + 300.0);
+                if (cx < 0) cx += world_width + 300.0;
+                cx -= 150.0;
+                if (match.terrain().solid(static_cast<int>(cx), static_cast<int>(height))) continue;
+                draw_full(full_cloud_[kind][0], wx(cx), wy(height), 1.0);
+            }
+        }
         std::string status;
         const auto& units = match.units();
         for (std::size_t i = 0; i < units.size(); ++i) {
@@ -1240,7 +1259,7 @@ private:
     FullSprite full_unit_[2][2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
-    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6];
+    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;

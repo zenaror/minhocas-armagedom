@@ -25,3 +25,4 @@ gfx.mine_bank=46
 gfx.mine_on_bank=44
 image.level_grass=DATA/Level/Art/Level.dir
 gfx.arrow_bank=19
+gfx.cloud_bank=766

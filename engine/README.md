@@ -235,3 +235,6 @@ top of the terrain, in place of the engine's own thin edge line.
 
 `gfx.arrow_bank` is the first of six consecutive banks (one per team colour; 19 to 24 in the tested install) holding the bobbing arrow
 drawn over the active unit while it aims.
+
+`gfx.cloud_bank` is the first of three consecutive banks (small, medium, large clouds; 766 to 768 in the tested install). Seven clouds
+drift across the sky with the wind and are skipped where they would sit inside terrain.
