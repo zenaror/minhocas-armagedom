@@ -122,3 +122,8 @@ simétricas) e o banco 760 (`smklt50`) sai com 19 bolas limpas mais fragmentos f
 ainda não alinha por esse critério e os de fumaça escura (763–765) não foram testados; sem a chave vale a fumaça própria.
 Leitor de fumaça nos bancos 759–766 (22/12): 759, 760 e 764 carregam; 761 e 762 usam o leitor comum de bancos (não a lista de quadros); 763, 765 e 766
 seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora da paleta (formato de dados ainda não fechado), então só o 760 é recomendado.
+
+- Level containers (`DATA/Level/<tema>/Level.dir`, 22/12): mesmo envelope `DIR` do `Gfx.dir`; a tabela final tem registros de 24 bytes
+  (deslocamento, tamanho, nome de 16 bytes: `grass.img`, `soil.img`, `back.spr`, `gradient.spr`, `bridge*.img`, `debris`, objetos do tema).
+  `back.spr` é bruto (sem compressão): 24 bytes de tabela, depois linhas de 8 bits com largura do quadro (640), índice 0 transparente,
+  paleta de 96 cores com índice−1. O banco `gradient` (segundo SPR) tem tabela de camadas e ainda não foi decodificado.

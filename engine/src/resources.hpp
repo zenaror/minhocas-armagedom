@@ -56,6 +56,7 @@ struct ResourceManifest {
     std::map<std::string, int> gfx_shots;  // `gfx.shot.<weapon name, lower case, _>` = bank
     int gfx_walk_bank = -1;    // walking cycle (`gfx.walk_bank`)
     int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
+    std::string level_back;    // `image.level_back`: a level container whose first sprite bank is the play-field backdrop
     int gfx_smoke_bank = -1;   // bank of smoke puff frames (`gfx.smoke_bank`)
     int gfx_blast_bank = -1;   // bank whose frames are an explosion animation (`gfx.blast_bank`)
 };

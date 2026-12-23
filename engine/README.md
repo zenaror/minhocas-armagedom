@@ -222,3 +222,7 @@ ARTILLERY_GAME_DIR="/path/to/your/game" ./artillery_pc
 The default manifest is `tools/gog-manifest.default.txt` (override with `ARTILLERY_MANIFEST`, or pass `--resources ROOT --manifest FILE`
 explicitly). `ARTILLERY_GAME_DIR` is also looked up in `~/GOG Games/Worms Armageddon`. `--no-resources` plays with the engine's own
 placeholder art and sounds, which is what the tests use. A game folder that cannot be read only prints a warning.
+
+`image.level_back=DATA/Level/<theme>/Level.dir` loads the play-field backdrop from your own level container: the first sprite bank
+is a raw 8-bit layer of distant objects (palette index 0 transparent), drawn over a sky gradient. The container's own gradient
+bank is not decoded yet, so the sky colours are an approximation.

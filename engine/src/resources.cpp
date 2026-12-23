@@ -537,6 +537,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         else if (key == "music.ingame") destination = &manifest.music;
         else if (key == "image.sprites") destination = &manifest.sprites;
         else if (key == "image.soil") destination = &manifest.soil;
+        else if (key == "image.level_back") destination = &manifest.level_back;
         else if (key == "gfx.dir") destination = &manifest.gfx_dir;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
@@ -567,6 +568,55 @@ void write_bitmap(std::ostream& output, const Image& image) {
     if (!output) throw std::runtime_error("failed to write bitmap");
 }
 
+// The level container's first sprite bank is the distant-objects layer: raw (uncompressed) 8-bit rows, palette index 0
+// transparent, the picture width in the frame table. It is composed over a sky gradient into one play-field backdrop
+// (the container's own gradient bank is not decoded yet, so the sky colours are an approximation).
+Image decode_level_backdrop(std::istream& input) {
+    Bytes bytes(input);
+    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a level container");
+    const std::size_t table = bytes.little(8, 4);
+    if (table > bytes.size()) throw std::runtime_error("invalid level container");
+    std::size_t start = 0;
+    bool have = false;
+    for (std::size_t pos = 12; pos + 4 <= table; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) { start = pos; have = true; break; }
+    if (!have) throw std::runtime_error("level backdrop not found");
+    std::size_t limit = table;
+    for (std::size_t pos = start + 4; pos + 4 <= table; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
+    const unsigned colors = bytes.little(start + 10, 2);
+    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
+    const unsigned width = bytes.little(base + 6, 2);
+    constexpr std::size_t lead = 24;
+    if (!width || width > 1024 || base + lead >= limit) throw std::runtime_error("unsupported level backdrop");
+    const unsigned height = static_cast<unsigned>((limit - base - lead) / width);
+    if (!height || height > 1024) throw std::runtime_error("unsupported level backdrop");
+    constexpr unsigned out_w = 960, out_h = 540;
+    Image image;
+    image.width = out_w;
+    image.height = out_h;
+    image.pixels.resize(static_cast<std::size_t>(out_w) * out_h);
+    for (unsigned y = 0; y < out_h; ++y) {  // sky: deep blue at the top, pale towards the horizon
+        const double t = static_cast<double>(y) / out_h;
+        const Pixel sky{static_cast<std::uint8_t>(24 + 96 * t), static_cast<std::uint8_t>(52 + 112 * t),
+                        static_cast<std::uint8_t>(118 + 90 * t), 255};
+        for (unsigned x = 0; x < out_w; ++x) image.pixels[static_cast<std::size_t>(y) * out_w + x] = sky;
+    }
+    const double scale = static_cast<double>(out_w) / width;
+    const unsigned scaled_h = static_cast<unsigned>(height * scale);
+    const unsigned top = out_h > scaled_h + 40 ? out_h - scaled_h - 40 : 0;
+    for (unsigned y = 0; y < scaled_h && top + y < out_h; ++y)
+        for (unsigned x = 0; x < out_w; ++x) {
+            const unsigned sx = std::min(width - 1, static_cast<unsigned>(x / scale));
+            const unsigned sy = std::min(height - 1, static_cast<unsigned>(y / scale));
+            const unsigned index = bytes.one(base + lead + static_cast<std::size_t>(sy) * width + sx);
+            if (!index || index > colors) continue;
+            const std::size_t at = start + 12 + (index - 1) * 3;
+            image.pixels[static_cast<std::size_t>(top + y) * out_w + x] = {bytes.one(at), bytes.one(at + 1), bytes.one(at + 2), 255};
+        }
+    return image;
+}
+
 ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpener& open) {
     ResourcePack pack;
     pack.background_mode = manifest.background_mode;
@@ -580,6 +630,11 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.background);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.background);
         pack.background = decode_picture(*file);
+    }
+    if (!manifest.level_back.empty() && manifest.background.empty()) {
+        auto file = open(manifest.level_back);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_back);
+        pack.background = decode_level_backdrop(*file);
     }
     if (!manifest.sprites.empty()) {
         auto file = open(manifest.sprites);
