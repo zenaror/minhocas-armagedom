@@ -117,3 +117,4 @@ O tamanho vem da arma Mine já calibrada (base 60); o comportamento de gatilho d
 
 Regras 33: raios medidos no GOG passam a valer: granada r40, bazuca r50, filhos da banana r60 (escala 1920; o motor usa metade).
 Regras 34: dinamite r75 e pavio fixo de 5 s, medidos no GOG.
+Regras 35: granada r50 e pavio padrão de 3 s, medidos no GOG com a arma confirmada.

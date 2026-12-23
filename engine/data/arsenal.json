@@ -538,6 +538,12 @@
    "from_rules": 34,
    "base": 75,
    "note": "reference dynamite crater call r75 (5 s fuse, 250 reference ticks)"
+  },
+  {
+   "weapon": "charge",
+   "from_rules": 35,
+   "base": 50,
+   "note": "grenade crater call r50 with the weapon confirmed on the reference HUD (1, 3 and 5 s fuses)"
   }
 ]
 }

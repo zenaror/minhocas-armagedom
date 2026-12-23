@@ -1164,3 +1164,8 @@ Regras 34: dinamite medida no GOG (partida gravada no laboratório, F5 segurada 
 (escala 1920) 250 ticks depois do disparo, isto é, pavio fixo de 5 s. O motor usava raio 88 e pavio de 3,5 s. Agora `dynamite` tem base 75 e 300 ticks
 (5 s a 60 Hz), e o ajuste de pavio das teclas 1 a 5 não vale para a dinamite. A cratera de raio 50 no tick seguinte, perto do worm, aparece também sem
 nenhuma arma escolhida e não foi atribuída a nenhuma arma.
+
+Regras 35: granada medida no GOG com a arma confirmada pelo HUD ("Grenade, 3 Sec"; F2 duas vezes, teclas 1 a 5 para o pavio). Os ticks do GOG correm a 50 por
+segundo: com disparo em 250, a explosão veio em 302 (pavio 1 s), 403 (3 s, o padrão) e 504 (5 s, disparo em 252). A cratera tem raio 50 nas três, igual à medida
+por pixels da regra 15 (disco de 46,5 a 50,8) e ao bazuca; o 40 da regra 33 vinha de uma gravação cuja arma não foi confirmada e fica corrigido. O motor passa a usar
+base 50 e pavio padrão de 3 s (180 ticks) para `charge`; as teclas 1 a 5 já multiplicavam o ajuste por 60 ticks.

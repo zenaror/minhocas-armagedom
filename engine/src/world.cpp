@@ -104,7 +104,7 @@ double shot_radius(Weapon weapon, std::uint16_t rules) {
 bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weapon::dynamite || weapon_def(weapon).kind == Behaviour::fused; }
 int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
-    return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : 150);  // rules 34: reference fuse is 5 s
+    return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : (weapon == Weapon::charge && rules >= 35 ? 180 : 150));  // rules 34: dynamite 5 s; rules 35: grenade 3 s (reference ticks run at 50 per second)
 }
 
 Shot launch(const Unit& u, double power, Weapon weapon, std::uint16_t rules) {
@@ -150,7 +150,7 @@ WeaponInfo weapon_info(Weapon weapon) {
     const auto spec = weapon_spec(weapon);
     const char* note = "Direct hit or terrain impact";
     if (weapon == Weapon::mortar) note = "Heavy shell, wide crater";
-    else if (weapon == Weapon::charge) note = "Bounces, explodes after 2.5 s";
+    else if (weapon == Weapon::charge) note = "Bounces, explodes after 3 s (1 to 5 s with the number keys)";
     else if (weapon == Weapon::burst) note = "Splits into 5 fragments at the apex";
     else if (weapon == Weapon::fragment) note = "Secondary shot";
     else if (weapon == Weapon::dynamite) note = "Tossed at your feet, 5 s fuse, huge blast";
