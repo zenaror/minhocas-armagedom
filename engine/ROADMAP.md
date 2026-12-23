@@ -130,3 +130,8 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
 - `gradient.spr` do `Level.dir` (22/12): não é um céu. É uma lista de quadros pequenos brutos (12 bytes por registro: deslocamento u32 e caixa x0,y0,x1,y1;
   24×8, 24×10, … até 60×60, sem compressão), provavelmente uma animação de cenário. O degradê do céu do GOG deve ser gerado em execução;
   o céu do motor continua uma aproximação até medirmos as cores numa captura do GOG.
+- Interface do GOG (captura de treino, 22/12; só observação, nada copiado): mensagem do turno em cima com texto contornado, "1-UP : 9 Sec"; vento como seta
+  com número no mapa; placa da equipe embaixo ao centro (rótulo "1-UP", bandeira, barra branca com borda preta); caixa do relógio do turno embaixo à
+  esquerda (número grande, borda vermelha) com o tempo total acima; barra de vento embaixo à direita (caixa preta com divisória central).
+  O motor já tem placas de equipe e o relógio nesses lugares (fonte única, números pequenos); faltam fonte grande, bandeira, mensagens contornadas e vento em seta.
+  Céu (tema do treino): degradê em faixas, de baixo contraste, de ~(70,66,92) no topo a ~(88,65,62) perto do horizonte; o degradê é por tema.

@@ -106,6 +106,7 @@ public:
                     {color("#ffc660"), color("#83c9ed"), color("#e7827a"),
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
         shades_ = {color("#b27a2c"), color("#3f84a8"), color("#a8443d"), color("#5d9a4e"), color("#7c5ab0"), color("#a95b8c")};
+        black_ = color("#000000"); white_ = color("#f4f4f4"); red_ = color("#d83a3a");
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
@@ -792,10 +793,19 @@ private:
                 for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
                 const int full = std::max(1, match.config().units_per_team * 100);
                 const int y = base - (teams - 1 - t) * 17 - 14;
-                rect(frame_, palette_.panel, 8, y, 190, 14);
-                text(palette_.teams[t], 13, y + 11, "T" + std::to_string(t + 1));
-                rect(frame_, palette_.rock, 42, y + 3, 148, 8);
-                rect(frame_, palette_.teams[t], 42, y + 3, 148 * std::min(total, full) / full, 8);
+                const int left = screen_width / 2 - 85;   // reference layout: team plates at the bottom centre
+                rect(frame_, black_, left, y, 170, 14);
+                text(palette_.teams[t], left + 5, y + 11, std::to_string(t + 1) + "-UP");
+                rect(frame_, white_, left + 46, y + 2, 120, 10);
+                rect(frame_, black_, left + 47, y + 3, 118, 8);
+                rect(frame_, palette_.teams[t], left + 47, y + 3, 118 * std::min(total, full) / full, 8);
+            }
+            if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box (bottom left)
+                const int seconds = (match.turn_ticks() + 59) / 60;
+                const int by = base - 28;
+                rect(frame_, red_, 8, by, 48, 30);
+                rect(frame_, black_, 10, by + 2, 44, 26);
+                text(white_, seconds < 10 ? 26 : 19, by + 20, std::to_string(seconds));
             }
             const int cx = screen_width - 120;
             rect(frame_, palette_.panel, cx - 66, base - 14, 132, 14);
@@ -1198,6 +1208,7 @@ private:
     Pixmap scene_{};
     Pixmap background_{};
     Pixmap soil_tile_{};
+    unsigned long black_ = 0, white_ = 0, red_ = 0;
     Pixmap verify_{};
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
