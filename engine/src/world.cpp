@@ -105,6 +105,7 @@ bool is_fused(Weapon weapon) { return weapon == Weapon::charge || weapon == Weap
 int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
     if (weapon == Weapon::cluster && rules >= 36) return 180;  // reference default 3 s
+    if (weapon == Weapon::mine && rules >= 40) return 425;  // reference planted mine: 354 reference ticks (7.08 s) from release to blast, in three identical runs
     if (weapon == Weapon::banana && rules >= 38) return 180;  // reference banana: 152 reference ticks after release, same 3 s
     return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : (weapon == Weapon::charge && rules >= 35 ? 180 : 150));  // rules 34: dynamite 5 s; rules 35: grenade 3 s (reference ticks run at 50 per second)
 }
