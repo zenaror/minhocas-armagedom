@@ -170,3 +170,7 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   Mina pelo REA (23/12), sem resultado: `mineon.spr` (0x66768c) e `MineArm` (0x66a88c) não têm referência direta; `mineon.spr` aparece em duas tabelas de
   nomes em `.data` (0x6ad480 e 0x6af178), também sem referência de código na base nem no deslocamento do índice 44 (0x6af0c8). Falta seguir a tabela pelo
   acesso indexado (ou usar um ponto de parada na criação de tarefas) para chegar à classe da mina e do barril.
+- Dinamite e míssil guiado (23/12): nenhuma gravação do laboratório os usa (o `pc-shot.WAgame` é a partida do usuário). O caminho viável é gravar uma
+  partida nova com `engine/tools/lab_live_controller.py` (host headless, entrada por teclas e cliques) e reproduzi-la no GOG com o ponto de parada
+  em 0x506120. O controlador só dispara a arma padrão com a tecla 0x39; a escolha de arma (cliques no painel, variável `CLK`) nunca foi documentada
+  e é o que falta descobrir. `make_scheme_lab.py` já dá munição a todas as armas.
