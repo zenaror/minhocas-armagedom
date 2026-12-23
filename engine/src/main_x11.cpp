@@ -115,6 +115,7 @@ public:
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
         if (resources.soil) prepare_soil(*resources.soil);
+        if (resources.grass) grass_tile_ = make_tile(*resources.grass);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         for (int facing = 0; facing < 2; ++facing)
@@ -126,6 +127,7 @@ public:
         if (!display_) return;
         if (background_) XFreePixmap(display_, background_);
         if (soil_tile_) XFreePixmap(display_, soil_tile_);
+        if (grass_tile_) XFreePixmap(display_, grass_tile_);
         if (verify_) XFreePixmap(display_, verify_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
@@ -339,7 +341,8 @@ private:
     }
 
     // Optional terrain texture (render only): the picture becomes a tile that fills soil regions.
-    void prepare_soil(const Image& source) {
+    void prepare_soil(const Image& source) { soil_tile_ = make_tile(source); }
+    Pixmap make_tile(const Image& source) {
         const int screen = DefaultScreen(display_);
         const auto depth = DefaultDepth(display_, screen);
         Visual* visual = DefaultVisual(display_, screen);
@@ -355,9 +358,10 @@ private:
                 XPutPixel(image, x, y, visual_channel(p.red, visual->red_mask) | visual_channel(p.green, visual->green_mask) |
                                        visual_channel(p.blue, visual->blue_mask));
             }
-        soil_tile_ = XCreatePixmap(display_, window_, source.width, source.height, depth);
-        XPutImage(display_, soil_tile_, gc_, image, 0, 0, 0, 0, source.width, source.height);
+        const Pixmap tile = XCreatePixmap(display_, window_, source.width, source.height, depth);
+        XPutImage(display_, tile, gc_, image, 0, 0, 0, 0, source.width, source.height);
         XDestroyImage(image);
+        return tile;
         external_sprites_ = true;
     }
 
@@ -477,7 +481,11 @@ private:
                 // Exposed surface: a 3 px grass cap on top, a dark outline on undersides and sides; below it the soil
                 // gets soft diagonal bands so large masses do not read as one flat colour.
                 const auto band = [&](int px) { return ((y + px / 28) / 9) % 3; };
-                const auto cap = [&](int px) { return !terrain.solid(px, y - 1) || !terrain.solid(px, y - 2) || !terrain.solid(px, y - 3); };
+                const int cap_depth = grass_tile_ ? 8 : 3;
+                const auto cap = [&](int px) {
+                    for (int d = 1; d <= cap_depth; ++d) if (!terrain.solid(px, y - d)) return true;
+                    return false;
+                };
                 const auto rim = [&](int px) { return !terrain.solid(px, y + 1) || !terrain.solid(px - 1, y) || !terrain.solid(px + 1, y); };
                 const int kind0 = cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x));
                 while (++x < x1 && cells[y * world_width + x] &&
@@ -487,7 +495,13 @@ private:
                 else if (kind0 == 2) fill = palette_.edge;
                 else if (y > 455) fill = palette_.rock;
                 else fill = kind0 == 3 ? palette_.soil : (kind0 == 4 ? palette_.soil_dark : palette_.soil_light);
-                if (soil_tile_ && kind0 >= 3 && y <= 455) {
+                if (grass_tile_ && kind0 == 1) {
+                    XSetTile(display_, gc_, grass_tile_);
+                    XSetFillStyle(display_, gc_, FillTiled);
+                    XSetTSOrigin(display_, gc_, 0, terrain.surface(begin));
+                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
+                    XSetFillStyle(display_, gc_, FillSolid);
+                } else if (soil_tile_ && kind0 >= 3 && y <= 455) {
                     XSetTile(display_, gc_, soil_tile_);
                     XSetFillStyle(display_, gc_, FillTiled);
                     XSetTSOrigin(display_, gc_, 0, 0);
@@ -1209,7 +1223,7 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     Pixmap background_{};
-    Pixmap soil_tile_{};
+    Pixmap soil_tile_{}, grass_tile_{};
     unsigned long black_ = 0, white_ = 0, red_ = 0;
     Pixmap verify_{};
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;

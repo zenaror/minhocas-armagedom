@@ -135,3 +135,6 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   esquerda (número grande, borda vermelha) com o tempo total acima; barra de vento embaixo à direita (caixa preta com divisória central).
   O motor já tem placas de equipe e o relógio nesses lugares (fonte única, números pequenos); faltam fonte grande, bandeira, mensagens contornadas e vento em seta.
   Céu (tema do treino): degradê em faixas, de baixo contraste, de ~(70,66,92) no topo a ~(88,65,62) perto do horizonte; o degradê é por tema.
+- `grass.img` do `Level.dir` (22/12): 136×16, duas peças. Esquerda (colunas 0–63): borda de topo ondulada (4 linhas) e 8 linhas opacas; direita
+  (colunas 64–127): borda de baixo ondulada. O motor usa as 8 linhas opacas como capa de 8 px no topo do terreno. A borda de baixo e as
+  pontas onduladas ainda não são usadas (a forma vem da máscara do terreno). `bridge*.img` (64×19, 64×50, 64×49) ainda não usados.

@@ -50,6 +50,7 @@ struct ResourceManifest {
     std::string sprites; // 192x48 sprite atlas (see sprites.hpp)
     std::string music;   // streamed PCM16 WAV, looped under the effects
     std::string soil;    // optional tiled terrain texture (`image.soil`)
+    std::string level_grass;  // `image.level_grass`: level container whose edge picture gives the terrain's top strip
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
     int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
     std::map<std::string, int> gfx_holds;  // `gfx.hold.<weapon>` = bank of the unit holding that weapon
@@ -69,6 +70,7 @@ struct ResourcePack {
     std::shared_ptr<MusicStream> music;
     std::optional<Image> sprites;
     std::optional<Image> soil;
+    std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
     std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)

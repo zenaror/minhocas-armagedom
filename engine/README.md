@@ -229,3 +229,6 @@ bank is not decoded yet, so the sky colours are an approximation.
 
 Map objects: `gfx.barrel_bank` (oil drum, bank 118 in the tested install), `gfx.mine_bank` (idle mine, 46) and `gfx.mine_on_bank`
 (armed mine, 44) replace the engine's own drawings of barrels and mines.
+
+`image.level_grass=DATA/Level/<theme>/Level.dir` reads the container's `grass.img` and tiles its top strip (64 x 8) along the exposed
+top of the terrain, in place of the engine's own thin edge line.

@@ -2,6 +2,7 @@
 #include "resources.hpp"
 #include "audio.hpp"
 
+#include <sstream>
 #include <algorithm>
 #include <cstring>
 #include <istream>
@@ -540,6 +541,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         else if (key == "image.sprites") destination = &manifest.sprites;
         else if (key == "image.soil") destination = &manifest.soil;
         else if (key == "image.level_back") destination = &manifest.level_back;
+        else if (key == "image.level_grass") destination = &manifest.level_grass;
         else if (key == "gfx.dir") destination = &manifest.gfx_dir;
         else {
             const auto index = std::find(sound_names.begin(), sound_names.end(), key);
@@ -619,6 +621,24 @@ Image decode_level_backdrop(std::istream& input) {
     return image;
 }
 
+// Picture stored under `name` in a level container (24-byte table records: offset, size, 16-byte name).
+Image decode_level_picture(std::istream& input, const std::string& name) {
+    Bytes bytes(input);
+    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a level container");
+    const std::size_t table = bytes.little(8, 4);
+    if (table > bytes.size()) throw std::runtime_error("invalid level container");
+    for (std::size_t at = table + 8; at + name.size() < bytes.size(); ++at) {  // records: offset, size, then the name
+        if (!bytes.equals(at, name) || bytes.one(at + name.size())) continue;
+        const std::size_t offset = bytes.little(at - 8, 4), size = bytes.little(at - 4, 4);
+        if (offset >= table || size > table - offset) continue;
+        std::string slice;
+        for (std::size_t i = 0; i < size; ++i) slice.push_back(static_cast<char>(bytes.one(offset + i)));
+        std::istringstream stream(slice);
+        return decode_picture(stream);
+    }
+    throw std::runtime_error("level picture not found: " + name);
+}
+
 ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpener& open) {
     ResourcePack pack;
     pack.background_mode = manifest.background_mode;
@@ -637,6 +657,19 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         auto file = open(manifest.level_back);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_back);
         pack.background = decode_level_backdrop(*file);
+    }
+    if (!manifest.level_grass.empty()) {
+        auto file = open(manifest.level_grass);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_grass);
+        const Image edge = decode_level_picture(*file, "grass.img");
+        if (edge.width >= 64 && edge.height >= 12) {  // the left piece: eight opaque rows below the wavy top
+            Image strip;
+            strip.width = 64;
+            strip.height = 8;
+            for (unsigned y = 4; y < 12; ++y)
+                for (unsigned x = 0; x < 64; ++x) strip.pixels.push_back(edge.pixels[static_cast<std::size_t>(y) * edge.width + x]);
+            pack.grass = std::move(strip);
+        }
     }
     if (!manifest.sprites.empty()) {
         auto file = open(manifest.sprites);
