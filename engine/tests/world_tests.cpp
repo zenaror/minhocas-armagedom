@@ -241,6 +241,21 @@ int main() {
             for (int i = 0; i < 600; ++i) { a.step(idle); b.step(idle); }
             check(a.state_hash() == b.state_hash(), "barrels are deterministic");
         }
+
+        // Rules 32: three map mines in skirmish matches; rules 31 has none.
+        {
+            Config config;
+            config.mode = MatchMode::skirmish;
+            config.ai_opponents = false;
+            config.seed = 7;
+            config.rules_version = 31;
+            check(Match(config).map_mines().empty(), "rules 31 has no map mines");
+            config.rules_version = 32;
+            Match match(config);
+            check(match.map_mines().size() == 3, "rules 32 skirmish places three map mines");
+            for (const auto& mine : match.map_mines())
+                check(match.terrain().solid(static_cast<int>(mine.position.x), static_cast<int>(mine.position.y) + 5), "map mine rests on the ground");
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -110,3 +110,7 @@ Regras 30: os fragmentos da bomba de fragmentação usam o tipo pequeno (base 20
 Regras 31: barris explosivos no mapa (3 por partida de escaramuça, posições derivadas da semente, caem se o chão some, entram no
 hash); qualquer explosão que os alcance os detona com uma explosão do tamanho da carga (base 50), e as cadeias se resolvem em ordem.
 O tamanho da explosão do barril é valor de projeto: o barril do GOG ainda não foi medido pela rotina de cratera.
+
+Regras 32: minas no mapa (3 por partida de escaramuça, afastadas das unidades iniciais): uma unidade a menos de 18 px a arma, e
+ela explode um segundo depois com a explosão da arma "Mine"; qualquer explosão que a alcance a detona na hora. Entram no hash.
+O tamanho vem da arma Mine já calibrada (base 60); o comportamento de gatilho do GOG ainda não foi medido.

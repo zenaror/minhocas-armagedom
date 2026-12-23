@@ -662,6 +662,11 @@ private:
                 circle(palette_.accent, tx, ty, 3);
             }
         }
+        for (const auto& mine : match.map_mines()) {  // rules 32: own map mine drawing (blinks once armed)
+            const int mx = wx(mine.position.x), my = wy(mine.position.y);
+            rect(frame_, palette_.muted, mx - 5, my - 2, 10, 4);
+            if (mine.fuse < 0 || (mine.fuse / 6) % 2) rect(frame_, palette_.accent, mx - 1, my - 4, 3, 3);
+        }
         for (const auto& barrel : match.barrels()) {  // rules 31: own explosive barrel drawing
             const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
             rect(frame_, palette_.muted, bx - 6, by - 7, 12, 14);

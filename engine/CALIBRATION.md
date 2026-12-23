@@ -1140,3 +1140,16 @@ Indício sobre o barril (22/12): em todas as execuções do Wine com a rotina de
 (973, 119), antes e sem relação com a arma disparada; o mapa dessas execuções tem objetos de cenário, então é provavelmente um barril
 ou mina detonando. O r50 coincide com o valor de projeto do barril do motor (base 50). É indício, não medida confirmada: falta isolar o objeto
 (posição da explosão vs. objeto no mapa) antes de tratá-lo como calibrado.
+
+## Regras 32: minas no mapa (22/12)
+
+Minas de cenário como no GOG: o gatilho (18 px, fusível de 1 s) e o tamanho (explosão da arma Mine, base 60, medida em ~34 de raio
+equivalente) são valores de projeto/herdados; o tempo e a distância de gatilho do GOG não foram medidos. Vigas ficam para depois.
+
+## Correção de critério (22/12)
+
+O limite de ±40 % que aparece nestas notas não é um critério do projeto nem do Operador: não consta do `goal-objective.md` (que fala em
+"tolerâncias explícitas") e foi usado por engano como régua de aceite. O alvo do Operador é cerca de 99 % de fidelidade ao GOG em tudo.
+Toda linha acima marcada como "dentro de ±40 %", "diferença aceita" ou "valor de projeto" passa a ser pendência a medir e corrigir
+em regras novas (as anteriores ficam congeladas): granada (GOG r40, motor 53), banana (r60, motor 40), barril, tempo e distância de
+gatilho das minas, morteiro e demais armas ainda não conferidas contra a rotina de cratera.

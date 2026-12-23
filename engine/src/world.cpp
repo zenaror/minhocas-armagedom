@@ -399,6 +399,19 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
             barrels_.push_back({{static_cast<double>(x), terrain_.surface(x) - barrel_radius}});
         }
     }
+    if (config.rules_version >= 32 && config.mode == MatchMode::skirmish) {
+        std::uint32_t state = config.seed ^ 0x3114e5u;
+        for (int i = 0; i < 3; ++i) {
+            int x = world_width * (2 * i + 1) / 6 - 25 + static_cast<int>(random_word(state) % 51u);
+            for (int tries = 0; tries < 12; ++tries) {  // keep clear of the starting units so no mine arms on turn one
+                bool near = false;
+                for (const auto& unit : units_) near = near || std::abs(unit.position.x - x) < 36.0;
+                if (!near) break;
+                x = (x + 23) % (world_width - 40) + 20;
+            }
+            map_mines_.push_back({{static_cast<double>(x), terrain_.surface(x) - 3.0}, -1});
+        }
+    }
     start_turn(0);
 }
 
@@ -547,6 +560,31 @@ void Match::detonate(Vec2 position, Weapon weapon) {
     }
     blasts_.push_back({position, radius, 18});
     if (config_.rules_version >= 31) detonate_barrels(position, radius);
+    if (config_.rules_version >= 32) {  // a blast also sets off the mines it reaches
+        std::vector<Vec2> hit;
+        for (auto it = map_mines_.begin(); it != map_mines_.end();) {
+            if (distance(position, it->position) < radius + 3.0) { hit.push_back(it->position); it = map_mines_.erase(it); }
+            else ++it;
+        }
+        for (const Vec2& place : hit) detonate(place, Weapon::mine);
+    }
+}
+
+// Rules 32: a unit within 18 px arms a map mine (one second fuse); a mine without ground falls and is lost under the world.
+void Match::update_map_mines() {
+    for (auto it = map_mines_.begin(); it != map_mines_.end();) {
+        if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + 4))) it->position.y += 1.0;
+        if (it->fuse < 0)
+            for (const auto& unit : units_)
+                if (unit.health && distance(unit.position, it->position) < 18.0) { it->fuse = 60; break; }
+        if (it->fuse > 0 && --it->fuse == 0) {
+            const Vec2 place = it->position;
+            it = map_mines_.erase(it);
+            detonate(place, Weapon::mine);
+            continue;
+        }
+        it = it->position.y > world_height + 20.0 ? map_mines_.erase(it) : it + 1;
+    }
 }
 
 // Rules 31: every barrel inside the blast goes off with a charge-sized blast of its own (chains resolve in order).
@@ -870,6 +908,7 @@ void Match::step(const Input& input) {
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
     update_units();
     if (config_.rules_version >= 31) update_barrels();
+    if (config_.rules_version >= 32) update_map_mines();
 
     if (phase_ == Phase::projectile) {
         if (config_.rules_version >= 8 && input.has_target && weapon_steered(weapon_)) {
@@ -1003,6 +1042,10 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, ai_best_hits_);
         hash_double(hash, ai_best_score_);
         hash_double(hash, ai_best_power_);
+    }
+    if (config_.rules_version >= 32) {
+        hash_word(hash, map_mines_.size());
+        for (const auto& m : map_mines_) { hash_double(hash, m.position.x); hash_double(hash, m.position.y); hash_word(hash, static_cast<std::uint64_t>(m.fuse + 1)); }
     }
     if (config_.rules_version >= 31) {
         hash_word(hash, barrels_.size());

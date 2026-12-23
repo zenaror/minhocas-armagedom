@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 31;
+constexpr std::uint16_t current_rules_version = 32;
 
 struct Vec2 {
     double x = 0.0;
@@ -127,6 +127,12 @@ struct Barrel {
     Vec2 position;
 };
 
+// Rules 32: map mines wait on the ground; a unit stepping close arms one, and it goes off a second later.
+struct MapMine {
+    Vec2 position;
+    int fuse = -1;  // -1 idle, else ticks left
+};
+
 struct Blast {
     Vec2 position;
     double radius = 0;
@@ -194,6 +200,7 @@ public:
     const std::vector<Shot>& projectiles() const { return projectiles_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
     const std::vector<Barrel>& barrels() const { return barrels_; }
+    const std::vector<MapMine>& map_mines() const { return map_mines_; }
     const std::vector<Event>& events() const { return events_; }
     Phase phase() const { return phase_; }
     std::size_t active_unit() const { return active_; }
@@ -214,6 +221,7 @@ private:
     void end_turn();
     void update_units();
     void update_barrels();
+    void update_map_mines();
     void detonate_barrels(Vec2 position, double radius);
     void fire(double power);
     void detonate(Vec2 position, Weapon weapon);
@@ -249,6 +257,7 @@ private:
     std::vector<Shot> next_projectiles_;
     std::vector<Blast> blasts_;
     std::vector<Barrel> barrels_;
+    std::vector<MapMine> map_mines_;
     std::vector<Event> events_;
     int tick_ = 0;
     int remaining_ = 0;
