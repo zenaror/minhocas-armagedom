@@ -610,6 +610,22 @@ private:
         return std::min(menu_.focused() >= menu_visible ? menu_.focused() - menu_visible + 1 : std::size_t{0}, count - menu_visible);
     }
 
+    static const char* unit_name(const std::vector<Unit>& units, std::size_t i) {
+        static const char* const names[] = {"Pip", "Moss", "Ember", "Quill", "Brindle", "Nettle", "Tarn", "Wick",
+                                           "Sorrel", "Fable", "Cobb", "Ash", "Larch", "Mote", "Rue", "Thistle",
+                                           "Juno", "Bram", "Sedge", "Plover", "Vane", "Kestrel", "Dill", "Onyx"};
+        int slot = 0;
+        for (std::size_t j = 0; j < i; ++j) slot += units[j].team == units[i].team;
+        return names[(units[i].team * 4 + slot) % 24];
+    }
+
+    void outlined(unsigned long color, int x, int y, const std::string& message) {
+        for (int dx = -1; dx <= 1; ++dx)
+            for (int dy = -1; dy <= 1; ++dy)
+                if (dx || dy) text(black_, x + dx, y + dy, message);
+        text(color, x, y, message);
+    }
+
     void draw() {
         if (in_menu_) { draw_menu(); return; }
         const auto& match = visible_match();
@@ -682,12 +698,7 @@ private:
             rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
             text(palette_.text, x - 8, y - 29, std::to_string(u.health));
             {   // Own unit names (render only): team and slot pick a name from a small original list.
-                static const char* const names[] = {"Pip", "Moss", "Ember", "Quill", "Brindle", "Nettle", "Tarn", "Wick",
-                                                   "Sorrel", "Fable", "Cobb", "Ash", "Larch", "Mote", "Rue", "Thistle",
-                                                   "Juno", "Bram", "Sedge", "Plover", "Vane", "Kestrel", "Dill", "Onyx"};
-                int slot = 0;
-                for (std::size_t j = 0; j < i; ++j) slot += units[j].team == u.team;
-                const char* name = names[(u.team * 4 + slot) % 24];
+                const char* name = unit_name(units, i);
                 const int width = static_cast<int>(std::strlen(name)) * 7 + 6;
                 rect(frame_, palette_.panel, x - width / 2, y - 56, width, 14);
                 text(team_color, x - width / 2 + 3, y - 45, name);
@@ -803,6 +814,17 @@ private:
         XSetClipMask(display_, gc_, None);
         rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
         text(palette_.accent, 16, 20, "ARTILLERY LAB");
+        {   // Turn announcement (outlined, reference style): shown for three seconds after each turn change.
+            const long turn_key = static_cast<long>(match.turns_taken()) * 64 + static_cast<long>(match.active_unit()) * 4 + match.active_team();
+            if (turn_key != message_key_ || match.tick() < message_tick_) { message_key_ = turn_key; message_tick_ = match.tick(); }
+            if (!finished && match.tick() - message_tick_ < 180 && match.phase() == Phase::aiming) {
+                const std::string line = std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
+                if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
+                const int width = static_cast<int>(line.size()) * 9;
+                outlined(palette_.teams[match.active_team()], view_left + view_width_ / 2 - width / 2, offset_y + 24, line);
+                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+            }
+        }
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
             if (!player_ && record_path_.empty()) status += menu_enabled_ ? "  |  Esc: menu" : "  |  R: restart";
@@ -1266,6 +1288,8 @@ private:
     Pixmap background_{};
     Pixmap soil_tile_{}, grass_tile_{};
     unsigned long black_ = 0, white_ = 0, red_ = 0;
+    long message_key_ = -1;
+    int message_tick_ = 0;
     Pixmap verify_{};
     bool verify_scene_ = std::getenv("ARTILLERY_VERIFY_SCENE") != nullptr;
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
