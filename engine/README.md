@@ -209,3 +209,16 @@ redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada 
 
 Sem essas chaves vale sempre a arte própria. Os números de bancos de exemplo estão em `tools/gog-manifest.example.txt` e o formato
 decifrado, só como estrutura, em `ROADMAP.md`.
+
+## Playing with your own game files (default)
+
+The engine does not ship any game media. Point it at your own installed copy and it loads the sounds, music, pictures and
+sprites from there, read-only:
+
+```bash
+ARTILLERY_GAME_DIR="/path/to/your/game" ./artillery_pc
+```
+
+The default manifest is `tools/gog-manifest.default.txt` (override with `ARTILLERY_MANIFEST`, or pass `--resources ROOT --manifest FILE`
+explicitly). `ARTILLERY_GAME_DIR` is also looked up in `~/GOG Games/Worms Armageddon`. `--no-resources` plays with the engine's own
+placeholder art and sounds, which is what the tests use. A game folder that cannot be read only prints a warning.

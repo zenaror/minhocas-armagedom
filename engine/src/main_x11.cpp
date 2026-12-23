@@ -1227,11 +1227,12 @@ int main(int argc, char** argv) {
         int frames = 0;
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
         int view_width = world_width, view_height = world_height;
-        bool playback = false, custom_config = false, sound = true;
+        bool playback = false, custom_config = false, sound = true, use_local_game = true;
         std::string map_path;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--mute") sound = false;
+            else if (arg == "--no-resources") use_local_game = false;
             else if (arg == "--demo") { config.ai_first_team = true; custom_config = true; }
             else if (arg == "--hotseat") { config.ai_opponents = false; custom_config = true; }
             else if (arg == "--seed" && i + 1 < argc) {
@@ -1259,7 +1260,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -1276,8 +1277,47 @@ int main(int argc, char** argv) {
         }
         if (resource_root.empty() != manifest_path.empty())
             throw std::invalid_argument("provide both a resource root and manifest");
+        // The product plays with the user's own game files: ARTILLERY_GAME_DIR (or the usual install folders) plus the
+        // default manifest that ships with the engine. Nothing is copied; without a install the engine's own art is used.
+        bool automatic = false;
+        if (resource_root.empty() && use_local_game) {
+            namespace fs = std::filesystem;
+            std::vector<fs::path> roots;
+            if (const char* dir = std::getenv("ARTILLERY_GAME_DIR")) roots.push_back(dir);
+            if (const char* home = std::getenv("HOME")) {
+                roots.push_back(fs::path(home) / "GOG Games/Worms Armageddon");
+                roots.push_back(fs::path(home) / ".local/share/worms-armageddon");
+            }
+            std::vector<fs::path> manifests;
+            if (const char* file = std::getenv("ARTILLERY_MANIFEST")) manifests.push_back(file);
+            std::error_code ignored;
+            const fs::path exe = fs::read_symlink("/proc/self/exe", ignored).parent_path();
+            for (const char* rel : {"tools/gog-manifest.default.txt", "../tools/gog-manifest.default.txt",
+                                     "../../engine/tools/gog-manifest.default.txt", "engine/tools/gog-manifest.default.txt"}) {
+                manifests.push_back(fs::path(rel));
+                manifests.push_back(exe / rel);
+            }
+            for (const auto& root : roots) {
+                if (!fs::is_directory(root / "DATA", ignored)) continue;
+                for (const auto& manifest : manifests)
+                    if (fs::is_regular_file(manifest, ignored)) {
+                        resource_root = root.string();
+                        manifest_path = manifest.string();
+                        automatic = true;
+                        break;
+                    }
+                if (automatic) break;
+            }
+        }
         ResourcePack resources;
-        if (!resource_root.empty()) resources = load_pc_resources(resource_root, manifest_path);
+        if (!resource_root.empty()) {
+            try {
+                resources = load_pc_resources(resource_root, manifest_path);
+            } catch (const std::exception& error) {
+                if (!automatic) throw;
+                std::cerr << "local game files not used: " << error.what() << '\n';
+            }
+        }
         const bool menu_enabled = !custom_config && source_path.empty() && record_path.empty();
         if (!session_dir.empty() && (!menu_enabled || !std::filesystem::is_directory(session_dir)))
             throw std::invalid_argument("session directory requires menu mode and an existing directory");
