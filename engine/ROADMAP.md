@@ -141,3 +141,7 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
 - Seta de vento: o banco 45 (`arrow`) do `Gfx.dir` não é a seta (38×38, uma bomba no canto). O indicador do GOG (caixa preta com a força e seta vermelha) é desenhado pelo motor com primitivas.
 - Borda de baixo do terreno (22/12): a peça direita do `grass.img` (colunas 64–127, 8 linhas opacas) reveste faces voltadas para baixo até 8 px da borda,
   incluindo o fundo do mundo; as pontas onduladas e as pontes (`bridge*.img`) ainda não entram.
+- Barril pelo REA (23/12), sem resultado: `WA.exe` tem as strings `oildrum.spr`, `oildrum1..4.spr` (0x665588, 0x665654…) e `OilDrumImpact` (0x66a6f0) sem referências
+  diretas de código; o ponteiro de `oildrum1.spr` está numa tabela de nomes de sprites em `.data` (0x6aeff8), indexada por id, também sem referência
+  direta. Achar a função do barril por essa via exige seguir a tabela até o id e depois os usos do id. O caminho mais curto continua sendo uma partida
+  gravada do GOG com barril e o ponto de parada na rotina de cratera (0x57c820).
