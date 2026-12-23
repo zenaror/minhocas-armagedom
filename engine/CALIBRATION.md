@@ -1135,3 +1135,8 @@ leitura pela rotina de cratera exige alvo por cursor no Wine e fica para uma rod
 O lado a lado com o GOG mostrou barris, minas e vigas no mapa. Regras 31 traz os barris: 3 por escaramuça, explosão do tamanho da carga
 (base 50, a mesma da bazuca) com dano de carga, cadeia entre barris próximos. O valor é de projeto, sem medida: o próximo passo é
 medir o barril do GOG com a rotina de cratera (breakpoint no Wine) e ajustar nas regras seguintes. Minas no mapa e vigas ficam para depois.
+
+Indício sobre o barril (22/12): em todas as execuções do Wine com a rotina de cratera aparece uma explosão r50 no mesmo ponto
+(973, 119), antes e sem relação com a arma disparada; o mapa dessas execuções tem objetos de cenário, então é provavelmente um barril
+ou mina detonando. O r50 coincide com o valor de projeto do barril do motor (base 50). É indício, não medida confirmada: falta isolar o objeto
+(posição da explosão vs. objeto no mapa) antes de tratá-lo como calibrado.
