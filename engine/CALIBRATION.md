@@ -1153,3 +1153,9 @@ O limite de ±40 % que aparece nestas notas não é um critério do projeto nem 
 Toda linha acima marcada como "dentro de ±40 %", "diferença aceita" ou "valor de projeto" passa a ser pendência a medir e corrigir
 em regras novas (as anteriores ficam congeladas): granada (GOG r40, motor 53), banana (r60, motor 40), barril, tempo e distância de
 gatilho das minas, morteiro e demais armas ainda não conferidas contra a rotina de cratera.
+
+## Regras 33: granada, bazuca e banana pelas chamadas de cratera do GOG (22/12)
+
+Alvo do Operador: ~99 % de fidelidade ao GOG. Valores já medidos pela rotina de cratera que ainda divergiam: granada 3 s r40
+(motor 53 → 40, tipo `charge` base 40), bazuca r50 (tipo `shell`, 53 → 50) e filhos da banana r60 (tipo `fragment`, 40 → 60;
+o meteoro usa o mesmo tipo e acompanha). Regras anteriores ficam congeladas.

@@ -114,3 +114,5 @@ O tamanho da explosão do barril é valor de projeto: o barril do GOG ainda não
 Regras 32: minas no mapa (3 por partida de escaramuça, afastadas das unidades iniciais): uma unidade a menos de 18 px a arma, e
 ela explode um segundo depois com a explosão da arma "Mine"; qualquer explosão que a alcance a detona na hora. Entram no hash.
 O tamanho vem da arma Mine já calibrada (base 60); o comportamento de gatilho do GOG ainda não foi medido.
+
+Regras 33: raios medidos no GOG passam a valer: granada r40, bazuca r50, filhos da banana r60 (escala 1920; o motor usa metade).

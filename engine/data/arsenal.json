@@ -514,6 +514,24 @@
    "from_rules": 30,
    "base": 20,
    "note": "small bomb type: air strike r24 and cluster bomblets r16 in the reference, both within 40 percent"
+  },
+  {
+   "weapon": "charge",
+   "from_rules": 33,
+   "base": 40,
+   "note": "reference grenade crater call r40 (timed grenade)"
+  },
+  {
+   "weapon": "shell",
+   "from_rules": 33,
+   "base": 50,
+   "note": "reference bazooka crater call r50"
+  },
+  {
+   "weapon": "fragment",
+   "from_rules": 33,
+   "base": 60,
+   "note": "reference banana children r60 each"
   }
 ]
 }
