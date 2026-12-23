@@ -156,3 +156,7 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   - A única partida real do usuário (`User/Games/…Quick CPU….WAgame`, 6,9 KB) é curta e não deve ter explosão de objeto.
   - Próximo passo concreto: no gdb, parar em 0x506120 numa partida longa de CPU (ou injetar a mensagem 0x1c) e ler `param_4[4]` quando o autor
     da mensagem for um barril ou mina; ou enumerar a árvore de tarefas ao iniciar e achar as classes dos objetos pelo vtable.
+- Causa de nunca ter aparecido barril ou mina no laboratório (23/12): a árvore de tarefas gravada no tick 0 de `gog-s127r` tem só worms (tipo 18 ×8),
+  equipes e terreno; **não há tarefa de objeto**. Os mapas das gravações têm quantidade de objetos zero (a quantidade vem do mapa, não do esquema).
+  Para medir, é preciso uma gravação cujo mapa tenha objetos (o cabeçalho do mapa fica logo depois do bloco `SCHM`, ainda não decodificado) ou
+  uma partida ao vivo com um mapa gerado com objetos; só então o gdb em 0x506120 pode ver a explosão de um barril ou mina.
