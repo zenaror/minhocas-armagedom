@@ -145,3 +145,14 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   diretas de código; o ponteiro de `oildrum1.spr` está numa tabela de nomes de sprites em `.data` (0x6aeff8), indexada por id, também sem referência
   direta. Achar a função do barril por essa via exige seguir a tabela até o id e depois os usos do id. O caminho mais curto continua sendo uma partida
   gravada do GOG com barril e o ponto de parada na rotina de cratera (0x57c820).
+- Medida de barril e mina, o que se descobriu (23/12, ainda sem raio):
+  - O esquema (`SCHM`, bloco embutido nas gravações, 36 bytes de cabeçalho depois da versão) escolhe só o **tipo** de objeto no byte 17
+    (0 nenhum, 1 minas, 2 barris, 5 ambos; Beginner=1, Blast Zone=2, Intermediate/Pro/Tournament=5) e o tempo do pavio da mina no byte 18; a
+    **quantidade** de objetos vem do mapa (textos `H_OBJECTS` e `HOLECOUNT`). As gravações do laboratório já usam o esquema Intermediate (tipo 5).
+  - A cratera é desenhada por um tratador de mensagens do terreno em `FUN_00506120` (0x506120): nas mensagens 0x1c e 0x76 o raio vem na
+    mensagem (`param_4[4]`, posição em `[1]` e `[2]`). Quem calcula o raio do barril e da mina é quem **envia** essa mensagem, e a rotina 0x57c820
+    só é chamada por tabela virtual (0x66b210), sem chamador direto.
+  - `OilDrumImpact` (0x66a6f0) é o nome do som de impacto do barril no chão (tabela de nomes de sons em 0x6af6fc), não leva à explosão.
+  - A única partida real do usuário (`User/Games/…Quick CPU….WAgame`, 6,9 KB) é curta e não deve ter explosão de objeto.
+  - Próximo passo concreto: no gdb, parar em 0x506120 numa partida longa de CPU (ou injetar a mensagem 0x1c) e ler `param_4[4]` quando o autor
+    da mensagem for um barril ou mina; ou enumerar a árvore de tarefas ao iniciar e achar as classes dos objetos pelo vtable.
