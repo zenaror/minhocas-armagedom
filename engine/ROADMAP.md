@@ -127,3 +127,6 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   (deslocamento, tamanho, nome de 16 bytes: `grass.img`, `soil.img`, `back.spr`, `gradient.spr`, `bridge*.img`, `debris`, objetos do tema).
   `back.spr` é bruto (sem compressão): 24 bytes de tabela, depois linhas de 8 bits com largura do quadro (640), índice 0 transparente,
   paleta de 96 cores com índice−1. O banco `gradient` (segundo SPR) tem tabela de camadas e ainda não foi decodificado.
+- `gradient.spr` do `Level.dir` (22/12): não é um céu. É uma lista de quadros pequenos brutos (12 bytes por registro: deslocamento u32 e caixa x0,y0,x1,y1;
+  24×8, 24×10, … até 60×60, sem compressão), provavelmente uma animação de cenário. O degradê do céu do GOG deve ser gerado em execução;
+  o céu do motor continua uma aproximação até medirmos as cores numa captura do GOG.
