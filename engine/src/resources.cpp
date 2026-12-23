@@ -514,8 +514,10 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             continue;
         }
         if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank" ||
-            key == "gfx.smoke_bank") {
+            key == "gfx.smoke_bank" || key == "gfx.barrel_bank" || key == "gfx.mine_bank" || key == "gfx.mine_on_bank") {
             int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
+                        key == "gfx.barrel_bank" ? manifest.gfx_barrel_bank : key == "gfx.mine_bank" ? manifest.gfx_mine_bank :
+                        key == "gfx.mine_on_bank" ? manifest.gfx_mine_on_bank :
                         key == "gfx.smoke_bank" ? manifest.gfx_smoke_bank :
                         key == "gfx.walk_bank" ? manifest.gfx_walk_bank : manifest.gfx_air_bank;
             if (bank >= 0 || value.empty() || value.size() > 4 ||
@@ -651,7 +653,10 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         } catch (const std::exception&) {}
     }
     for (auto [bank, frames] : {std::pair<int, std::vector<Image>*>{manifest.gfx_walk_bank, &pack.walk_frames},
-                                std::pair<int, std::vector<Image>*>{manifest.gfx_air_bank, &pack.air_frames}}) {
+                                std::pair<int, std::vector<Image>*>{manifest.gfx_air_bank, &pack.air_frames},
+                                std::pair<int, std::vector<Image>*>{manifest.gfx_barrel_bank, &pack.barrel_frames},
+                                std::pair<int, std::vector<Image>*>{manifest.gfx_mine_bank, &pack.mine_frames},
+                                std::pair<int, std::vector<Image>*>{manifest.gfx_mine_on_bank, &pack.mine_on_frames}}) {
         if (manifest.gfx_dir.empty() || bank < 0) continue;
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);

@@ -110,6 +110,9 @@ public:
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 0.62, false));
+        for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
+        for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
         if (resources.soil) prepare_soil(*resources.soil);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
@@ -664,11 +667,22 @@ private:
         }
         for (const auto& mine : match.map_mines()) {  // rules 32: own map mine drawing (blinks once armed)
             const int mx = wx(mine.position.x), my = wy(mine.position.y);
+            const auto& art = mine.fuse >= 0 && !full_mine_on_.empty() ? full_mine_on_ : full_mine_;
+            if (!art.empty()) {
+                const auto& pic = art[static_cast<std::size_t>(match.tick() / 6) % art.size()];
+                draw_full(pic, mx, my + 3 - pic.height / 2, 1.0);
+                continue;
+            }
             rect(frame_, palette_.muted, mx - 5, my - 2, 10, 4);
             if (mine.fuse < 0 || (mine.fuse / 6) % 2) rect(frame_, palette_.accent, mx - 1, my - 4, 3, 3);
         }
         for (const auto& barrel : match.barrels()) {  // rules 31: own explosive barrel drawing
             const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
+            if (!full_barrel_.empty()) {
+                const auto& pic = full_barrel_[static_cast<std::size_t>(match.tick() / 8) % full_barrel_.size()];
+                draw_full(pic, bx, by + 6 - pic.height / 2, 1.0);
+                continue;
+            }
             rect(frame_, palette_.muted, bx - 6, by - 7, 12, 14);
             rect(frame_, palette_.accent, bx - 6, by - 3, 12, 3);
             rect(frame_, palette_.accent, bx - 6, by + 3, 12, 2);
@@ -1192,6 +1206,7 @@ private:
     FullSprite full_unit_[2][2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
+    std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_;
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;

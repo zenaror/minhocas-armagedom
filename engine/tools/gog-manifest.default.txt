@@ -20,3 +20,6 @@ gfx.shot.mortar=52
 gfx.shot.cluster_bomb=53
 image.soil=DATA/Level/Art/SOIL.IMG
 image.level_back=DATA/Level/Art/Level.dir
+gfx.barrel_bank=118
+gfx.mine_bank=46
+gfx.mine_on_bank=44

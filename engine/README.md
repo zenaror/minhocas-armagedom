@@ -226,3 +226,6 @@ placeholder art and sounds, which is what the tests use. A game folder that cann
 `image.level_back=DATA/Level/<theme>/Level.dir` loads the play-field backdrop from your own level container: the first sprite bank
 is a raw 8-bit layer of distant objects (palette index 0 transparent), drawn over a sky gradient. The container's own gradient
 bank is not decoded yet, so the sky colours are an approximation.
+
+Map objects: `gfx.barrel_bank` (oil drum, bank 118 in the tested install), `gfx.mine_bank` (idle mine, 46) and `gfx.mine_on_bank`
+(armed mine, 44) replace the engine's own drawings of barrels and mines.
