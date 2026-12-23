@@ -849,6 +849,21 @@ private:
                 text(white_, seconds < 10 ? 26 : 20, by + 22, std::to_string(seconds));
                 if (default_font_) XSetFont(display_, gc_, default_font_->fid);
             }
+            if (!finished) {   // wind strength box with a red arrow in the wind's direction (reference layout)
+                const int strength = static_cast<int>(std::abs(match.wind()) * 32 / 12);
+                const int ax = screen_width - 150, ay = base - 44;
+                rect(frame_, black_, ax, ay, 30, 15);
+                text(white_, ax + 4, ay + 12, std::to_string(strength));
+                if (strength > 0) {
+                    const int dir = match.wind() > 0 ? 1 : -1, tip = ax + 52 + dir * 10, mid = ax + 52;
+                    XPoint head[3] = {{static_cast<short>(tip), static_cast<short>(ay + 7)},
+                                      {static_cast<short>(tip - dir * 8), static_cast<short>(ay + 1)},
+                                      {static_cast<short>(tip - dir * 8), static_cast<short>(ay + 13)}};
+                    XSetForeground(display_, gc_, red_);
+                    XFillPolygon(display_, frame_, gc_, head, 3, Convex, CoordModeOrigin);
+                    rect(frame_, red_, std::min(mid - dir * 10, tip - dir * 8), ay + 5, 12, 5);
+                }
+            }
             const int cx = screen_width - 120;
             rect(frame_, palette_.panel, cx - 66, base - 14, 132, 14);
             text(palette_.muted, cx - 62, base - 3, "WIND");

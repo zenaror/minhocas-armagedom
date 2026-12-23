@@ -138,3 +138,4 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
 - `grass.img` do `Level.dir` (22/12): 136×16, duas peças. Esquerda (colunas 0–63): borda de topo ondulada (4 linhas) e 8 linhas opacas; direita
   (colunas 64–127): borda de baixo ondulada. O motor usa as 8 linhas opacas como capa de 8 px no topo do terreno. A borda de baixo e as
   pontas onduladas ainda não são usadas (a forma vem da máscara do terreno). `bridge*.img` (64×19, 64×50, 64×49) ainda não usados.
+- Seta de vento: o banco 45 (`arrow`) do `Gfx.dir` não é a seta (38×38, uma bomba no canto). O indicador do GOG (caixa preta com a força e seta vermelha) é desenhado pelo motor com primitivas.
