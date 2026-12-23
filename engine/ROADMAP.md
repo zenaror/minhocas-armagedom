@@ -164,3 +164,6 @@ seguem rejeitados. O 759 carrega, mas os primeiros quadros saem com cores fora d
   (`DAT_0087250c`, `DAT_00872508`), um nome de mapa com prefixo de tamanho (vazio = mapa gerado), um byte e 13 sinalizadores de vaga, e então as equipes.
   `FUN_004a1260` grava `DAT_00872508 = DAT_0088e3fc / 20` (0 a 12). Pôr 8 nesse byte (deslocamento 266 do `pc-s127`) deu a mesma árvore de tarefas do tick 0
   (sem objetos): ele não é a quantidade de objetos. A contagem continua desconhecida; mapa gerado provavelmente a decide na geração, não na gravação.
+  Conferido em todos os 221 ticks registrados (não só no tick 0): os tipos de tarefa e suas quantidades máximas são idênticos aos de `gog-s127r`.
+  `DAT_0088e3fc` vem de um campo de diálogo multiplicado por 100 (`FUN_00429830`, em 0x429830); a ligação dele com a quantidade de objetos não foi provada.
+  Próximo caminho: partida ao vivo pela interface do GOG com objetos ligados no mapa, ou achar quem cria as tarefas de mina e barril.
