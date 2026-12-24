@@ -1439,3 +1439,18 @@ balanço.
   Por isso não troquei o valor no motor; o torque continua 4 rad/s² até uma medida reproduzível.
 - Próximo passo: repetir a mesma tecla várias vezes na mesma execução (ou com ganchos iguais) e ver se o resultado se
   estabiliza entre ~1 e ~2,5 rad/s².
+
+### Torque do balanço: pista na rotina do estado 0x7b (24/12, sem mudança de regras)
+
+- `0x513f00` (lido no disassembly): com a tecla de lado pressionada, chama `vtable+0x44` com
+  `((x78 − x77) × 0x1999, 0x1999)`, ou seja, um impulso lateral de ±0,1 nó por tick (0x1999 em 16.16) e uma componente
+  vertical constante de 0,1, a cada tick com a tecla segurada. Sem tecla, não chama. Não confirmei se `vtable+0x44`
+  soma à velocidade ou é uma aceleração.
+- Previsão: aceleração lateral de 0,1 nó/tick² = 250 nó/s² (125 px/s²) dá α = a/L = 250/122 ≈ 2,05 rad/s². Nesse caso o
+  efeito depende de 1/L, e não é um torque constante como o motor usa hoje (4 rad/s²).
+- Medida em uma execução com três janelas de tecla (esquerda 1460–1468, direita 1520–1528, esquerda 1580–1588): resíduos
+  −1,27, −0,46 e +0,06 rad/s². Não concordam com a previsão nem entre si. O método de resíduo (ajuste linear do pré-tecla)
+  não isola o efeito entre janelas separadas por travessias de zero.
+- Conclusão: o mecanismo provável é o impulso lateral de 0x513f00, mas não está verificado. Não troquei o modelo do motor.
+  Próximo passo: medir o efeito com uma tecla curta em um ponto do balanço sem travessia por zero, e checar se a
+  velocidade do objeto muda pelo impulso (ou se o efeito é aceleração) lendo `vtable+0x44`.
