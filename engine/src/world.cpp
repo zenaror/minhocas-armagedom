@@ -569,6 +569,7 @@ void Match::update_rope(const Input& input) {
     constexpr double min_length = 5.0;    // engine px
     constexpr double max_length = 189.0;  // engine px
     constexpr double swing_torque = 4.0;  // rad/s2 per unit of move, pending calibration
+    constexpr double rope_restoring_scale = 1.14;  // rules 53: calibrated to the reference swing period (see CALIBRATION.md)
     constexpr double crossing_damping = 19.0 / 20.0;
     const auto release = [&u, this]() {
         const double v = u.rope_length * u.rope_omega;
@@ -601,7 +602,10 @@ void Match::update_rope(const Input& input) {
     if (input.jump) { release(); return; }
     // aim > 0 is the up key: it shortens the rope.
     u.rope_length = std::clamp(u.rope_length - input.aim * reel_speed * tick_seconds, min_length, max_length);
-    const double g = gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0);
+    // Rules 53: the reference swing is about 14 % stiffer than a pendulum under the free-fall gravity (small swings
+    // measured on the 50 Hz trace of the rope: half period 66.25 ticks, the pendulum gives 70.8); the cause is not identified.
+    const double stiffness = config_.rules_version >= 53 ? rope_restoring_scale : 1.0;
+    const double g = gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0) * stiffness;
     const double previous = u.rope_angle;
     const double alpha = -(g / u.rope_length) * std::sin(u.rope_angle) + input.move * swing_torque;
     u.rope_omega += alpha * tick_seconds;

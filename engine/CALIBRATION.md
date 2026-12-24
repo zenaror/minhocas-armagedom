@@ -1389,3 +1389,29 @@ endereços que usam `0x7780` com `mov`/`add` e pela tabela indexada, e confirmar
   não medi o valor usado pela corda nem `+0x60` durante o balanço. Esses dois números definem a gravidade efetiva do
   pêndulo e são o candidato mais provável para os ~9% de diferença no período (motor usa g = 300 px/s²).
 - Próximo passo: medir `+0x22c` e `+0x60` no trace do balanço livre (`rq_air`) e comparar com o período medido.
+
+## Regras 53 (24/12): balanço da corda, fator de rigidez calibrado
+
+Medida no GOG (trace de 50 Hz, `rq_air`, um tick por linha, `gog-dyn1`): corda presa em 122 unidades do nó (61 px do
+motor, pelo fator 2), balanço sem entrada. Picos de |θ| em 1500, 1565, 1633, 1698 e 1765 (0,50; 0,36; 0,18; 0,14;
+0,06 rad). Meias oscilações de 65, 68, 65 e 67 ticks: **meio período ≈ 66,25 ticks = 1,325 s**, quase independente da
+amplitude entre 0,06 e 0,5 rad.
+
+Com a gravidade de queda livre medida no mesmo trace (vy +15728 por tick em 16.16, ou 600 unidades/s² = 300 px/s²) e
+o comprimento de 122 unidades (confirmado: distância minhoca–âncora = `+0xc8` em todos os ticks presos), o pêndulo
+exato dá meio período de π√(L/g) = 70,8 ticks (1,417 s). O GOG é ~6 % mais rápido em meio período, ou seja ~14 % mais
+rígido. A diferença não cresce com a amplitude, o que favorece um fator constante em vez de erro de integração.
+
+Motor (regras 53): `rope_restoring_scale = 1,14` multiplica a gravidade só no balanço da corda
+(`src/world.cpp`, `update_rope`). Mecanismo no GOG não identificado.
+
+Dúvida aberta: a causa física do fator 1,14. Hipóteses testadas e descartadas: (a) gravidade de caminho diferente da
+queda livre (`+0x60 = 65536`, então o termo de `0x4fc280` é igual à queda livre); (b) comprimento efetivo menor (a
+distância mede exatamente 122); (c) integração com velocidade não projetada (simulação não reproduz o balanço). Não
+testei a escala do seno (tabela de 1024 passos) nem o ganho de energia na colisão com o terreno.
+
+Teste automático do período não foi incluído: com a geometria de disparo da corda (a 50°, presa a um muro de 20 px) o
+arco inferior sempre encosta no chão, e o motor zera a velocidade angular. Validação do período fica nos dados acima.
+
+Torque do balanço (`swing_torque = 4 rad/s²`) continua sem medida: pendente de um replay com a tecla de lado durante o
+balanço.

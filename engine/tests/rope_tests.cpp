@@ -17,11 +17,11 @@ void check(bool condition, const char* reason) {
 }
 
 // Floor from y = 400 down, and (when wall_x > 0) a wall 20 px wide at x = wall_x, from y = 200 to the floor.
-std::vector<std::uint8_t> arena_mask(double wall_x) {
+std::vector<std::uint8_t> arena_mask(double wall_x, int floor_y = 400) {
     std::vector<std::uint8_t> mask(world_width * world_height, 0);
-    std::fill(mask.begin() + world_width * 400, mask.end(), 1);
+    std::fill(mask.begin() + world_width * floor_y, mask.end(), 1);
     if (wall_x > 0.0)
-        for (int y = 200; y < 400; ++y)
+        for (int y = 200; y < floor_y; ++y)
             for (int x = static_cast<int>(wall_x); x < static_cast<int>(wall_x) + 20; ++x)
                 mask[y * world_width + x] = 1;
     return mask;
