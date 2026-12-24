@@ -791,11 +791,13 @@ private:
             }
             if (i == match.active_unit() && match.phase() == Phase::aiming) {
                 const double a = u.angle * pi / 180.0;
-                const int tx = x + static_cast<int>(std::cos(a) * 32 * u.facing);
-                const int ty = y - static_cast<int>(std::sin(a) * 32);
-                XSetForeground(display_, gc_, palette_.accent);
-                XDrawLine(display_, frame_, gc_, x, y, tx, ty);
-                circle(palette_.accent, tx, ty, 3);
+                const int tx = x + static_cast<int>(std::cos(a) * 62 * u.facing);
+                const int ty = y - static_cast<int>(std::sin(a) * 62);
+                // Cross hair held at a fixed distance from the worm (no line to it), dark outline for contrast.
+                rect(frame_, 0x000000, tx - 8, ty - 2, 17, 5);
+                rect(frame_, 0x000000, tx - 2, ty - 8, 5, 17);
+                rect(frame_, 0xffffff, tx - 7, ty - 1, 15, 3);
+                rect(frame_, 0xffffff, tx - 1, ty - 7, 3, 15);
             }
         }
         for (const auto& mine : match.map_mines()) {  // rules 32: own map mine drawing (blinks once armed)
@@ -926,6 +928,9 @@ private:
             (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         if (debug_hud) text(palette_.muted, 16, 45, commands);
+        if (!finished && !debug_hud) {   // weapon name, small, above the turn clock
+            outlined(palette_.text, 70, offset_y + view_height_ - 30, weapon_name(match.weapon()));
+        }
         if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
             rect(frame_, palette_.rock, 16, 12, 160, 10);
             rect(frame_, palette_.accent, 16, 12, static_cast<int>(160 * match.charge()), 10);
