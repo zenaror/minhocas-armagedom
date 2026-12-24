@@ -1335,7 +1335,9 @@ Implementação própria, sem código do jogo:
 - Pulo solta a corda e mantém a velocidade tangencial.
 
 Pendente (não medido no GOG, não é dado de referência ainda):
-- Comprimento máximo da corda (campo +0x260 do worm, fora do rastro atual de 0x1ac bytes): o motor usa 960 px.
+- Comprimento máximo da corda: o campo +0x260 recebe byte(+0x4349) × 21/5 px (rotina 0x5199b0). O byte é inicializado com 100
+  no padrão (0x539100, daria 420 px) e sobrescrito pelo valor do esquema carregado (0x53ad80, byte +0xd8a3 do bloco de
+  opções). Logo o máximo depende do esquema do jogo; o motor ainda usa 960 px até ler o valor do esquema Blast Zone.
 - Torque do balanço por seta (valor 4 rad/s²) e o fator de amortecimento aplicado de fato no GOG.
 - Período do balanço livre: o replay `rq_a` (corda a 166 px, sem tecla) não balança, porque a minhoca já estava no chão.
   Para medir o período é preciso uma tomada em que a minhoca esteja no ar quando a corda prende.
