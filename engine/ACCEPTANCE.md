@@ -130,3 +130,4 @@ Regras 44: pistola (30 ticks) e metralhadora (4 ticks) com tiros espaçados no t
 Regras 45: uzi com tiros espaçados no tempo (7 ticks, medido no GOG).
 Regras 46: super ovelha com cratera r75 (medida no GOG, Blast Zone).
 Regras 47: dano de queda próprio do motor (limiar 260 px/s, máximo 25).
+Regras 48: dano de queda com a curva medida no GOG (limiar 206 px/s, um ponto a cada 9 px/s).

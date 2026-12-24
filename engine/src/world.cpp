@@ -526,12 +526,18 @@ void Match::update_units() {
                 unit.grounded = dy >= 0.0;
                 if (unit.grounded) unit.horizontal_velocity = 0.0;
                 // Rules 47: a hard landing hurts (own tuning: nothing below 260 px/s, then one point per 12 px/s, at most 25).
-                if (config_.rules_version >= 47 && unit.grounded && unit.vertical_velocity > 260.0) {
-                    const int hurt = std::min(25, static_cast<int>((unit.vertical_velocity - 260.0) / 12.0) + 1);
-                    const int actual = std::min(hurt, unit.health);
-                    unit.health -= actual;
-                    emit(EventKind::damage, unit.position, weapon_, actual, unit.team);
-                    if (!unit.health) emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
+                // Rules 48: reference-measured curve: damage starts at 206 px/s and grows one point per 9 px/s (no cap other than the health).
+                if (config_.rules_version >= 47 && unit.grounded) {
+                    const double v = unit.vertical_velocity;
+                    int hurt = 0;
+                    if (config_.rules_version >= 48) { if (v >= 206.0) hurt = static_cast<int>((v - 206.0) / 9.0) + 1; }
+                    else if (v > 260.0) hurt = std::min(25, static_cast<int>((v - 260.0) / 12.0) + 1);
+                    if (hurt > 0) {
+                        const int actual = std::min(hurt, unit.health);
+                        unit.health -= actual;
+                        emit(EventKind::damage, unit.position, weapon_, actual, unit.team);
+                        if (!unit.health) emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
+                    }
                 }
                 unit.vertical_velocity = 0;
                 break;
