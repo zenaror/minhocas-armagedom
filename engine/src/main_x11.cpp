@@ -37,8 +37,8 @@ using namespace artillery;
 
 namespace {
 constexpr int screen_width = world_width;
-constexpr int screen_height = world_height + 72;
-constexpr int offset_y = 72;
+constexpr int screen_height = world_height;   // no text strip above the map: the picture is the playfield, like the reference
+constexpr int offset_y = 0;
 constexpr double pi = 3.14159265358979323846;
 constexpr std::size_t menu_visible = 7;  // rows that fit above the footer; longer pages scroll with the focus
 constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
@@ -894,7 +894,8 @@ private:
         }
         XSetClipMask(display_, gc_, None);
         rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
-        text(palette_.accent, 16, 20, "ARTILLERY LAB");
+        const bool debug_hud = std::getenv("ARTILLERY_DEBUG_HUD") != nullptr;  // old text strip, for developers only
+        if (debug_hud) text(palette_.accent, 16, 20, "ARTILLERY LAB");
         {   // Turn announcement (outlined, reference style): shown for three seconds after each turn change.
             const long turn_key = static_cast<long>(match.turns_taken()) * 64 + static_cast<long>(match.active_unit()) * 4 + match.active_team();
             if (turn_key != message_key_ || match.tick() < message_tick_) { message_key_ = turn_key; message_tick_ = match.tick(); }
@@ -919,15 +920,16 @@ private:
             status += "  |  Wind " + std::to_string(static_cast<int>(match.wind()));
         }
         if (player_) status = std::string(player_->finished() ? "Replay verified  |  " : "Replay  |  ") + status;
-        text(palette_.text, 230, 20, status);
+        if (debug_hud) text(palette_.text, 230, 20, status);
         const std::string commands = player_ ? "Esc exit replay" :
             std::string("Arrows move/aim   J jump   Tab unit   W/A weapon   Space hold/release   ") +
             (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
-        text(palette_.muted, 16, 45, commands);
-        text(palette_.text, 16, 64, weapon_name(match.weapon()));
-        rect(frame_, palette_.rock, 145, 55, 160, 10);
-        rect(frame_, palette_.accent, 145, 55, static_cast<int>(160 * match.charge()), 10);
+        if (debug_hud) text(palette_.muted, 16, 45, commands);
+        if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
+            rect(frame_, palette_.rock, 16, 12, 160, 10);
+            rect(frame_, palette_.accent, 16, 12, static_cast<int>(160 * match.charge()), 10);
+        }
         {   // Team health bars (bottom left) and wind gauge (bottom right); render only.
             const int base = offset_y + view_height_ - 8;
             const int teams = match.config().teams;

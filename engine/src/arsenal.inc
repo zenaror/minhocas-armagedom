@@ -77,10 +77,38 @@ void Match::damage_unit(Unit& unit, Weapon weapon, int amount, double push) {
 }
 
 // Hitscan: each pellet walks the aim line (with spread) until terrain or another unit stops it.
+// Rules 44: the reference pistol fires one shot every 30 reference ticks and the machine gun one every 4
+// (lab runs hg1, mg1), so the volley is spread over time instead of landing in one tick.
+static int volley_gap_for(Weapon weapon) {
+    if (weapon == Weapon::handgun) return 36;
+    if (weapon == Weapon::minigun) return 5;
+    return 0;
+}
+
 void Match::shoot(const WeaponDef& def, Weapon weapon) {
+    const int gap = config_.rules_version >= 44 ? volley_gap_for(weapon) : 0;
+    if (gap > 0 && def.count > 1) {
+        shoot_pellets(def, weapon, 1);
+        volley_left_ = def.count - 1;
+        volley_gap_ = gap;
+        volley_wait_ = gap;
+        return;
+    }
+    shoot_pellets(def, weapon, def.count);
+}
+
+void Match::update_volley() {
+    if (volley_left_ <= 0) return;
+    if (--volley_wait_ > 0) return;
+    shoot_pellets(weapon_def(weapon_), weapon_, 1);
+    --volley_left_;
+    volley_wait_ = volley_gap_;
+}
+
+void Match::shoot_pellets(const WeaponDef& def, Weapon weapon, int pellets) {
     const auto& shooter = units_[active_];
     const double pellet_radius = arsenal_radius(weapon, def);
-    for (int i = 0; i < def.count; ++i) {
+    for (int i = 0; i < pellets; ++i) {
         const double jitter = def.spread * ((random() % 2001) / 1000.0 - 1.0);
         const double angle = shooter.angle * pi / 180.0 + jitter;
         const Vec2 dir{shooter.facing * std::cos(angle), -std::sin(angle)};

@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 43;
+constexpr std::uint16_t current_rules_version = 44;
 
 struct Vec2 {
     double x = 0.0;
@@ -238,6 +238,8 @@ private:
     void scatter(const Shot& carrier, std::vector<Shot>& next, Weapon child, int count);
     void damage_unit(Unit& unit, Weapon weapon, int amount, double push);
     void shoot(const WeaponDef& def, Weapon weapon);
+    void shoot_pellets(const WeaponDef& def, Weapon weapon, int pellets);
+    void update_volley();
     std::uint32_t random();
     double arsenal_radius(Weapon weapon, const WeaponDef& def) const;
     void reset_ai_search();
@@ -263,6 +265,9 @@ private:
     int tick_ = 0;
     int remaining_ = 0;
     int settle_ticks_ = 0;
+    int volley_left_ = 0;   // rules 44: pellets still to fire
+    int volley_wait_ = 0;   // rules 44: ticks until the next pellet
+    int volley_gap_ = 0;
     int turn_age_ = 0;
     int turns_taken_ = 0;
     double charge_ = 0;

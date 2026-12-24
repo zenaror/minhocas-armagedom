@@ -939,6 +939,7 @@ void Match::step(const Input& input) {
         return;
     }
     if (phase_ == Phase::settling) {
+        if (volley_left_ > 0) { update_volley(); return; }  // rules 44: the turn waits for the last shot
         if (--settle_ticks_ <= 0) end_turn();
         return;
     }
@@ -1046,6 +1047,7 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, config_.turn_limit);
         hash_word(hash, turns_taken_);
     }
+    if (config_.rules_version >= 44) { hash_word(hash, volley_left_); hash_word(hash, volley_wait_); }
     if (config_.rules_version >= 7) hash_word(hash, fuse_setting_);
     if (config_.rules_version >= 8) {
         hash_word(hash, guide_valid_);
