@@ -132,3 +132,4 @@ Regras 46: super ovelha com cratera r75 (medida no GOG, Blast Zone).
 Regras 47: dano de queda próprio do motor (limiar 260 px/s, máximo 25).
 Regras 48: dano de queda com a curva medida no GOG (limiar 206 px/s, um ponto a cada 9 px/s).
 Regras 49: ovelha e toupeira com o pavio medido (1196/841 ticks), teclas 1-5 só nas armas que as aceitam, segundo disparo da ovelha; super ovelha e corda pendentes. A tolerância de ±40 % está aposentada como critério.
+Regras 50: super ovelha anda como a ovelha, decola reto para cima no segundo disparo e as setas giram o rumo (GOG + assembly); corda pendente.

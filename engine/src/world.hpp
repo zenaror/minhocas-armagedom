@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 49;
+constexpr std::uint16_t current_rules_version = 50;
 
 struct Vec2 {
     double x = 0.0;
@@ -121,6 +121,8 @@ struct Shot {
     Weapon weapon = Weapon::shell;
     int age = 0;
     int fuse = 0;  // rules 7: fuse in ticks chosen at launch, 0 = the weapon's default
+    bool airborne = false;  // rules 50: the super sheep took off after the second fire press
+    double heading = 0.0;   // rules 50: flight heading in radians, 0 = straight up
 };
 
 // Rules 31: explosive barrels stand on the terrain in skirmish matches; any blast that reaches one sets it off.
@@ -279,6 +281,7 @@ private:
     // Rules 5 AI search state (part of the state hash).
     bool guide_valid_ = false;  // rules 8: a missile in flight steers toward this point
     double guide_x_ = 0, guide_y_ = 0;
+    int steer_ = 0;  // rules 50: left/right input of the current tick, steers the flying super sheep
     int fuse_setting_ = 0;  // rules 7: seconds, 0 = default
     int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
     int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;

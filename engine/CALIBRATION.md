@@ -1268,3 +1268,36 @@ o L2 do Vita (ciclo) preservado; o painel mostra o pavio escolhido nas armas que
 Pendente / dúvida registrada: o raio da cratera no pavio de 1 s não foi comparado; a taxa de desvio da super ovelha com
 as setas (o desvio medido foi de ±22 px em cerca de 6 ticks, sem a curva completa) e a explosão da super ovelha 26 ticks
 após a decolagem (por tempo ou por choque) precisam de mais um cenário antes de mudar a regra; a corda não foi medida.
+
+## Regras 50 (24/12): super ovelha — GOG 3.8.1, assembly (`WA.s`) e Wine
+
+Observado no GOG (replay no Wine, estado por tick sob gdb, Blast Zone, id de replay 24 com 4 toques de F5):
+lançada, a super ovelha cai e anda no chão a 2 px/tick de referência (1920 de largura); o **segundo Espaço** a faz decolar
+sempre **para cima** a 8 px/tick (400 unidades/s a 50 Hz), sem seguir a mira; esquerda/direita giram o rumo; a explosão
+ocorre ao encostar no terreno (r75). Duas decolagens (tick 1400 e tick 1500) deram explosões a 26 e 19 ticks, ambas contra
+o relevo; não houve fim por tempo. Pontos de escrita da velocidade e da posição vistos por watchpoint de hardware: `0x50ad17`/`0x50ad1d`
+(rotina `0x50ac60`).
+
+Lido no assembly (só números e condições; nada copiado): velocidade 8 (4 abaixo da linha d'água); vx = sen(rumo)·v e
+vy = −cos(rumo)·v com tabela de 1024 passos; rumo zerado na decolagem (`0x50af40`); mensagens de seta `0x2d`/`0x2e`
+(`0x50b400`) somam ∓0x5b0 em 65536 do círculo por tick de tecla, ou 8° por tick a 50 Hz.
+
+Motor (regras 50): o disparo anda como a ovelha (pavio 1196 ticks); o segundo disparo decola reto para cima a 200 px/s
+(8 × 50 / 2 por causa da escala de 1920); as setas giram 400° por segundo; terreno ou unidade encostando explode;
+estado `airborne`/`heading` no hash. Teste novo em `artillery_timing`: anda 90 ticks, decola, esquerda e direita desviam
+o voo. Pendente: segundo disparo em voo (rotina `0x50b020`, modo 2), velocidade pela metade debaixo d'água, pavio exato
+da super ovelha (usei o da ovelha) e a **corda** (arma ainda não identificada; id 19 do Beginner em F4 não é a corda).
+
+### Tabela de armas do GOG lida da memória (24/12, ids de replay = índices da tabela)
+
+Achada pelo assembly (`0x50ca1f`/`0x51af14`: entrada da arma = tabela em `mundo+0x510` + id × 0x1d0 bytes) e lida sob gdb
+com a partida rodando no Wine (arquivos derivados ficam fora do Git). Cada entrada guarda classe (+0x30) e subtipo (+0x34)
+seguidos dos parâmetros da arma. Classes: 1 arremesso/disparo, 2 arma que anda ou explosivo plantado, 3 tiro instantâneo,
+4 ferramenta/utilidade. Valores já usados pelo motor conferem com a tabela: o campo de ajuste de pavio vale 1 em
+granada (6), cacho (7) e banana (8) e 0 em ovelha (23), super ovelha (24) e toupeira (26), o que explica as teclas 1 a 5
+medidas. **A corda é o id 37: classe 4, subtipo 6.** No assembly, a classe 4 subtipo 6 entra nos tratadores de
+estado do worm `0x51d100` (estado 0x67, setas somam ∓0x200 numa variável de 16.16 limitada por uma opção do esquema) e
+`0x51b7f0` (estado 0x70 ao lançar). Pendente: ler a rotina da corda propriamente dita (ancoragem, balanço, comprimento)
+antes de gravar o próximo teste no Wine; a gravação feita só com F8 prova que o id 37 é selecionável, que a corda
+prende (a tecla para cima puxou o worm de 722,386 até 852,297 em cerca de 70 ticks, 2,3 px/tick de referência, e
+parou ao chegar) e que com o worm no chão a seta lateral não balança.

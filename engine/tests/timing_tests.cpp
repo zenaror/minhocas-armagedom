@@ -4,6 +4,7 @@
 #include "world.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -74,6 +75,40 @@ int main() {
             bool exploded = false;
             for (const auto& e : m.events()) if (e.kind == EventKind::explosion && e.weapon == Weapon::sheep) exploded = true;
             check(exploded, "second fire press detonates the sheep immediately");
+        }
+        // Rules 50: the reference super sheep walks like a sheep, takes off straight up on the second press and turns with the arrows.
+        {
+            auto build = [](std::uint16_t rules) {
+                Config c;
+                c.ai_opponents = false; c.mode = MatchMode::practice; c.arena = Arena::custom; c.rules_version = rules;
+                std::vector<std::uint8_t> mask(world_width * world_height);
+                std::fill(mask.begin() + world_width * 400, mask.end(), 1);
+                return std::make_unique<Match>(c, mask);
+            };
+            auto shot_after = [&](std::uint16_t rules, int steer, double& x, double& y, bool& blown) {
+                auto m = build(rules);
+                for (int i = 0; i < 90; ++i) m->step();
+                for (int i = 0; i < 80 && m->weapon() != Weapon::supersheep; ++i) { Input in; in.change_weapon = true; m->step(in); }
+                check(m->weapon() == Weapon::supersheep, "super sheep reachable");
+                Input fire; fire.release = true;
+                m->step(fire);
+                for (int i = 0; i < 90; ++i) m->step();     // walks on the ground first
+                check(m->phase() == Phase::projectile, "super sheep still walking");
+                m->step(fire);                              // second press: takeoff
+                Input turn; turn.move = steer;
+                for (int i = 0; i < 12; ++i) {
+                    m->step(turn);
+                    for (const auto& e : m->events()) if (e.kind == EventKind::explosion) blown = true;
+                }
+                const auto& shots = m->projectiles();
+                if (!shots.empty()) { x = shots[0].position.x; y = shots[0].position.y; }
+            };
+            double x0 = 0, y0 = 0, xl = 0, yl = 0, xr = 0, yr = 0; bool b0 = false, bl = false, br = false;
+            shot_after(50, 0, x0, y0, b0);
+            shot_after(50, -1, xl, yl, bl);
+            shot_after(50, 1, xr, yr, br);
+            check(!b0 && !bl && !br, "super sheep still flying after twelve ticks");
+            check(xl < x0 - 3.0 && xr > x0 + 3.0, "left and right turn the flying super sheep");
         }
         // Untouched weapons keep their fuses.
         check(explosion_age(Weapon::mine, 49, 0) == 425, "planted mine fuse");

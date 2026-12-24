@@ -108,7 +108,7 @@ int fuse_ticks(Weapon weapon, std::uint16_t rules) {
     const int own = weapon_def(weapon).fuse;
     if (weapon == Weapon::cluster && rules >= 36) return 180;  // reference default 3 s
     if (weapon == Weapon::molebomb && rules >= 43) return 841;  // reference mole bomb: crater r30 701 reference ticks (14 s) after release
-    if (weapon == Weapon::sheep && rules >= 42) return 1196;  // reference sheep: crater r75 997 reference ticks (19.9 s) after release
+    if ((weapon == Weapon::sheep && rules >= 42) || (weapon == Weapon::supersheep && rules >= 50)) return 1196;  // rules 50: the super sheep walks like the sheep until the second press  // reference sheep: crater r75 997 reference ticks (19.9 s) after release
     if (weapon == Weapon::mine && rules >= 40) return 425;  // reference planted mine: 354 reference ticks (7.08 s) from release to blast, in three identical runs
     if (weapon == Weapon::banana && rules >= 38) return 180;  // reference banana: 152 reference ticks after release, same 3 s
     return own ? own : (weapon == Weapon::dynamite ? (rules >= 34 ? 300 : 210) : (weapon == Weapon::charge && rules >= 35 ? 180 : 150));  // rules 34: dynamite 5 s; rules 35: grenade 3 s (reference ticks run at 50 per second)
@@ -560,8 +560,11 @@ void Match::fire(double power) {
     projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_, config_.rules_version));
     // Rules 49: the reference keyboard fuse (keys 1 to 5) only acts on the grenade, cluster bomb and banana; the sheep,
     // mole bomb, planted mine and dynamite keep their own fixed fuse (checked with keys 1 and 5 in the reference).
+    if (config_.rules_version >= 50 && weapon_ == Weapon::supersheep)  // reference: launched and walking like a sheep; the second press makes it fly
+        projectiles_.back() = launch(units_[active_], std::clamp(power, 0.17, 1.0), Weapon::sheep, config_.rules_version), projectiles_.back().weapon = Weapon::supersheep;
     const bool fixed_fuse = (config_.rules_version >= 34 && weapon_ == Weapon::dynamite) ||
-        (config_.rules_version >= 49 && (weapon_ == Weapon::sheep || weapon_ == Weapon::molebomb || weapon_ == Weapon::mine));
+        (config_.rules_version >= 49 && (weapon_ == Weapon::sheep || weapon_ == Weapon::molebomb || weapon_ == Weapon::mine)) ||
+        (config_.rules_version >= 50 && weapon_ == Weapon::supersheep);
     if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_ && !fixed_fuse) projectiles_.back().fuse = fuse_setting_ * 60;  // rules 34: the reference dynamite fuse is fixed
     charge_ = 0;
     phase_ = Phase::projectile;
@@ -675,7 +678,15 @@ void Match::update_projectiles() {
                 detonate(shot.position, shot.weapon);
                 continue;
             }
-        } else if (weapon_def(shot.weapon).flies) {  // rules 18: straight flight, no gravity
+        } else if (config_.rules_version >= 50 && shot.weapon == Weapon::supersheep && shot.airborne) {
+            // Rules 50, reference routine 0x50ac60: constant speed along the heading (8 per 50 Hz tick, 200 px/s here),
+            // heading turned 0x5b0/65536 of a circle per tick of key (8 degrees), 400 degrees per second.
+            shot.heading += steer_ * (400.0 * pi / 180.0) * tick_seconds;
+            shot.velocity = {std::sin(shot.heading) * 200.0, -std::cos(shot.heading) * 200.0};
+            shot.position.x += shot.velocity.x * tick_seconds;
+            shot.position.y += shot.velocity.y * tick_seconds;
+            ++shot.age;
+        } else if (weapon_def(shot.weapon).flies && !(config_.rules_version >= 50 && shot.weapon == Weapon::supersheep)) {  // rules 18: straight flight, no gravity
             shot.position.x += shot.velocity.x * tick_seconds;
             shot.position.y += shot.velocity.y * tick_seconds;
             ++shot.age;
@@ -704,7 +715,7 @@ void Match::update_projectiles() {
             const Vec2 p{old.x + (shot.position.x - old.x) * t,
                          old.y + (shot.position.y - old.y) * t};
             bool hit_unit = false;
-            if (!is_fused(shot.weapon) || weapon_def(shot.weapon).impact) {
+            if (!is_fused(shot.weapon) || (weapon_def(shot.weapon).impact && !(config_.rules_version >= 50 && shot.weapon == Weapon::supersheep && !shot.airborne))) {
                 for (std::size_t u = 0; u < units_.size(); ++u) {
                     if (!units_[u].health || (u == active_ && shot.age < 12)) continue;
                     if (std::fabs(p.x - units_[u].position.x) >= unit_radius ||
@@ -721,7 +732,7 @@ void Match::update_projectiles() {
                 break;
             }
             if (terrain_.solid(p)) {
-                if (is_fused(shot.weapon) && weapon_def(shot.weapon).walks) {  // rules 18: walkers follow the ground
+                if (is_fused(shot.weapon) && (weapon_def(shot.weapon).walks || (config_.rules_version >= 50 && shot.weapon == Weapon::supersheep && !shot.airborne))) {  // rules 18: walkers follow the ground
                     const double dir = shot.velocity.x < 0 ? -1.0 : 1.0;
                     const bool blocked = terrain_.solid({p.x, previous.y});
                     shot.position = previous;
@@ -959,6 +970,10 @@ void Match::step(const Input& input) {
             for (auto it = projectiles_.begin(); it != projectiles_.end(); ++it)
                 if (it->weapon == Weapon::sheep) { const Shot shot = *it; projectiles_.erase(it); detonate(shot.position, shot.weapon); break; }
         }
+        if (config_.rules_version >= 50 && input.release)  // reference: the second fire press sends the walking super sheep straight up
+            for (auto& shot : projectiles_)
+                if (shot.weapon == Weapon::supersheep && !shot.airborne) { shot.airborne = true; shot.heading = 0.0; shot.velocity = {0.0, -200.0}; break; }
+        steer_ = input.move;
         update_projectiles();
         return;
     }
@@ -1112,6 +1127,7 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, shot.age);
         if (config_.rules_version >= 7) hash_word(hash, shot.fuse);
         hash_word(hash, static_cast<int>(shot.weapon));
+        if (config_.rules_version >= 50) { hash_word(hash, shot.airborne ? 1 : 0); hash_double(hash, shot.heading); }
     }
     hash_word(hash, blasts_.size());
     for (const auto& blast : blasts_) {
