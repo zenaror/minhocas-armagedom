@@ -1379,3 +1379,13 @@ endereços que usam `0x7780` com `mov`/`add` e pela tabela indexada, e confirmar
   o valor de X para cada fase. A rotina que chama o leitor não está no decompilado (faixa 0x57b950–0x57bd1f).
 - Decisão: não implementar a metade da velocidade debaixo d'água enquanto o formato da fase e o valor de X não estiverem
   confirmados; a regra ficaria presa a um dado que o motor ainda não lê.
+
+### Corda: gravidade no modo de caminho (24/12, só leitura)
+
+- `0x4fc280`: quando o objeto está em modo de caminho (`+0xbc != 0`, como na corda presa), a velocidade recebe
+  `+0x22c(mundo) × +0x60(objeto)` em 16.16 (ou seja, a gravidade é um fator por objeto vezes um valor do mundo).
+  Fora do caminho, o ramo chama `0x4fcb30`.
+- `+0x22c` é escrito por `0x4fc6d0` e outras rotinas a partir de valores do estado da fase (`+0x528`, `+0x2c`). Ainda
+  não medi o valor usado pela corda nem `+0x60` durante o balanço. Esses dois números definem a gravidade efetiva do
+  pêndulo e são o candidato mais provável para os ~9% de diferença no período (motor usa g = 300 px/s²).
+- Próximo passo: medir `+0x22c` e `+0x60` no trace do balanço livre (`rq_air`) e comparar com o período medido.
