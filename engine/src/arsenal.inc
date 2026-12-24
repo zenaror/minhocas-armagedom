@@ -79,14 +79,15 @@ void Match::damage_unit(Unit& unit, Weapon weapon, int amount, double push) {
 // Hitscan: each pellet walks the aim line (with spread) until terrain or another unit stops it.
 // Rules 44: the reference pistol fires one shot every 30 reference ticks and the machine gun one every 4
 // (lab runs hg1, mg1), so the volley is spread over time instead of landing in one tick.
-static int volley_gap_for(Weapon weapon) {
+static int volley_gap_for(Weapon weapon, std::uint16_t rules) {
     if (weapon == Weapon::handgun) return 36;
     if (weapon == Weapon::minigun) return 5;
+    if (weapon == Weapon::uzi && rules >= 45) return 7;  // rules 45: reference uzi, one shot every 6 reference ticks (run uz1)
     return 0;
 }
 
 void Match::shoot(const WeaponDef& def, Weapon weapon) {
-    const int gap = config_.rules_version >= 44 ? volley_gap_for(weapon) : 0;
+    const int gap = config_.rules_version >= 44 ? volley_gap_for(weapon, config_.rules_version) : 0;
     if (gap > 0 && def.count > 1) {
         shoot_pellets(def, weapon, 1);
         volley_left_ = def.count - 1;
