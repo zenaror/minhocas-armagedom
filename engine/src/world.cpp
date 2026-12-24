@@ -525,6 +525,14 @@ void Match::update_units() {
             if (!body_clear(proposed)) {
                 unit.grounded = dy >= 0.0;
                 if (unit.grounded) unit.horizontal_velocity = 0.0;
+                // Rules 47: a hard landing hurts (own tuning: nothing below 260 px/s, then one point per 12 px/s, at most 25).
+                if (config_.rules_version >= 47 && unit.grounded && unit.vertical_velocity > 260.0) {
+                    const int hurt = std::min(25, static_cast<int>((unit.vertical_velocity - 260.0) / 12.0) + 1);
+                    const int actual = std::min(hurt, unit.health);
+                    unit.health -= actual;
+                    emit(EventKind::damage, unit.position, weapon_, actual, unit.team);
+                    if (!unit.health) emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
+                }
                 unit.vertical_velocity = 0;
                 break;
             }
