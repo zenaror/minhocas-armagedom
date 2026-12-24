@@ -975,28 +975,22 @@ private:
                 rect(frame_, black_, 10, cy, 44, 15);
                 text(white_, 14, cy + 12, clock_text);
             }
-            if (!finished) {   // wind strength box with a red arrow in the wind's direction (reference layout)
-                const int strength = static_cast<int>(std::abs(match.wind()) * 32 / 12);
-                const int ax = screen_width - 150, ay = base - 44;
-                rect(frame_, black_, ax, ay, 30, 15);
-                text(white_, ax + 4, ay + 12, std::to_string(strength));
-                if (strength > 0) {
-                    const int dir = match.wind() > 0 ? 1 : -1, tip = ax + 52 + dir * 10, mid = ax + 52;
-                    XPoint head[3] = {{static_cast<short>(tip), static_cast<short>(ay + 7)},
-                                      {static_cast<short>(tip - dir * 8), static_cast<short>(ay + 1)},
-                                      {static_cast<short>(tip - dir * 8), static_cast<short>(ay + 13)}};
-                    XSetForeground(display_, gc_, red_);
+            if (!finished) {   // wind gauge (bottom right): dark bar, red chevrons grow from the centre toward the wind
+                const int bx = screen_width - 126, by = base - 12, bw = 120, bh = 16, mid = bx + bw / 2;
+                rect(frame_, white_, bx - 1, by - 1, bw + 2, bh + 2);
+                rect(frame_, black_, bx, by, bw, bh);
+                const int chevrons = static_cast<int>(std::lround(std::abs(match.wind()) * 10.0 / 12.0));
+                const int dir = match.wind() >= 0 ? 1 : -1;
+                XSetForeground(display_, gc_, red_);
+                for (int k = 0; k < std::min(chevrons, 10); ++k) {
+                    const int x0 = mid + dir * (3 + k * 5);
+                    XPoint head[3] = {{static_cast<short>(x0 + dir * 5), static_cast<short>(by + bh / 2)},
+                                      {static_cast<short>(x0), static_cast<short>(by + 3)},
+                                      {static_cast<short>(x0), static_cast<short>(by + bh - 3)}};
                     XFillPolygon(display_, frame_, gc_, head, 3, Convex, CoordModeOrigin);
-                    rect(frame_, red_, std::min(mid - dir * 10, tip - dir * 8), ay + 5, 12, 5);
                 }
+                rect(frame_, white_, mid, by, 1, bh);
             }
-            const int cx = screen_width - 120;
-            rect(frame_, palette_.panel, cx - 66, base - 14, 132, 14);
-            text(palette_.muted, cx - 62, base - 3, "WIND");
-            rect(frame_, palette_.rock, cx - 20, base - 11, 80, 8);
-            const int span = static_cast<int>(40.0 * match.wind() / 12.0);
-            rect(frame_, palette_.accent, span >= 0 ? cx + 20 : cx + 20 + span, base - 11, std::abs(span), 8);
-            rect(frame_, palette_.text, cx + 20, base - 13, 1, 12);
         }
         if (arsenal_open_ && !finished) draw_arsenal(match);
         if (finished) {
