@@ -511,6 +511,8 @@ bool Match::body_clear(Vec2 p) const {
 void Match::update_units() {
     for (auto& unit : units_) {
         if (!unit.health) continue;
+        // Rules 51: while the rope is out, update_rope moves the worm (fixed while the tip flies, pendulum when hooked).
+        if (config_.rules_version >= 51 && (unit.rope_extending || unit.rope_hooked)) continue;
         unit.vertical_velocity += gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0) * tick_seconds;
         if (slow_fall_ && unit.vertical_velocity > 90.0) unit.vertical_velocity = 90.0;
         const double dy = unit.vertical_velocity * tick_seconds;
@@ -549,6 +551,64 @@ void Match::update_units() {
             emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
         }
     }
+}
+
+// Rules 51: rope (weapon id 37). Reference: the tip flies 20 px per 50 Hz tick (worm state 0x70, routine 0x519a60),
+// the length changes 4 px per tick (routines 0x513f00 and 0x500d00), the lowest crossing keeps 19/20 of the speed
+// (0x4fcdf0). Pending measurement, own values for now: maximum length, swing torque per unit of move, damping rule.
+void Match::update_rope(const Input& input) {
+    if (config_.rules_version < 51 || units_.empty()) return;
+    Unit& u = units_[active_];
+    if (!u.health) return;
+    constexpr double tip_speed = 1000.0;  // px/s
+    constexpr double reel_speed = 200.0;  // px/s
+    constexpr double min_length = 10.0;   // px, reference minimum seen in the trace
+    constexpr double max_length = 960.0;  // px, pending calibration
+    constexpr double swing_torque = 4.0;  // rad/s2 per unit of move, pending calibration
+    constexpr double crossing_damping = 19.0 / 20.0;
+    const auto release = [&u, this]() {
+        const double v = u.rope_length * u.rope_omega;
+        u.rope_hooked = false;
+        u.horizontal_velocity = v * std::cos(u.rope_angle);
+        u.vertical_velocity = -v * std::sin(u.rope_angle);
+        u.grounded = false;
+    };
+
+    if (u.rope_extending) {
+        if (input.jump) { u.rope_extending = false; return; }
+        u.rope_tip.x += u.rope_dir.x * tip_speed * tick_seconds;
+        u.rope_tip.y += u.rope_dir.y * tip_speed * tick_seconds;
+        const double reach = std::hypot(u.rope_tip.x - u.position.x, u.rope_tip.y - u.position.y);
+        if (reach > max_length || u.rope_tip.x < 0.0 || u.rope_tip.x >= world_width || u.rope_tip.y >= world_height) {
+            u.rope_extending = false;  // the tip left the world or the rope is too long: no hook
+            return;
+        }
+        if (terrain_.solid(u.rope_tip)) {
+            u.rope_extending = false;
+            u.rope_hooked = true;
+            u.rope_anchor = u.rope_tip;
+            u.rope_length = std::max(min_length, reach);
+            u.rope_angle = std::atan2(u.position.x - u.rope_anchor.x, u.position.y - u.rope_anchor.y);
+            u.rope_omega = 0.0;
+        }
+        return;
+    }
+    if (!u.rope_hooked) return;
+    if (input.jump) { release(); return; }
+    // aim > 0 is the up key: it shortens the rope.
+    u.rope_length = std::clamp(u.rope_length - input.aim * reel_speed * tick_seconds, min_length, max_length);
+    const double g = gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0);
+    const double previous = u.rope_angle;
+    const double alpha = -(g / u.rope_length) * std::sin(u.rope_angle) + input.move * swing_torque;
+    u.rope_omega += alpha * tick_seconds;
+    u.rope_angle += u.rope_omega * tick_seconds;
+    if ((previous > 0.0 && u.rope_angle <= 0.0) || (previous < 0.0 && u.rope_angle >= 0.0))
+        u.rope_omega *= crossing_damping;
+    const Vec2 next{u.rope_anchor.x + u.rope_length * std::sin(u.rope_angle),
+                    u.rope_anchor.y + u.rope_length * std::cos(u.rope_angle)};
+    // Terrain pins the worm on the rope (the reference keeps a worm on a short rope still); only jump releases.
+    if (body_clear(next)) u.position = next;
+    else u.rope_omega = 0.0;
 }
 
 void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int team) {
@@ -956,6 +1016,7 @@ void Match::step(const Input& input) {
     for (auto& blast : blasts_) --blast.ticks;
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
+    update_rope(input);
     update_units();
     if (config_.rules_version >= 31) update_barrels();
     if (config_.rules_version >= 32) update_map_mines();
@@ -1068,6 +1129,18 @@ std::uint64_t Match::state_hash() const {
         hash_word(hash, u.health);
         hash_word(hash, u.facing);
         hash_word(hash, u.grounded);
+        if (config_.rules_version >= 51) {
+            hash_word(hash, (u.rope_extending ? 1u : 0u) | (u.rope_hooked ? 2u : 0u));
+            hash_double(hash, u.rope_dir.x);
+            hash_double(hash, u.rope_dir.y);
+            hash_double(hash, u.rope_tip.x);
+            hash_double(hash, u.rope_tip.y);
+            hash_double(hash, u.rope_anchor.x);
+            hash_double(hash, u.rope_anchor.y);
+            hash_double(hash, u.rope_length);
+            hash_double(hash, u.rope_angle);
+            hash_double(hash, u.rope_omega);
+        }
     }
     for (auto n : next_unit_) hash_word(hash, n);
     for (int value : {tick_, remaining_, settle_ticks_, turn_age_, active_team_, winner_,

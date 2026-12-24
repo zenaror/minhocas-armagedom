@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 50;
+constexpr std::uint16_t current_rules_version = 51;
 
 struct Vec2 {
     double x = 0.0;
@@ -60,6 +60,15 @@ struct Unit {
     double angle = 50.0;
     int facing = 1;
     bool grounded = false;
+    // Rules 51: rope (weapon id 37). The rope fields are inert below rules 51.
+    bool rope_extending = false;   // the tip flies along rope_dir from the worm
+    bool rope_hooked = false;      // the tip is fixed in terrain and the worm swings
+    Vec2 rope_dir{0.0, 0.0};
+    Vec2 rope_tip{0.0, 0.0};
+    Vec2 rope_anchor{0.0, 0.0};
+    double rope_length = 0.0;      // px
+    double rope_angle = 0.0;       // radians from straight down, positive towards +x
+    double rope_omega = 0.0;       // rad/s
 };
 
 // Rules 18 arsenal: ids after `cluster` are appended so every earlier id keeps its value.
@@ -224,6 +233,7 @@ private:
     void start_turn(int team);
     void end_turn();
     void update_units();
+    void update_rope(const Input& input);  // rules 51: rope flight, hook, swing, reel and release
     void update_barrels();
     void update_map_mines();
     void detonate_barrels(Vec2 position, double radius);

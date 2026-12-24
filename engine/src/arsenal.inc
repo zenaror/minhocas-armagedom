@@ -227,6 +227,13 @@ void Match::use_arsenal(const Input& input) {
                 u.position = next;
             }
             ends_turn = false;
+        } else if (weapon_ == Weapon::rope && config_.rules_version >= 51) {
+            // Rules 51: the tip flies along the aim; update_rope hooks it or lets it go.
+            u.rope_extending = true;
+            u.rope_hooked = false;
+            u.rope_dir = dir;
+            u.rope_tip = u.position;
+            ends_turn = false;
         } else if (weapon_ == Weapon::rope) {
             for (int i = 0; i < static_cast<int>(def.speed); ++i) {
                 const Vec2 next{u.position.x + dir.x, u.position.y + dir.y};

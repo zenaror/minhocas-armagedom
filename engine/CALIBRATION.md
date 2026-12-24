@@ -1301,3 +1301,42 @@ estado do worm `0x51d100` (estado 0x67, setas somam ∓0x200 numa variável de 1
 antes de gravar o próximo teste no Wine; a gravação feita só com F8 prova que o id 37 é selecionável, que a corda
 prende (a tecla para cima puxou o worm de 722,386 até 852,297 em cerca de 70 ticks, 2,3 px/tick de referência, e
 parou ao chegar) e que com o worm no chão a seta lateral não balança.
+
+## Corda (id 37): estrutura e medições de estado no GOG 3.8.1 (24/12)
+
+Fonte: rastro de estado do replay `rq_u` (tree de 0x1ac bytes do worm por tick, sem código do jogo). Números
+derivados, sem trecho de assembly. Unidades de posição: as mesmas do rastro (x,y do nó); converter antes de usar no motor.
+
+- Estado do worm na corda: 0x7b (123) durante o balanço; o lançamento passa por 0x70.
+- Comprimento do caminho em +0xc8 (16.16): começou em 166,0 px e ficou em 166,0 até o início do encurtamento.
+- Encurtamento com a seta para cima: 166 → 146 → 126 → 106 → 86 → 66 → 46 → 26 → 10 px, uma redução de 20 px a cada 5 ticks
+  (4 px por tick, 0x40000 por tick). Parou em 10,0 px (mínimo observado).
+- Balanço: após encurtar, a posição oscila de (849,2; 281,8) para (850,6; 296,4) e a velocidade cai a zero em cerca de 60 ticks.
+  Ângulo em +0x8c (unidades de 65536 por volta): 23916 → 16138 → 10073 → 6821 entre os ticks 1440 e 1500.
+- Constantes de código (a confirmar no motor): passo do raio de lançamento de 20 px por tick (+0xc9 += 0x140000 em 0x519a60);
+  caminho com segmentos de 8 px (0x5008d0, 0x4fd360); impulso lateral com fator 0x1999 e vertical de 4 px por tick (0x513f00).
+- Rotinas de estado e de caminho: 0x519a60, 0x513f00, 0x500d00, 0x5008d0, 0x4fd360, 0x4fd4c0 (varredura de colisão ao longo
+  do arco), 0x4fcdf0/0x4fd640/0x4fc280/0x4fe070 (atualização geral do objeto). Não confirmado: o integrador do pêndulo
+  (quem escreve +0x8c a cada tick) e o máximo do comprimento (campo +0x260, fora do rastro atual).
+- Pendente: validar o pêndulo contra a sequência de ângulos acima antes de implementar; medir o máximo de comprimento.
+
+## Regras 51 (24/12): corda implementada no motor
+
+Implementação própria, sem código do jogo:
+- Lançamento: a ponta voa na direção da mira a 1000 px/s (20 px por tick de 50 Hz). Fixa-se ao tocar o terreno (`terrain_.solid`).
+  Sem terreno ao alcance de 960 px ou fora do mundo, a corda não prende.
+- Encurtar (seta para cima, `aim > 0`) e alongar (`aim < 0`): 200 px/s (4 px por tick de 50 Hz), mínimo de 10 px.
+  Medido no GOG: 166 → 10 px em 4 px por tick (rastro `rq_u`).
+- Balanço: pêndulo sob a gravidade do motor (`gravity_for`, com fator de pouca gravidade), mais torque de 4 rad/s² por unidade
+  de seta para a esquerda/direita (valor próprio, sem medida). Amortecimento de 19/20 a cada cruzamento da vertical
+  (fator lido no assembly, rotina `0x4fcdf0`).
+- Terreno que bloqueia a posição do balanço fixa a minhoca na corda (zera a velocidade angular). Só o pulo solta a corda.
+  O rastro `rq_u` mostra a corda mantendo a minhoca encostada a 10 px sem soltar; por isso a corda não se solta ao tocar o chão.
+- Pulo solta a corda e mantém a velocidade tangencial.
+
+Pendente (não medido no GOG, não é dado de referência ainda):
+- Comprimento máximo da corda (campo +0x260 do worm, fora do rastro atual de 0x1ac bytes): o motor usa 960 px.
+- Torque do balanço por seta (valor 4 rad/s²) e o fator de amortecimento aplicado de fato no GOG.
+- Período do balanço livre: o replay `rq_a` (corda a 166 px, sem tecla) não balança, porque a minhoca já estava no chão.
+  Para medir o período é preciso uma tomada em que a minhoca esteja no ar quando a corda prende.
+- Se a corda entra no estado de balanço direto ao prender, ou passa por um estado intermediário.
