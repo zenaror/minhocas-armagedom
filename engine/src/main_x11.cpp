@@ -653,7 +653,7 @@ private:
                 text(palette_.muted, menu_left + 282, y + 29, entries[i].detail);
             }
         }
-        text(palette_.muted, menu_left, screen_height - 42, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
+        text(palette_.muted, menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
         if (default_font_) XSetFont(display_, gc_, default_font_->fid);
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
@@ -1308,8 +1308,9 @@ private:
     }
 
     static constexpr int arsenal_columns = 5;   // weapon panel: a grid of five columns, like the reference
+    static constexpr int arsenal_cell_w = 100;  // wide enough for the longest name ("Walker launcher", 15 characters)
     static void arsenal_cell(int index, int& x, int& y, int& w, int& h) {
-        w = 88; h = 30;
+        w = arsenal_cell_w; h = 30;
         x = screen_width / 2 - (arsenal_columns * w) / 2 + (index % arsenal_columns) * w;
         y = offset_y + 62 + (index / arsenal_columns) * h;
     }
@@ -1317,9 +1318,9 @@ private:
     void draw_arsenal(const Match& match) {
         const int count = selectable_weapons(match.config().rules_version);
         const int rows = (count + arsenal_columns - 1) / arsenal_columns;
-        const int panel_x = screen_width / 2 - (arsenal_columns * 88) / 2 - 6;
-        rect(frame_, white_, panel_x - 1, offset_y + 41, arsenal_columns * 88 + 14, rows * 30 + 62);
-        rect(frame_, palette_.panel, panel_x, offset_y + 42, arsenal_columns * 88 + 12, rows * 30 + 60);
+        const int panel_x = screen_width / 2 - (arsenal_columns * arsenal_cell_w) / 2 - 6;
+        rect(frame_, white_, panel_x - 1, offset_y + 41, arsenal_columns * arsenal_cell_w + 14, rows * 30 + 62);
+        rect(frame_, palette_.panel, panel_x, offset_y + 42, arsenal_columns * arsenal_cell_w + 12, rows * 30 + 60);
         for (int i = 0; i < count; ++i) {
             int x, y, w, h;
             arsenal_cell(i, x, y, w, h);
@@ -1328,7 +1329,7 @@ private:
             rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.panel, x + 2, y + 2, w - 4, h - 4);
             if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x + 2, y + 2, 3, h - 4);
             std::string label = info.name;
-            if (label.size() > 12) label.resize(12);
+            if (label.size() > 15) label.resize(15);
             text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 8, y + 19, label);
         }
         const auto selected = weapon_info(selectable_weapon(match.config().rules_version, arsenal_sel_));
