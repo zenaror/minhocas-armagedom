@@ -797,14 +797,19 @@ void Match::update_projectiles() {
             }
             if (terrain_.solid(p)) {
                 if (is_fused(shot.weapon) && (weapon_def(shot.weapon).walks || (config_.rules_version >= 50 && shot.weapon == Weapon::supersheep && !shot.airborne))) {  // rules 18: walkers follow the ground
-                    const double dir = shot.velocity.x < 0 ? -1.0 : 1.0;
+                    // Rules 52: a dropped super sheep keeps its walking direction (reference +0x3c8), not the wind-bent velocity.
+                    const bool own_dir = config_.rules_version >= 52 && shot.walk_dir != 0;
+                    const double dir = own_dir ? shot.walk_dir : (shot.velocity.x < 0 ? -1.0 : 1.0);
                     const bool blocked = terrain_.solid({p.x, previous.y});
                     shot.position = previous;
                     shot.velocity.y = 0.0;
                     shot.velocity.x = dir * 45.0;
                     if (blocked) {
                         if (!terrain_.solid({previous.x, previous.y - 3.0})) shot.position.y -= 3.0;
-                        else shot.velocity.x = -dir * 45.0;
+                        else {
+                            shot.velocity.x = -dir * 45.0;
+                            if (own_dir) shot.walk_dir = -shot.walk_dir;
+                        }
                     }
                 } else if (is_fused(shot.weapon) && !weapon_def(shot.weapon).impact) {
                     // Probe each axis at the last free point, preserving the
@@ -1035,9 +1040,26 @@ void Match::step(const Input& input) {
             for (auto it = projectiles_.begin(); it != projectiles_.end(); ++it)
                 if (it->weapon == Weapon::sheep) { const Shot shot = *it; projectiles_.erase(it); detonate(shot.position, shot.weapon); break; }
         }
-        if (config_.rules_version >= 50 && input.release)  // reference: the second fire press sends the walking super sheep straight up
-            for (auto& shot : projectiles_)
-                if (shot.weapon == Weapon::supersheep && !shot.airborne) { shot.airborne = true; shot.heading = 0.0; shot.velocity = {0.0, -200.0}; break; }
+        if (config_.rules_version >= 50 && input.release) {
+            // Rules 52, reference routine 0x50b020: a fire press while the super sheep flies drops it, with a third of
+            // its speed, walking in the heading's half (+1 for headings under 180 degrees, as the reference compares 0x8000).
+            Shot* flying = nullptr;
+            if (config_.rules_version >= 52)
+                for (auto& shot : projectiles_)
+                    if (shot.weapon == Weapon::supersheep && shot.airborne) { flying = &shot; break; }
+            if (flying) {
+                double h = std::fmod(flying->heading, 2 * pi);
+                if (h < 0.0) h += 2 * pi;
+                const double dir = h < pi ? 1.0 : -1.0;
+                flying->airborne = false;
+                flying->velocity = {dir * std::max(std::abs(flying->velocity.x / 3.0), 1.0), flying->velocity.y / 3.0};
+                flying->walk_dir = static_cast<int>(dir);
+            } else {
+                // The first press sends the walking super sheep straight up (rules 50).
+                for (auto& shot : projectiles_)
+                    if (shot.weapon == Weapon::supersheep && !shot.airborne) { shot.airborne = true; shot.heading = 0.0; shot.velocity = {0.0, -200.0}; break; }
+            }
+        }
         steer_ = input.move;
         update_projectiles();
         return;
@@ -1205,6 +1227,7 @@ std::uint64_t Match::state_hash() const {
         if (config_.rules_version >= 7) hash_word(hash, shot.fuse);
         hash_word(hash, static_cast<int>(shot.weapon));
         if (config_.rules_version >= 50) { hash_word(hash, shot.airborne ? 1 : 0); hash_double(hash, shot.heading); }
+        if (config_.rules_version >= 52) hash_word(hash, static_cast<std::uint64_t>(shot.walk_dir + 1));
     }
     hash_word(hash, blasts_.size());
     for (const auto& blast : blasts_) {
