@@ -1361,6 +1361,9 @@ private:
                     air_target_y_ = event.xbutton.y - offset_y + static_cast<int>(std::lround(camera_.origin().y));
                     air_target_pending_ = true;
                 } else dragging_ = true;  // dragging the view with the mouse acts like a finger
+            } else if (event.type == ButtonPress && event.xbutton.button == Button3 && !in_menu_ && !player_ &&
+                       !visible_match().is_ai_turn()) {   // right button opens or closes the weapon panel (reference)
+                arsenal_open_ = !arsenal_open_;
             } else if (event.type == ButtonRelease && event.xbutton.button == Button1) {
                 dragging_ = false;
             } else if (event.type == FocusOut) {
