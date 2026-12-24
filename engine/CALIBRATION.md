@@ -1347,3 +1347,23 @@ Pendente (não medido no GOG, não é dado de referência ainda):
   unidades/s² (300 px/s² do motor) e L = 122 daria ≈ 2,92 s com a correção de ângulo grande; o GOG está cerca de 9 % mais
   rápido. Pendente: explicar a diferença (gravidade da corda, massa ou amortecimento) antes de fechar o torque.
 - Se a corda entra no estado de balanço direto ao prender, ou passa por um estado intermediário.
+
+## Regras 52 (24/12, Haiku): super ovelha — nível da água e duração do voo (só leitura, sem mudança de código)
+
+Lido no disassembly (`0x50ac60`, `0x526500`, `0x537320`; só números e condições):
+
+- Velocidade do voo: 8 unidades de referência por tick acima da linha d'água e 4 abaixo dela (já implementado no
+  motor como 200 px/s; a metade debaixo d'água ainda não).
+- A linha d'água é o campo `+0x5e0` do mundo, calculada em `0x526500` como `(100 − X) × H / 100`, onde `H` (`+0x77c4`)
+  é a altura do mapa e `X` (`+0x7780`) um percentual. Com `X = 0` a linha fica no fundo do mapa, ou seja, a ovelha só
+  fica debaixo d'água depois que a água sobe. O valor inicial é 100 (`0x537320`).
+- Não achei a rotina que altera `X`. O decompilado só tem uma referência a `+0x7780`, e o `WA.s` o usa como base de
+  tabela (`0x7780(%eax,%edx,4)`, em `0x520654`), não como escalar. Por isso não implementei a metade da velocidade
+  dentro d'água: a condição depende de um estado da água que ainda não foi identificado.
+- Duração do voo: a rotina `0x50ac60` não tem limite de tempo. O voo termina no impacto (terreno ou unidade), o que
+  coincide com as medidas de 24/12 (explosões a 26 e 19 ticks, sem fim por tempo). O motor já faz isso.
+- Dúvida de escrita: o timer `+0x7790` (50 ticks) é ajustado em `0x50ac60` quando a ovelha está abaixo da linha d'água.
+  Não sei ainda se é a morte por afogamento ou outra coisa.
+
+Próximo passo (disassembly primeiro): achar quem escreve no estado de água (`X`, `+0x7780`) em `WA.s`, pelos
+endereços que usam `0x7780` com `mov`/`add` e pela tabela indexada, e confirmar o que o timer `+0x7790` faz.
