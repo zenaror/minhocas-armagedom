@@ -558,7 +558,11 @@ void Match::emit(EventKind kind, Vec2 position, Weapon weapon, int amount, int t
 void Match::fire(double power) {
     guide_valid_ = false;
     projectiles_.push_back(launch(units_[active_], std::clamp(power, 0.17, 1.0), weapon_, config_.rules_version));
-    if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_ && !(config_.rules_version >= 34 && weapon_ == Weapon::dynamite)) projectiles_.back().fuse = fuse_setting_ * 60;  // rules 34: the reference dynamite fuse is fixed
+    // Rules 49: the reference keyboard fuse (keys 1 to 5) only acts on the grenade, cluster bomb and banana; the sheep,
+    // mole bomb, planted mine and dynamite keep their own fixed fuse (checked with keys 1 and 5 in the reference).
+    const bool fixed_fuse = (config_.rules_version >= 34 && weapon_ == Weapon::dynamite) ||
+        (config_.rules_version >= 49 && (weapon_ == Weapon::sheep || weapon_ == Weapon::molebomb || weapon_ == Weapon::mine));
+    if (config_.rules_version >= 7 && is_fused(weapon_) && fuse_setting_ && !fixed_fuse) projectiles_.back().fuse = fuse_setting_ * 60;  // rules 34: the reference dynamite fuse is fixed
     charge_ = 0;
     phase_ = Phase::projectile;
     emit(EventKind::launch, projectiles_.back().position, weapon_, 0, active_team_);
@@ -750,7 +754,9 @@ void Match::update_projectiles() {
             previous = p;
         }
         if (!terminated) {
-            if (shot.age >= 600) detonate(shot.position, shot.weapon);
+            // Rules 49: the generic 600-tick guard used to cut the reference sheep (1196 ticks) and mole bomb (841) short;
+            // fused weapons now follow their own fuse and only a far larger guard protects against a shot that never ends.
+            if (shot.age >= (config_.rules_version >= 49 ? 3600 : 600)) detonate(shot.position, shot.weapon);
             else if (shot.weapon == Weapon::burst && shot.age >= 12 && shot.velocity.y >= 0.0)
                 split(shot, next_projectiles_);
             else next_projectiles_.push_back(shot);
@@ -948,6 +954,10 @@ void Match::step(const Input& input) {
             guide_valid_ = true;
             guide_x_ = input.target_x;
             guide_y_ = input.target_y;
+        }
+        if (config_.rules_version >= 49 && input.release && weapon_ == Weapon::sheep) {   // reference: a second fire press blows the sheep up at once
+            for (auto it = projectiles_.begin(); it != projectiles_.end(); ++it)
+                if (it->weapon == Weapon::sheep) { const Shot shot = *it; projectiles_.erase(it); detonate(shot.position, shot.weapon); break; }
         }
         update_projectiles();
         return;

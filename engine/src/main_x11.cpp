@@ -951,7 +951,11 @@ private:
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         if (debug_hud) text(palette_.muted, 16, 45, commands);
         if (!finished && !debug_hud) {   // weapon name, small, above the turn clock
-            outlined(palette_.text, 70, offset_y + view_height_ - 30, weapon_name(match.weapon()));
+            std::string label = weapon_name(match.weapon());
+            const Weapon current = match.weapon();
+            if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
+                label += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
+            outlined(palette_.text, 70, offset_y + view_height_ - 30, label);
         }
         if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
             rect(frame_, palette_.rock, 16, 12, 160, 10);
@@ -1223,6 +1227,9 @@ private:
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
         case XK_a: case XK_A: set_pad(pad_select, down); break;  // Select opens the arsenal
         case XK_Return: set_pad(pad_cross, down); break;
+        case XK_1: case XK_2: case XK_3: case XK_4: case XK_5:   // keyboard fuse length, 1 to 5 seconds, as in the reference
+            if (down) { const int seconds = static_cast<int>(key - XK_1) + 1; mapper_.set_fuse(seconds); input_.fuse_seconds = seconds; }
+            break;
         default: break;
         }
     }

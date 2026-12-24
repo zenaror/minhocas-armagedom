@@ -1231,3 +1231,40 @@ Regras 46: super ovelha r75. No GOG (`ss1`, partida personalizada com o esquema 
 Regras 47: dano de queda próprio do motor (parâmetro de jogo, não medido no GOG). Pouso com velocidade vertical acima de 260 px/s tira 1 ponto por 12 px/s excedentes (mínimo 1, máximo 25). Valores são ajustáveis em src/world.cpp (update_units).
 
 Regras 48: dano de queda medido no GOG, substituindo o palpite das regras 47. Origem: a rotina de pouso da minhoca (esquema com versão 500, fator 50, constante 15728) dá, com v a velocidade vertical em unidades de 16.16 por tick de referência, dano = ((50 * (v - 540015)) >> 16) / 18 + 1 para v >= 540015 (8,24 px por tick) e zero abaixo. Confirmado no jogo rodando, forçando a velocidade logo antes do pouso: 9 px/tick caiu 7 pontos (a fórmula dá 7 para o pouso em 10,4 a 10,75) e 14 px/tick caiu 20 (a fórmula dá 20 para 15,1 a 15,4). Gravidade do nó da minhoca: 0,24 px por tick ao quadrado (queda livre medida). Convertido para o motor (960 de largura, 60 Hz): dano começa em 206 px/s e sobe um ponto a cada 9 px/s, sem teto além da vida. Vida da minhoca no GOG: mundo + 0x40ec + time * 0x51c + minhoca * 0x9c (leitura por tick). As quedas de 31 e 107 unidades nas gravações fd1/fd2 ficaram abaixo do limiar (141 px), coerente com a fórmula.
+
+## Regras 49 (24/12): ovelha, toupeira, pavios e teclado — medido no GOG 3.8.1
+
+Origem: revisão independente de 24/12 (OMM `sources/worms-armageddon-vita/references/2026-12-24-engine-review-pc.md`).
+Tempos em ticks de 60 Hz; o GOG roda a 50 ticks/s (multiplicar por 1,2).
+
+**Critério de aceitação:** a tolerância de ±40 % citada nas notas acima (regras 28 a 45) fica **aposentada**. Valia como
+atalho de trabalho e não é critério de aceitação; cada regra é comparada com a medida do GOG, caso a caso, e o que não
+bate fica listado como pendente.
+
+Observado no GOG (replays no Wine, cada caso com a arma confirmada pelo id gravado no replay):
+
+| Caso | Observado | Motor antes (48) | Motor (49) |
+|---|---|---|---|
+| ovelha, tempo até explodir | 997 ticks GOG = 1196 a 60 Hz | 600 (limite genérico) | 1196 |
+| toupeira, tempo até explodir | 701 ticks GOG = 841 a 60 Hz | 600 | 841 |
+| teclas 1 e 5 na granada | explode 58 ticks depois com 1 s e 258 com 5 s (3 s = 152) | segue | segue |
+| teclas 1 e 5 no cacho (cluster) | idem granada (1 s: tick 1358; 5 s: tick 1558) | segue | segue |
+| teclas 1 e 5 na banana | idem (1 s: 1358; 5 s: 1558) | segue | segue |
+| teclas 1 e 5 na dinamite | sem efeito: tick 1552 nos dois | já fixa desde as regras 34 | igual |
+| teclas 1 e 5 na mina plantada | sem efeito: tick 1659 nos dois | encurtava para 60 | fixa (425) |
+| teclas 1 e 5 na ovelha e na toupeira | sem efeito: cratera no mesmo tick sem tecla, com 1 e com 5 | encurtava para 60/300 | fixa |
+| ajuste entre turnos | o 5 s da granada **não** persiste: no turno seguinte volta ao padrão | zera a cada turno | igual |
+| ovelha, segundo disparo | explode na hora (cratera no tick do segundo Espaço) | só no pavio | explode na hora |
+| super ovelha | lançamento com queda e salto, anda no chão a 2 px/tick, **segundo Espaço** decola **sempre para cima** (ângulo 0, não segue a mira) a 8 px/tick (unidades de referência, 50 Hz; 4 abaixo da linha d'água), seta esquerda/direita gira o rumo (explosão em x=917 e x=961 contra 939 sem tecla), tecla para baixo sem efeito; colisão com o terreno explode | voo reto desde o disparo | **pendente** (rotina de voo lida no assembly em `0x50ac60`, giro de 0x5b0 em 65536 por tick de tecla, ou 8°, mensagens `0x2d`/`0x2e` em `0x50b400`; falta fixar duração do voo e o segundo disparo em voo) |
+| corda | ainda não gravada | deslocamento instantâneo | **pendente** |
+
+Motor: o limite genérico passa de 600 para 3600 ticks a partir das regras 49 (mantém a proteção contra projétil eterno
+e preserva os replays antigos); `calibrate` observa até 1500 ticks e escreve o tempo **negativo** quando a observação
+terminou sem explosão, para não registrar uma interrupção como explosão. Teclas 1 a 5 ligadas no PC (`XK_1..XK_5`), com
+o L2 do Vita (ciclo) preservado; o painel mostra o pavio escolhido nas armas que o aceitam. Testes novos:
+`artillery_timing` (tempo de explosão ovelha/toupeira/mina/dinamite, pavio por arma, segundo disparo da ovelha) e
+`keyboard_fuse` em `controls_tests`.
+
+Pendente / dúvida registrada: o raio da cratera no pavio de 1 s não foi comparado; a taxa de desvio da super ovelha com
+as setas (o desvio medido foi de ±22 px em cerca de 6 ticks, sem a curva completa) e a explosão da super ovelha 26 ticks
+após a decolagem (por tempo ou por choque) precisam de mais um cenário antes de mudar a regra; a corda não foi medida.

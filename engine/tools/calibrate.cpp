@@ -44,7 +44,8 @@ int main(int argc, char** argv) {
                 double apex = 0, at[4][2] = {};
                 int flight = 0;
                 bool done = false;
-                for (int t = 1; t <= 600 && !done; ++t) {
+                const int limit = rules >= 49 ? 1500 : 600;   // rules 49: long enough for the sheep (1196) and the mole bomb (841)
+                for (int t = 1; t <= limit && !done; ++t) {
                     match.step(idle);
                     ++flight;
                     for (const auto& e : match.events())
@@ -57,7 +58,7 @@ int main(int argc, char** argv) {
                 std::printf("%s,%.1f,%.3f,%.0f,%.2f,%.2f,%.2f", weapon_name(weapon), real_angle, power, match.wind(),
                             v0.x, v0.y, apex);
                 for (auto& pair : at) std::printf(",%.2f,%.2f", pair[0], pair[1]);
-                std::printf(",%d\n", flight);
+                std::printf(",%d\n", rules >= 49 && !done ? -flight : flight);   // rules 49: a negative value marks an observation that ended without an explosion
             }
         }
     }

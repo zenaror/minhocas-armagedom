@@ -66,6 +66,7 @@ public:
     static constexpr int arsenal_cell_pixels = 29;
     ControlOutput update(const RawPad& pad, const ControlContext& ctx);
     int fuse_seconds() const { return fuse_; }
+    void set_fuse(int seconds) { if (seconds >= 1 && seconds <= 5) fuse_ = seconds; }   // keyboard digits 1..5
 
 private:
     struct Touch {

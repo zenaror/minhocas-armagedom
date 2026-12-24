@@ -298,6 +298,17 @@ void merging_and_camera() {
 }
 }
 
+void keyboard_fuse() {
+    Rig r;
+    r.poll(0);
+    r.mapper.set_fuse(4);   // keyboard digit 4
+    check(r.mapper.fuse_seconds() == 4, "digit keys set the fuse length");
+    r.mapper.set_fuse(9);
+    check(r.mapper.fuse_seconds() == 4, "out-of-range digits are ignored");
+    auto o = r.poll(pad_l2);
+    check(o.fuse_seconds == 5, "the shoulder cycle continues from the keyboard value");
+}
+
 int main() {
     try {
         match_basics();
@@ -309,6 +320,7 @@ int main() {
         match_touch_camera();
         strike_cursor();
         merging_and_camera();
+        keyboard_fuse();
         std::cout << "controller mapping, touch routing and camera contracts passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

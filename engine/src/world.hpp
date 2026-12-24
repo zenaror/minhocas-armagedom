@@ -10,7 +10,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 48;
+constexpr std::uint16_t current_rules_version = 49;
 
 struct Vec2 {
     double x = 0.0;
@@ -205,6 +205,7 @@ public:
     const std::vector<Event>& events() const { return events_; }
     Phase phase() const { return phase_; }
     std::size_t active_unit() const { return active_; }
+    int fuse_choice() const { return fuse_setting_; }   // seconds chosen with the fuse keys, 0 = the weapon's default
     int active_team() const { return active_team_; }
     int winner() const { return winner_; } // -1 is a draw or no winner yet.
     int turn_ticks() const { return remaining_; }
