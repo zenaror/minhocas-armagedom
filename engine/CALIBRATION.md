@@ -1415,3 +1415,13 @@ arco inferior sempre encosta no chão, e o motor zera a velocidade angular. Vali
 
 Torque do balanço (`swing_torque = 4 rad/s²`) continua sem medida: pendente de um replay com a tecla de lado durante o
 balanço.
+
+### Correção (24/12): a origem de X não é o Level.dir
+
+- A nota anterior dizia que X vem dos bytes 20 a 23 do arquivo da fase. Conferi nos `DATA/Level/*/Level.dir` do GOG
+  (Forest, Desert, Hell, Snow, Jungle, Space) e não bate: o arquivo começa com o número 441600324 e depois o próprio
+  tamanho do arquivo, ou seja, é um contêiner de diretório (formato parecido com o `Gfx.dir`), não o cabeçalho lido
+  por `0x575bc0`.
+- Logo, o arquivo que `0x575bc0` abre ainda não está identificado, e X (`+0x7780`) continua sem origem confirmada.
+- Pendência: identificar o arquivo lido por `0x575bc0` (o caminho sai de `[+0x24] + 0xdaac`) e só então decidir como
+  o motor obtém X. Até lá, a metade da velocidade debaixo d'água não entra no motor.
