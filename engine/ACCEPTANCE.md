@@ -128,3 +128,4 @@ Regras 42: ovelha r75 explode 19,9 s depois (medido no GOG, Armageddon).
 Regras 43: bomba-toupeira r30 explode 14 s depois (medido no GOG, Armageddon).
 Regras 44: pistola (30 ticks) e metralhadora (4 ticks) com tiros espaçados no tempo (medido no GOG).
 Regras 45: uzi com tiros espaçados no tempo (7 ticks, medido no GOG).
+Regras 46: super ovelha com cratera r75 (medida no GOG, Blast Zone).

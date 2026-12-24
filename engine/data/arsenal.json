@@ -586,6 +586,12 @@
    "from_rules": 43,
    "base": 30,
    "note": "reference mole bomb crater call r30 (custom game, Armageddon scheme)"
+  },
+  {
+   "weapon": "supersheep",
+   "from_rules": 46,
+   "base": 75,
+   "note": "reference super sheep crater call r75 (custom game, Blast Zone scheme)"
   }
 ]
 }
