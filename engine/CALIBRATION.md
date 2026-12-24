@@ -1367,3 +1367,15 @@ Lido no disassembly (`0x50ac60`, `0x526500`, `0x537320`; só números e condiç�
 
 Próximo passo (disassembly primeiro): achar quem escreve no estado de água (`X`, `+0x7780`) em `WA.s`, pelos
 endereços que usam `0x7780` com `mov`/`add` e pela tabela indexada, e confirmar o que o timer `+0x7790` faz.
+
+### Linha d'água: origem de X (+0x7780), 24/12, só leitura
+
+- O campo X (`+0x7780`) não é escrito por código no mundo: é lido do arquivo da fase. A chamada em `0x57ba1b` passa
+  os endereços de `+0x777c` (Y) e `+0x7780` (X) como saídas para o leitor `0x575bc0`, que abre o arquivo binário e lê
+  quatro inteiros de cabeçalho (16 bytes), depois Y (bytes 16 a 19) e X (bytes 20 a 23), depois a contagem e a tabela.
+- Ou seja, a linha d'água de cada fase vem dos dados da própria fase, e o motor precisaria ler esses valores (ou
+  guardar a tabela das fases do GOG) para reproduzir a metade da velocidade debaixo d'água.
+- Não identifiquei o nome do arquivo de fase (o caminho sai de `[+0x24] + 0xdaac`, montado em tempo de execução) nem
+  o valor de X para cada fase. A rotina que chama o leitor não está no decompilado (faixa 0x57b950–0x57bd1f).
+- Decisão: não implementar a metade da velocidade debaixo d'água enquanto o formato da fase e o valor de X não estiverem
+  confirmados; a regra ficaria presa a um dado que o motor ainda não lê.
