@@ -1337,7 +1337,8 @@ Implementação própria, sem código do jogo:
 Pendente (não medido no GOG, não é dado de referência ainda):
 - Comprimento máximo da corda: o campo +0x260 recebe byte(+0x4349) × 21/5 px (rotina 0x5199b0). O byte é inicializado com 100
   no padrão (0x539100, daria 420 px) e sobrescrito pelo valor do esquema carregado (0x53ad80, byte +0xd8a3 do bloco de
-  opções). Logo o máximo depende do esquema do jogo; o motor ainda usa 960 px até ler o valor do esquema Blast Zone.
+  opções). Lido no GOG (rastro do replay rq_u, tick 700, esquema Blast Zone): byte = 90, máximo = 378 px.
+  O motor usa 378 px; esquemas Beginner e Armageddon ainda não foram lidos (o motor não tem seleção de esquema).
 - Torque do balanço por seta (valor 4 rad/s²) e o fator de amortecimento aplicado de fato no GOG.
 - Período do balanço livre: o replay `rq_a` (corda a 166 px, sem tecla) não balança, porque a minhoca já estava no chão.
   Para medir o período é preciso uma tomada em que a minhoca esteja no ar quando a corda prende.

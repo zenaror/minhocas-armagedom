@@ -563,7 +563,9 @@ void Match::update_rope(const Input& input) {
     constexpr double tip_speed = 1000.0;  // px/s
     constexpr double reel_speed = 200.0;  // px/s
     constexpr double min_length = 10.0;   // px, reference minimum seen in the trace
-    constexpr double max_length = 960.0;  // px, pending calibration
+    // Reference: 90 x 21/5 px for the Blast Zone scheme (byte +0x4349 of the scheme block, read at tick 700 of replay rq_u).
+    // The engine has no scheme selection yet, so other schemes (their own byte) are pending.
+    constexpr double max_length = 378.0;
     constexpr double swing_torque = 4.0;  // rad/s2 per unit of move, pending calibration
     constexpr double crossing_damping = 19.0 / 20.0;
     const auto release = [&u, this]() {
