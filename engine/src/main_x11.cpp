@@ -794,10 +794,17 @@ private:
                 const int tx = x + static_cast<int>(std::cos(a) * 62 * u.facing);
                 const int ty = y - static_cast<int>(std::sin(a) * 62);
                 // Cross hair held at a fixed distance from the worm (no line to it), dark outline for contrast.
-                rect(frame_, 0x000000, tx - 8, ty - 2, 17, 5);
-                rect(frame_, 0x000000, tx - 2, ty - 8, 5, 17);
-                rect(frame_, 0xffffff, tx - 7, ty - 1, 15, 3);
-                rect(frame_, 0xffffff, tx - 1, ty - 7, 3, 15);
+                XSetForeground(display_, gc_, 0x000000);   // ring with a cross, pink like the reference
+                XSetLineAttributes(display_, gc_, 4, LineSolid, CapButt, JoinMiter);
+                XDrawArc(display_, frame_, gc_, tx - 9, ty - 9, 18, 18, 0, 360 * 64);
+                XSetForeground(display_, gc_, 0xff6070);
+                XSetLineAttributes(display_, gc_, 2, LineSolid, CapButt, JoinMiter);
+                XDrawArc(display_, frame_, gc_, tx - 9, ty - 9, 18, 18, 0, 360 * 64);
+                XDrawLine(display_, frame_, gc_, tx - 13, ty, tx - 5, ty);
+                XDrawLine(display_, frame_, gc_, tx + 5, ty, tx + 13, ty);
+                XDrawLine(display_, frame_, gc_, tx, ty - 13, tx, ty - 5);
+                XDrawLine(display_, frame_, gc_, tx, ty + 5, tx, ty + 13);
+                XSetLineAttributes(display_, gc_, 0, LineSolid, CapButt, JoinMiter);
             }
         }
         for (const auto& mine : match.map_mines()) {  // rules 32: own map mine drawing (blinks once armed)
@@ -959,6 +966,14 @@ private:
                 if (title_font_) XSetFont(display_, gc_, title_font_->fid);
                 text(white_, seconds < 10 ? 26 : 20, by + 22, std::to_string(seconds));
                 if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+            }
+            if (!finished) {   // match clock (mm:ss) in a small black box above the turn clock, as in the reference
+                const int total_seconds = match.tick() / 60;
+                char clock_text[16];
+                std::snprintf(clock_text, sizeof clock_text, "%02d:%02d", total_seconds / 60 % 100, total_seconds % 60);
+                const int cy = base - 46;
+                rect(frame_, black_, 10, cy, 44, 15);
+                text(white_, 14, cy + 12, clock_text);
             }
             if (!finished) {   // wind strength box with a red arrow in the wind's direction (reference layout)
                 const int strength = static_cast<int>(std::abs(match.wind()) * 32 / 12);
