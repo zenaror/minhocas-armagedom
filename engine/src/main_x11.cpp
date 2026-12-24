@@ -1007,6 +1007,21 @@ private:
                 rect(frame_, white_, mid, by, 1, bh);
             }
         }
+        if (!finished && match.config().mode != MatchMode::practice) {   // turn announcement: "N-UP" plate for the first seconds of a turn
+            if (match.turn_ticks() > announce_last_remaining_ || match.active_unit() != announce_unit_) announce_until_ = match.tick() + 120;
+            announce_last_remaining_ = match.turn_ticks();
+            announce_unit_ = match.active_unit();
+            if (match.tick() < announce_until_ && !match.is_ai_turn()) {
+                const int team = match.active_team();
+                const std::string label = std::to_string(team + 1) + "-UP";
+                const int w = 150, x = screen_width / 2 - w / 2, y = offset_y + 40;
+                rect(frame_, white_, x - 2, y - 2, w + 4, 28);
+                rect(frame_, black_, x, y, w, 24);
+                if (title_font_) XSetFont(display_, gc_, title_font_->fid);
+                text(palette_.teams[team], x + 40, y + 18, label);
+                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+            }
+        }
         if (arsenal_open_ && !finished) draw_arsenal(match);
         if (finished) {
             rect(frame_, palette_.panel, 300, 200, 360, 80);
@@ -1433,6 +1448,9 @@ private:
     std::array<bool, 256> key_down_{};
     bool running_ = true;
     bool arsenal_open_ = false;
+    int announce_last_remaining_ = 0;
+    std::size_t announce_unit_ = static_cast<std::size_t>(-1);
+    long announce_until_ = 0;
     std::array<unsigned long, 6> shades_{};
     int arsenal_sel_ = 0, weapon_queue_ = 0;
     bool air_target_pending_ = false;
