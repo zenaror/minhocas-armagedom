@@ -901,6 +901,18 @@ private:
             rect(frame_, palette_.accent, mouse_x_ - 1, offset_y, 3, view_height_);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
         }
+        {   // Layered blue water in front of the playfield bottom, moving with the camera (own drawing, no game art).
+            const unsigned long water_color[3] = {0x6470d2, 0x5058c0, 0x3c44a4};
+            const double phase = match.tick() * 0.035;
+            for (int layer = 0; layer < 3; ++layer) {
+                const int base_y = wy(world_height - 46.0 + layer * 14.0);
+                for (int x = view_left; x < view_left + view_width_; x += 3) {
+                    const double wave = std::sin((x + cam_x) * 0.045 + phase * (layer % 2 ? -1.0 : 1.0) + layer * 1.7) * 3.5;
+                    const int top = std::max(offset_y, base_y + static_cast<int>(std::lround(wave)));
+                    if (top < offset_y + view_height_) rect(frame_, water_color[layer], x, top, 3, offset_y + view_height_ - top);
+                }
+            }
+        }
         XSetClipMask(display_, gc_, None);
         rect(frame_, palette_.panel, 0, 0, screen_width, offset_y);
         const bool debug_hud = std::getenv("ARTILLERY_DEBUG_HUD") != nullptr;  // old text strip, for developers only
