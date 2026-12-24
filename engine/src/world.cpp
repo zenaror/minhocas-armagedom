@@ -560,12 +560,14 @@ void Match::update_rope(const Input& input) {
     if (config_.rules_version < 51 || units_.empty()) return;
     Unit& u = units_[active_];
     if (!u.health) return;
-    constexpr double tip_speed = 1000.0;  // px/s
-    constexpr double reel_speed = 200.0;  // px/s
-    constexpr double min_length = 10.0;   // px, reference minimum seen in the trace
-    // Reference: 90 x 21/5 px for the Blast Zone scheme (byte +0x4349 of the scheme block, read at tick 700 of replay rq_u).
-    // The engine has no scheme selection yet, so other schemes (their own byte) are pending.
-    constexpr double max_length = 378.0;
+    // Reference units are 2 engine px (the gravity note in this file: 600 reference px/s2 = 300 engine px/s2), so the
+    // reference values below are halved. Tip 1000 ref px/s (20 px per 50 Hz tick), reel 200 ref px/s (4 px per tick),
+    // minimum 10 ref px (seen in the trace), maximum 90 x 21/5 ref px for the Blast Zone scheme (byte +0x4349 of the
+    // scheme block, read at tick 700 of replay rq_u). The engine has no scheme selection yet.
+    constexpr double tip_speed = 500.0;   // engine px/s
+    constexpr double reel_speed = 100.0;  // engine px/s
+    constexpr double min_length = 5.0;    // engine px
+    constexpr double max_length = 189.0;  // engine px
     constexpr double swing_torque = 4.0;  // rad/s2 per unit of move, pending calibration
     constexpr double crossing_damping = 19.0 / 20.0;
     const auto release = [&u, this]() {

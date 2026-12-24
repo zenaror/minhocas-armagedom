@@ -69,16 +69,16 @@ int main() {
         check(worm(m).rope_hooked, "rope hooks into the wall");
         check(std::abs(worm(m).rope_anchor.x - wall_x) < 25.0, "anchor is in the wall");
         const double hooked_length = worm(m).rope_length;
-        check(hooked_length > 10.0 && hooked_length < 200.0, "hooked length is the distance to the wall");
+        check(hooked_length > 5.0 && hooked_length < 100.0, "hooked length is the distance to the wall");
 
-        // Up key (aim > 0) reels at 200 px/s: one tick is 200/60 px, the length never goes under 10 px.
+        // Up key (aim > 0) reels at 100 engine px/s: one tick is 100/60 px.
         Input up;
         up.aim = 1;
         m.step(up);
-        check(std::abs((hooked_length - worm(m).rope_length) - 200.0 / 60.0) < 1e-9, "reel rate 200 px/s");
+        check(std::abs((hooked_length - worm(m).rope_length) - 100.0 / 60.0) < 1e-9, "reel rate 100 px/s");
         for (int i = 0; i < 600; ++i) m.step(up);
         check(worm(m).rope_hooked, "terrain pins the worm, the rope stays");
-        check(std::abs(worm(m).rope_length - 10.0) < 1e-9, "reel stops at the 10 px minimum");
+        check(std::abs(worm(m).rope_length - 5.0) < 1e-9, "reel stops at the 5 px minimum");
 
         // Swing: a fresh hook at the same wall, then left for 20 ticks: the length stays fixed and the worm moves.
         Match s(rope_config(51), arena_mask(wall_x));

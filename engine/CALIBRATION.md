@@ -1323,9 +1323,11 @@ derivados, sem trecho de assembly. Unidades de posição: as mesmas do rastro (x
 ## Regras 51 (24/12): corda implementada no motor
 
 Implementação própria, sem código do jogo:
-- Lançamento: a ponta voa na direção da mira a 1000 px/s (20 px por tick de 50 Hz). Fixa-se ao tocar o terreno (`terrain_.solid`).
+- Escala: as unidades do nó do GOG valem 2 px do motor (ver a nota de gravidade em world.cpp). As constantes abaixo
+  já estão em px do motor: ponta a 500 px/s (1000 ref.), reel a 100 px/s (200 ref.), mínimo 5 px (10 ref.), máximo 189 px (378 ref.).
+- Lançamento: a ponta voa na direção da mira a 500 px/s do motor (1000 unidades do nó, 20 por tick de 50 Hz). Fixa-se ao tocar o terreno (`terrain_.solid`).
   Sem terreno ao alcance de 960 px ou fora do mundo, a corda não prende.
-- Encurtar (seta para cima, `aim > 0`) e alongar (`aim < 0`): 200 px/s (4 px por tick de 50 Hz), mínimo de 10 px.
+- Encurtar (seta para cima, `aim > 0`) e alongar (`aim < 0`): 100 px/s do motor (200 unidades do nó, 4 por tick de 50 Hz), mínimo de 5 px.
   Medido no GOG: 166 → 10 px em 4 px por tick (rastro `rq_u`).
 - Balanço: pêndulo sob a gravidade do motor (`gravity_for`, com fator de pouca gravidade), mais torque de 4 rad/s² por unidade
   de seta para a esquerda/direita (valor próprio, sem medida). Amortecimento de 19/20 a cada cruzamento da vertical
@@ -1340,6 +1342,8 @@ Pendente (não medido no GOG, não é dado de referência ainda):
   opções). Lido no GOG (rastro do replay rq_u, tick 700, esquema Blast Zone): byte = 90, máximo = 378 px.
   O motor usa 378 px; esquemas Beginner e Armageddon ainda não foram lidos (o motor não tem seleção de esquema).
 - Torque do balanço por seta (valor 4 rad/s²) e o fator de amortecimento aplicado de fato no GOG.
-- Período do balanço livre: o replay `rq_a` (corda a 166 px, sem tecla) não balança, porque a minhoca já estava no chão.
-  Para medir o período é preciso uma tomada em que a minhoca esteja no ar quando a corda prende.
+- Período do balanço livre (replay `rq_air`: salto no tick 1400, corda no 1430, sem tecla depois): a corda fixa em 122 unidades
+  do nó e a minhoca oscila com meio período de 65 a 68 ticks de 50 Hz (período ≈ 134 ticks = 2,67 s). Um pêndulo com g = 600
+  unidades/s² (300 px/s² do motor) e L = 122 daria ≈ 2,92 s com a correção de ângulo grande; o GOG está cerca de 9 % mais
+  rápido. Pendente: explicar a diferença (gravidade da corda, massa ou amortecimento) antes de fechar o torque.
 - Se a corda entra no estado de balanço direto ao prender, ou passa por um estado intermediário.
