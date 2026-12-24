@@ -1425,3 +1425,17 @@ balanço.
 - Logo, o arquivo que `0x575bc0` abre ainda não está identificado, e X (`+0x7780`) continua sem origem confirmada.
 - Pendência: identificar o arquivo lido por `0x575bc0` (o caminho sai de `[+0x24] + 0xdaac`) e só então decidir como
   o motor obtém X. Até lá, a metade da velocidade debaixo d'água não entra no motor.
+
+### Torque do balanço da corda (24/12, preliminar, sem mudança de regras)
+
+- Dúvida: com a tecla de lado pressionada durante o balanço, qual aceleração angular extra o GOG aplica? O motor usa
+  `α += move × 4 rad/s²` (provisório).
+- Dois replays do GOG com o mesmo gancho de disparo: tecla de esquerda (cb) e de direita (cd), ticks 1460 a 1468, trace
+  de 50 Hz por tick. Dentro de cada execução: ajuste linear do resíduo `α − (a + b·θ)` nos ticks 1442 a 1456 (antes da
+  tecla) e média do resíduo durante a tecla (ticks 1461 a 1467).
+- Resultado: esquerda −1,2 rad/s² (âncora 120 px), direita +2,4 rad/s² (âncora 122 px). Média de módulo ≈ 1,8 rad/s².
+- Limites: duas execuções com ganchos diferentes (a mesma entrada gera âncoras diferentes, 856,78/287,62 e 856,75/284,04),
+  o modelo do pêndulo não ajusta bem antes da tecla (resíduo deriva) e o efeito pode depender do comprimento da corda.
+  Por isso não troquei o valor no motor; o torque continua 4 rad/s² até uma medida reproduzível.
+- Próximo passo: repetir a mesma tecla várias vezes na mesma execução (ou com ganchos iguais) e ver se o resultado se
+  estabiliza entre ~1 e ~2,5 rad/s².
