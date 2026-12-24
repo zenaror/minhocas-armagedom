@@ -1018,7 +1018,7 @@ private:
                 rect(frame_, white_, x - 2, y - 2, w + 4, 28);
                 rect(frame_, black_, x, y, w, 24);
                 if (title_font_) XSetFont(display_, gc_, title_font_->fid);
-                text(palette_.teams[team], x + 40, y + 18, label);
+                text(palette_.teams[team], x + 54, y + 18, label);
                 if (default_font_) XSetFont(display_, gc_, default_font_->fid);
             }
         }
