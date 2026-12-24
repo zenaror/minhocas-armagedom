@@ -1244,7 +1244,7 @@ private:
                 arsenal_open_ = !arsenal_open_;
                 arsenal_sel_ = weapon_slot(match.weapon());
             } else if (arsenal_open_) {
-                arsenal_sel_ = std::clamp(arsenal_sel_ + out.arsenal_dx + 2 * out.arsenal_dy, 0, count - 1);
+                arsenal_sel_ = std::clamp(arsenal_sel_ + out.arsenal_dx + arsenal_columns * out.arsenal_dy, 0, count - 1);
                 if (out.click_down) choose_weapon(arsenal_sel_);
             }
         } else {
@@ -1285,40 +1285,40 @@ private:
         arsenal_open_ = false;
     }
 
-    static constexpr int arsenal_page = 8;
-
+    static constexpr int arsenal_columns = 5;   // weapon panel: a grid of five columns, like the reference
     static void arsenal_cell(int index, int& x, int& y, int& w, int& h) {
-        w = 220; h = 74;
-        x = screen_width / 2 - w - 6 + (index % 2) * (w + 12);
-        y = offset_y + 150 + (index / 2) * (h + 12);
+        w = 88; h = 30;
+        x = screen_width / 2 - (arsenal_columns * w) / 2 + (index % arsenal_columns) * w;
+        y = offset_y + 62 + (index / arsenal_columns) * h;
     }
 
     void draw_arsenal(const Match& match) {
         const int count = selectable_weapons(match.config().rules_version);
-        rect(frame_, palette_.panel, screen_width / 2 - 244, offset_y + 112, 488, 424);
-        text(palette_.accent, screen_width / 2 - 228, offset_y + 134, "ARSENAL");
-        const int first = (arsenal_sel_ / arsenal_page) * arsenal_page;
-        for (int i = first; i < std::min(count, first + arsenal_page); ++i) {
+        const int rows = (count + arsenal_columns - 1) / arsenal_columns;
+        const int panel_x = screen_width / 2 - (arsenal_columns * 88) / 2 - 6;
+        rect(frame_, white_, panel_x - 1, offset_y + 41, arsenal_columns * 88 + 14, rows * 30 + 62);
+        rect(frame_, palette_.panel, panel_x, offset_y + 42, arsenal_columns * 88 + 12, rows * 30 + 60);
+        for (int i = 0; i < count; ++i) {
             int x, y, w, h;
-            arsenal_cell(i - first, x, y, w, h);
+            arsenal_cell(i, x, y, w, h);
             const auto info = weapon_info(selectable_weapon(match.config().rules_version, i));
-            rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.rock, x, y, w, h);
-            if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x, y, 4, h);
-            text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 12, y + 20, info.name);
-            text(palette_.muted, x + 12, y + 40, "dmg " + std::to_string(info.damage) + "  radius " +
-                 std::to_string(static_cast<int>(info.radius)) + "  speed " + std::to_string(static_cast<int>(info.speed)));
-            text(palette_.muted, x + 12, y + 60, info.note);
+            rect(frame_, i == arsenal_sel_ ? palette_.accent : palette_.rock, x + 1, y + 1, w - 2, h - 2);
+            rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.panel, x + 2, y + 2, w - 4, h - 4);
+            if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x + 2, y + 2, 3, h - 4);
+            std::string label = info.name;
+            if (label.size() > 12) label.resize(12);
+            text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 8, y + 19, label);
         }
-        text(palette_.muted, screen_width / 2 - 228, offset_y + 516, "Arrows choose   Enter/Space/click select   A/Esc close   page " +
-             std::to_string(arsenal_sel_ / arsenal_page + 1) + "/" + std::to_string((count + arsenal_page - 1) / arsenal_page));
+        const auto selected = weapon_info(selectable_weapon(match.config().rules_version, arsenal_sel_));
+        text(palette_.accent, panel_x + 10, offset_y + 62 + rows * 30 + 16, selected.name);
+        text(palette_.muted, panel_x + 10, offset_y + 62 + rows * 30 + 34, selected.note);
     }
 
     void arsenal_click(int x, int y) {
         const int count = selectable_weapons(visible_match().config().rules_version);
-        const int first = (arsenal_sel_ / arsenal_page) * arsenal_page;
-        for (int i = first; i < std::min(count, first + arsenal_page); ++i) {
+        for (int i = 0; i < count; ++i) {
             int cx, cy, w, h;
-            arsenal_cell(i - first, cx, cy, w, h);
+            arsenal_cell(i, cx, cy, w, h);
             if (x >= cx && x < cx + w && y >= cy && y < cy + h) { arsenal_sel_ = i; choose_weapon(i); return; }
         }
         arsenal_open_ = false;
