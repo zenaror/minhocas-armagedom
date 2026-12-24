@@ -775,14 +775,17 @@ private:
             } else {
                 sprite(sprites_.unit_sprite(u.facing, blink), x, y, team_color, shades_[u.team], 1);
             }
-            rect(frame_, palette_.panel, x - 17, y - 25, 34, 4);
-            rect(frame_, team_color, x - 16, y - 24, 32 * u.health / 100, 2);
-            text(palette_.text, x - 8, y - 29, std::to_string(u.health));
-            {   // Own unit names (render only): team and slot pick a name from a small original list.
+            {   // Name and health in two small framed boxes over the worm (reference layout); names are our own list.
                 const char* name = unit_name(units, i);
-                const int width = static_cast<int>(std::strlen(name)) * 7 + 6;
-                rect(frame_, palette_.panel, x - width / 2, y - 56, width, 14);
-                text(team_color, x - width / 2 + 3, y - 45, name);
+                const std::string hp = std::to_string(u.health);
+                const int name_w = static_cast<int>(std::strlen(name)) * 7 + 8, hp_w = static_cast<int>(hp.size()) * 7 + 8;
+                const unsigned long frame_color = team_color;
+                rect(frame_, frame_color, x - name_w / 2 - 1, y - 62, name_w + 2, 15);
+                rect(frame_, palette_.panel, x - name_w / 2, y - 61, name_w, 13);
+                text(team_color, x - name_w / 2 + 4, y - 51, name);
+                rect(frame_, frame_color, x - hp_w / 2 - 1, y - 47, hp_w + 2, 15);
+                rect(frame_, palette_.panel, x - hp_w / 2, y - 46, hp_w, 13);
+                text(white_, x - hp_w / 2 + 4, y - 36, hp);
             }
             if (i == match.active_unit() && match.phase() == Phase::aiming && !full_arrow_[u.team % 6].empty()) {
                 const auto& arrow = full_arrow_[u.team % 6];   // bobbing team-colour arrow over the name tag
