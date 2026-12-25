@@ -278,7 +278,10 @@ ARTILLERY_GAME_DIR="/path/to/your/game" ./artillery_pc
 
 The default manifest is `tools/gog-manifest.default.txt` (override with `ARTILLERY_MANIFEST`, or pass `--resources ROOT --manifest FILE`
 explicitly). `ARTILLERY_GAME_DIR` is also looked up in `~/GOG Games/Worms Armageddon`. `--no-resources` plays with the engine's own
-placeholder art and sounds, which is what the tests use. A game folder that cannot be read only prints a warning.
+placeholder art and sounds, which is what the tests use. A game folder that cannot be read only prints a warning, and the home screen says when
+the game files were not found. Matches, mission progress and training records are kept in
+`~/.local/share/artillery-lab` (or the folder given with `--session-dir`). Teams speak with the lines of
+`DATA/User/Speech`.
 
 `level.theme=DATA/Level/<theme>/Level.dir` (repeatable, up to 32; a match picks one by its seed) takes the scenery from the game's
 level containers: `gradient.img` as the sky, `back.spr` on the horizon, `debris.spr` drifting in the air, `text.img` as the

@@ -47,8 +47,8 @@ constexpr int offset_y = 0;
 constexpr double ground_depth = 9.0;  // world units from a unit's position down to the ground it stands on
 constexpr int sky_above = 128;        // how far above the map the camera may look (256 reference pixels)
 constexpr double pi = 3.14159265358979323846;
-constexpr std::size_t menu_visible = 7;  // rows that fit above the footer; longer pages scroll with the focus
-constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
+constexpr std::size_t menu_visible = 10;  // rows that fit above the footer; longer pages scroll with the focus
+constexpr int menu_left = 120, menu_top = 140, menu_width = 720, menu_row = 37;
 
 struct Palette {
     unsigned long sky, star, soil, rock, grass, water, panel, text, muted, accent;
@@ -145,7 +145,7 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources);
-        for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 74, 46));
+        for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 50, 31));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.target_frames) full_target_.push_back(make_full(frame, 1.0, false));
@@ -949,18 +949,20 @@ private:
                                   entries[i].label == "Custom match" ? "multiplayer" :
                                   entries[i].label == "Options" ? "options" : nullptr;
                 const auto tile = key ? menu_tiles_.find(key) : menu_tiles_.end();
-                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 74, 46, menu_left + 8, y);
-                label_x = menu_left + 96;
+                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 50, 31, menu_left + 10, y);
+                label_x = menu_left + 72;
             }
-            text(selected ? palette_.accent : palette_.text, label_x, y + 29, entries[i].label);
+            text(selected ? palette_.accent : palette_.text, label_x, y + 21, entries[i].label);
             if (entries[i].adjustable) {
-                text(palette_.muted, menu_left + menu_width - 300, y + 29, "<");
-                text(palette_.text, menu_left + menu_width - 272, y + 29, fit_row_text(entries[i].detail, menu_width - 272 - 12));
-                text(palette_.muted, menu_left + menu_width - 35, y + 29, ">");
+                text(palette_.muted, menu_left + menu_width - 300, y + 21, "<");
+                text(palette_.text, menu_left + menu_width - 272, y + 21, fit_row_text(entries[i].detail, menu_width - 272 - 12));
+                text(palette_.muted, menu_left + menu_width - 35, y + 21, ">");
             } else {
-                text(palette_.muted, menu_left + 282, y + 29, fit_row_text(entries[i].detail, menu_width - 282 - 4));
+                text(palette_.muted, menu_left + 282, y + 21, fit_row_text(entries[i].detail, menu_width - 282 - 4));
             }
         }
+        if (menu_.page() == MenuPage::home && themes_.empty())
+            text(palette_.accent, menu_left, 100, "Game files not found: set ARTILLERY_GAME_DIR to your installation folder");
         text(palette_.muted, menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
         if (default_font_) XSetFont(display_, gc_, default_font_->fid);
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
@@ -2460,6 +2462,20 @@ int main(int argc, char** argv) {
         const bool menu_enabled = !custom_config && source_path.empty() && record_path.empty();
         if (!session_dir.empty() && (!menu_enabled || !std::filesystem::is_directory(session_dir)))
             throw std::invalid_argument("session directory requires menu mode and an existing directory");
+        // A normal launch keeps matches, mission progress and records in the user's data folder.
+        if (session_dir.empty() && menu_enabled && !frames) {
+            namespace fs = std::filesystem;
+            const char* data = std::getenv("XDG_DATA_HOME");
+            const char* home = std::getenv("HOME");
+            fs::path folder = data && *data ? fs::path(data) : home ? fs::path(home) / ".local/share" : fs::path();
+            if (!folder.empty()) {
+                folder /= "artillery-lab";
+                std::error_code error;
+                fs::create_directories(folder, error);
+                if (!error) session_dir = folder.string();
+                else std::cerr << "matches will not be saved: " << error.message() << '\n';
+            }
+        }
         std::vector<std::uint8_t> custom_map;
         if (!map_path.empty()) {
             std::ifstream map_file(map_path, std::ios::binary);

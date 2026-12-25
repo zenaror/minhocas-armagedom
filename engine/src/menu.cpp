@@ -176,11 +176,11 @@ void Menu::rebuild() {
                     {"Options", "Music volume / sound effects"},
                     {"Campaign", std::to_string(campaign_cleared_) + " of " + std::to_string(campaign_count) + " missions cleared"},
                     {"Exit", "Close the laboratory"}};
+        if (!trainings_.empty())  // what the installation brings goes near the top
+            entries_.insert(entries_.begin() + 2, {"Training", "The game's own exercises against the clock"});
         if (!missions_.empty())
-            entries_.insert(entries_.end() - 1, {"Missions", std::to_string(missions_cleared_) + " of " +
-                                                               std::to_string(missions_.size()) + " from the game cleared"});
-        if (!trainings_.empty())
-            entries_.insert(entries_.end() - 1, {"Training", "The game's own exercises against the clock"});
+            entries_.insert(entries_.begin() + 2, {"Missions", std::to_string(missions_cleared_) + " of " +
+                                                                   std::to_string(missions_.size()) + " from the game cleared"});
         break;
     case MenuPage::trainings:
         entries_ = trainings_;
@@ -268,25 +268,20 @@ void Menu::adjust(int direction) {
 
 MenuResult Menu::confirm() {
     if (page_ == MenuPage::home) {
-        switch (focused_) {
-        case 0: {
+        const std::string label = entries_[focused_].label;
+        if (label == "Quick skirmish") {
             Config config;
             config.scheme = chosen_scheme();
             config.seed = next_seed();
             config.arena = random_arena(config.seed);
             return {config, false, std::nullopt};
         }
-        case 1: show(MenuPage::custom); break;
-        case 2: {
+        if (label == "Practice range") {
             Config config = practice(next_seed());
             config.arena = random_arena(config.seed);  // training varies the terrain too
             return {config, false, std::nullopt};
         }
-        case 3: show(MenuPage::challenges); break;
-        case 4:
-            if (!replays_.empty()) show(MenuPage::replays);
-            break;
-        case 5: {
+        if (label == "Free-for-all") {
             Config config;
             config.scheme = chosen_scheme();
             config.seed = next_seed();
@@ -295,19 +290,16 @@ MenuResult Menu::confirm() {
             config.arena = random_arena(config.seed);
             return {config, false, std::nullopt};
         }
-        case 6: show(MenuPage::options); break;
-        case 7: show(MenuPage::campaign); break;
-        default: {
-            const std::string& label = entries_[focused_].label;
-            if (label == "Missions") {
-                show(MenuPage::missions);
-                focused_ = std::min(missions_cleared_, missions_.size() - 1);
-            } else if (label == "Training") {
-                show(MenuPage::trainings);
-            } else {
-                return {{}, true, std::nullopt};
-            }
-        }
+        if (label == "Exit") return {{}, true, std::nullopt};
+        if (label == "Custom match") show(MenuPage::custom);
+        else if (label == "Challenges") show(MenuPage::challenges);
+        else if (label == "Replays") { if (!replays_.empty()) show(MenuPage::replays); }
+        else if (label == "Options") show(MenuPage::options);
+        else if (label == "Campaign") show(MenuPage::campaign);
+        else if (label == "Training") show(MenuPage::trainings);
+        else if (label == "Missions") {
+            show(MenuPage::missions);
+            focused_ = std::min(missions_cleared_, missions_.size() - 1);
         }
     } else if (page_ == MenuPage::trainings) {
         if (focused_ >= trainings_.size()) { home(); return {}; }
