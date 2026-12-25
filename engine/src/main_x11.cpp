@@ -230,7 +230,7 @@ public:
             ++frames;
             std::this_thread::sleep_for(std::chrono::milliseconds(8));
         }
-        if (!record_path_.empty()) save_replay_file(record_path_, *tape_, match_);
+        if (!record_path_.empty()) save_replay_file(record_path_, *tape_, match_, record_replaces_);
         const auto& match = visible_match();
         std::cout << "PC frames=" << frames << " ticks=" << match.tick()
                   << " state=" << std::hex << match.state_hash() << std::dec;
@@ -1063,10 +1063,32 @@ private:
         menu_.set_replays(std::move(items));
     }
 
+    // A finished recording plays back. An unfinished one (a session saved when leaving a match) continues live.
     void play_library_replay(std::size_t index) {
         if (index >= replay_files_.size()) return;
+        const std::string path = replay_files_[index];
+        player_.reset();  // the player refers to the tape it is replaced with
         try {
-            tape_.emplace(load_replay_file(replay_files_[index]));
+            Replay tape = load_replay_file(path);
+            Match restored = tape.restore();
+            if (restored.phase() != Phase::finished) {
+                tape_.emplace(std::move(tape));
+                match_ = std::move(restored);
+                config_ = tape_->config();
+                record_path_ = path;
+                record_replaces_ = true;
+                campaign_mission_.reset();  // the tape does not record which campaign mission it was
+                library_playback_ = false;
+                scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+                ++match_serial_;
+                audio_.reset();
+                input_ = {};
+                pad_buttons_ = 0;
+                in_menu_ = false;
+                std::cout << "continue " << path << std::endl;
+                return;
+            }
+            tape_.emplace(std::move(tape));
             player_.emplace(*tape_);
         } catch (const std::exception& error) {
             std::cout << "cannot play replay: " << error.what() << std::endl;
@@ -1082,7 +1104,7 @@ private:
         input_ = {};
         pad_buttons_ = 0;
         in_menu_ = false;
-        std::cout << "playing " << replay_files_[index] << std::endl;
+        std::cout << "playing " << path << std::endl;
     }
 
     // Clearing a campaign mission (team 1 wins) unlocks the next one; progress persists next to the sessions.
@@ -1191,10 +1213,11 @@ private:
             if (down && arsenal_open_) { arsenal_open_ = false; break; }
             if (down && menu_enabled_) {
                 if (!record_path_.empty()) {
-                    save_replay_file(record_path_, *tape_, match_);
+                    save_replay_file(record_path_, *tape_, match_, record_replaces_);
                     refresh_replays();
                     std::cout << "saved session " << record_path_ << std::endl;
                     record_path_.clear();
+                    record_replaces_ = false;
                     tape_.reset();
                 }
                 menu_.home();
@@ -1407,6 +1430,7 @@ private:
     std::optional<Replay> tape_;
     std::optional<ReplayPlayer> player_;
     std::string record_path_;
+    bool record_replaces_ = false;  // a resumed unfinished session saves back over its own file
     PcAudio audio_;
     Menu menu_;
     bool menu_enabled_ = false;

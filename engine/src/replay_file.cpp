@@ -6,6 +6,7 @@
 #include <limits>
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
@@ -23,7 +24,7 @@ Replay load_replay_file(const std::string& path) {
 
 namespace {
 template<typename Write>
-void publish_file(const std::string& path, Write write) {
+void publish_file(const std::string& path, bool replace, Write write) {
     // Keep the old destination untouched. Publish only a fully written file.
     const std::string pattern = path + ".part.XXXXXX";
     std::vector<char> tmp(pattern.begin(), pattern.end());
@@ -37,7 +38,9 @@ void publish_file(const std::string& path, Write write) {
         write(output);
         output.close();
         if (!output) throw std::runtime_error("failed to close replay file");
-        if (link(tmp.data(), path.c_str()) != 0)
+        // A new file must not replace an existing one; a resumed session replaces its own file.
+        const int published = replace ? rename(tmp.data(), path.c_str()) : link(tmp.data(), path.c_str());
+        if (published != 0)
             throw std::runtime_error("cannot publish replay: " + std::string(std::strerror(errno)));
     } catch (...) {
         unlink(tmp.data());
@@ -51,8 +54,8 @@ void put_le(std::ostream& output, std::uint32_t value, int bytes) {
 }
 }
 
-void save_replay_file(const std::string& path, const Replay& replay, const Match& match) {
-    publish_file(path, [&](std::ostream& output) { replay.write(output, match); });
+void save_replay_file(const std::string& path, const Replay& replay, const Match& match, bool replace) {
+    publish_file(path, replace, [&](std::ostream& output) { replay.write(output, match); });
 }
 
 void export_replay_audio(const std::string& path, const Replay& replay, ResourcePack resources) {
@@ -66,7 +69,7 @@ void export_replay_audio(const std::string& path, const Replay& replay, Resource
                            audio_frames_per_tick * 4;
     if (data_size > std::numeric_limits<std::uint32_t>::max() - 36)
         throw std::runtime_error("recording exceeds the WAV size limit");
-    publish_file(path, [&](std::ostream& output) {
+    publish_file(path, false, [&](std::ostream& output) {
         output.write("RIFF", 4);
         put_le(output, static_cast<std::uint32_t>(data_size + 36), 4);
         output.write("WAVEfmt ", 8);
