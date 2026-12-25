@@ -234,7 +234,6 @@ Mission parse_mission(std::string_view text, int attempts) {
     bool waits_for_crates = false;
     for (const auto& [name, event] : sections) {
         const bool sequence = name.rfind("sequence", 0) == 0;
-        const bool listed = drill && sequence;
         if (!sequence && (name.rfind("event", 0) != 0 || name == "events")) continue;
         // A training loads everything.
         if (!drill && number(event, "retries") > attempts) continue;

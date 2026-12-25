@@ -27,6 +27,7 @@ struct TeamRoster {
     std::string name;
     std::vector<std::string> worms;  // eight names
     std::string speech_bank;         // may name a bank that is not installed
+    int cpu_level = 0;               // 0 for a team the player plays
 };
 
 // Reads a reference team file: "WGT", a header of 11 bytes and records of 2032 bytes whose first fields are the

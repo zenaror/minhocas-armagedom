@@ -19,7 +19,7 @@ add_custom_command(OUTPUT ${ARSENAL_TABLE} ${RADIUS_TABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/data/arsenal.json ${ARSENAL_TABLE} ${RADIUS_TABLE}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/arsenal.json ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_arsenal.py
     COMMENT "Generating arsenal table")
-add_library(artillery_core ${ARSENAL_TABLE} ${RADIUS_TABLE} src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp src/menu_layout.cpp src/controls.cpp src/camera.cpp src/music.cpp src/sprites.cpp src/landgen.cpp src/missions.cpp src/scheme.cpp)
+add_library(artillery_core ${ARSENAL_TABLE} ${RADIUS_TABLE} src/world.cpp src/replay.cpp src/audio.cpp src/resources.cpp src/menu.cpp src/menu_layout.cpp src/progress.cpp src/controls.cpp src/camera.cpp src/music.cpp src/sprites.cpp src/landgen.cpp src/missions.cpp src/scheme.cpp)
 target_include_directories(artillery_core PUBLIC src)
 target_include_directories(artillery_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_features(artillery_core PUBLIC cxx_std_17)
@@ -80,6 +80,9 @@ if(BUILD_TESTING)
     add_executable(artillery_menu_tests tests/menu_tests.cpp)
     target_link_libraries(artillery_menu_tests PRIVATE artillery_core)
     add_test(NAME artillery_menu COMMAND artillery_menu_tests)
+    add_executable(artillery_progress_tests tests/progress_tests.cpp)
+    target_link_libraries(artillery_progress_tests PRIVATE artillery_core)
+    add_test(NAME artillery_progress COMMAND artillery_progress_tests)
     add_executable(artillery_landgen_tests tests/landgen_tests.cpp)
     target_link_libraries(artillery_landgen_tests PRIVATE artillery_core)
     add_test(NAME artillery_landgen COMMAND artillery_landgen_tests)

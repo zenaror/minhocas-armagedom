@@ -110,6 +110,7 @@ std::vector<TeamRoster> parse_teams(const std::vector<std::uint8_t>& data) {
         TeamRoster team;
         team.name = text(at, field);
         for (std::size_t w = 0; w < worms; ++w) team.worms.push_back(text(at + field * (w + 1), field));
+        team.cpu_level = data[at + bank_at - 1];
         team.speech_bank = text(at + bank_at, 32);
         teams.push_back(std::move(team));
     }

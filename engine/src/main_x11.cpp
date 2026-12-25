@@ -8,6 +8,7 @@
 #include <sstream>
 #include "menu.hpp"
 #include "menu_layout.hpp"
+#include "progress.hpp"
 #include "controls.hpp"
 #include "camera.hpp"
 
@@ -231,7 +232,7 @@ public:
                (missions_[index].mission.number != number || missions_[index].training != training)) ++index;
         if (index == missions_.size()) return false;
         mission_ = index;
-        config_ = mission_config(missions_[index].mission, missions_[index].cavern);
+        configure_mission(index);
         match_ = make_match();
         in_menu_ = false;
         scene_revision_ = std::numeric_limits<std::uint64_t>::max();
@@ -1084,7 +1085,7 @@ private:
             default: break;
             }
         }
-        if (match.last_pickup().tick == tick && tick) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
+        if (tick && match.last_pickup().tick == static_cast<std::uint64_t>(tick)) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
     }
 
     // What an explosion leaves behind for a second or two, from the game's own pictures and only for show: a shock ring,
@@ -1185,6 +1186,9 @@ private:
                 return mission->team_names[static_cast<std::size_t>(team)];
         int order = 1;  // this team's place among the teams of its kind
         for (int other = 0; other < team; ++other) order += match.team_is_cpu(other) == cpu;
+        // The players are the chosen team of their file, and the ones after it.
+        if (!cpu && !players_.empty())
+            return players_[(menu_.team() + static_cast<std::size_t>(order - 1)) % players_.size()];
         return cpu ? "CPU " + std::to_string(order) : std::to_string(order) + "-UP";
     }
 
@@ -1514,7 +1518,7 @@ private:
             // A mission's own messages, when their turn comes.
             if (const MissionEntry* mission = mission_of(match); mission && !finished && match.tick() - message_tick_ < 360) {
                 int y = offset_y + 34;
-                for (const auto& [turn, text_line] : mission->story)
+                for (const auto& [turn, text_line] : story_)
                     if (turn == match.turns_taken() && y < offset_y + 110) {
                         label("white", palette_.text, screen_width / 2, y, text_line, true);
                         y += 18;
@@ -1757,7 +1761,11 @@ private:
                 record_replaces_ = true;
                 campaign_mission_.reset();  // the tape does not record which campaign mission it was
                 mission_.reset();
-                if (const MissionEntry* entry = mission_of(match_)) mission_ = static_cast<std::size_t>(entry - missions_.data());
+                if (const MissionEntry* entry = mission_of(match_)) {
+                    mission_ = static_cast<std::size_t>(entry - missions_.data());
+                    config_entry_ = *mission_;
+                    read_story(*entry);
+                }
                 library_playback_ = false;
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
                 ++match_serial_;
@@ -1797,75 +1805,133 @@ private:
         save_campaign();
         std::cout << "campaign cleared " << menu_.campaign_progress() << "/" << Menu::campaign_size() << std::endl;
     }
-    // Missions are won one after the other; the count persists next to the sessions.
-    std::filesystem::path missions_path() const { return std::filesystem::path(session_dir_) / "missions.txt"; }
+    std::filesystem::path progress_path() const { return std::filesystem::path(session_dir_) / "progress.txt"; }
+    std::string current_team() const { return menu_.team() < players_.size() ? players_[menu_.team()] : "1-UP"; }
+    TeamProgress& team_progress() { return progress_.teams[current_team()]; }
+    static std::string read_file_text(const std::filesystem::path& path) {
+        std::ifstream in(path);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    }
+    void save_progress() {
+        if (!session_dir_.empty()) std::ofstream(progress_path()) << progress_.write();
+    }
     void load_missions() {
-        std::size_t cleared = 0;
-        if (!session_dir_.empty()) {
-            std::ifstream in(missions_path());
-            if (!(in >> cleared)) cleared = 0;
-        }
-        std::vector<MenuEntry> entries;
+        players_.clear();
+        for (const auto& roster : rosters_)
+            if (!roster.cpu_level) players_.push_back(roster.name);
+        std::size_t chosen = 0;
+        for (std::size_t i = 0; i < players_.size(); ++i)
+            if (players_[i] == saved_team_) chosen = i;
+        menu_.set_teams(players_, chosen);
         campaign_size_ = 0;
-        for (const auto& mission : missions_)
-            if (!mission.training) {
-                entries.push_back({mission.name, "difficulty " + std::to_string(mission.mission.difficulty)});
-                ++campaign_size_;
-            }
-        missions_won_ = std::min(cleared, campaign_size_);
-        menu_.set_missions(std::move(entries), unlocked_ ? campaign_size_ : missions_won_);
+        for (const auto& mission : missions_) campaign_size_ += !mission.training;
         if (!session_dir_.empty()) {
-            std::ifstream in(records_path());
-            int number = 0, record = 0;
-            while (in >> number >> record) records_[number] = record;
+            progress_ = Progress::read(read_file_text(progress_path()));
+            if (progress_.teams.empty()) adopt_old_records();
         }
-        show_trainings();
+        shown_team_ = menu_.team();
+        show_missions();
     }
-    // A training's best: the shortest time of a basic skill (in tenths of a second), the most taken in an event.
-    std::filesystem::path records_path() const { return std::filesystem::path(session_dir_) / "trainings.txt"; }
-    void show_trainings() {
-        std::vector<MenuEntry> entries;
+    // What the previous delivery kept (a count of missions won and the trainings' records) goes to the chosen team.
+    void adopt_old_records() {
+        const std::filesystem::path folder(session_dir_);
+        std::ifstream won(folder / "missions.txt"), records(folder / "trainings.txt");
+        std::size_t cleared = 0;
+        if (won >> cleared)
+            for (std::size_t i = 0; i < std::min<std::size_t>(cleared, 33); ++i) team_progress().mission_result(static_cast<int>(i) + 1, true);
+        int number = 0, value = 0;
+        while (records >> number >> value)
+            if (number >= 1 && number <= 9) team_progress().trainings[number] = value;
+    }
+    void show_missions() {
+        const TeamProgress& team = team_progress();
+        const int open = team.missions_open(static_cast<int>(campaign_size_));
+        basic_medal_needed_ = !unlocked_ && team.basic_medal() == Medal::none;
+        std::vector<MenuEntry> missions, trainings;
         for (const auto& mission : missions_) {
-            if (!mission.training) continue;
-            const auto found = records_.find(mission.mission.number);
-            std::string detail = "Not completed";
-            if (found != records_.end())
-                detail = mission.mission.scenario->scored
-                    ? "Record " + std::to_string(found->second) + " taken"
-                    : "Best time " + std::to_string(found->second / 10) + "." + std::to_string(found->second % 10) + " s";
-            entries.push_back({mission.name, detail});
+            const int number = mission.mission.number;
+            MenuEntry entry;
+            entry.label = mission.name;
+            if (!mission.training) {
+                entry.detail = "difficulty " + std::to_string(mission.mission.difficulty);
+                if (const int failures = team.failures(number))
+                    entry.detail += ", " + std::to_string(failures) + (failures == 1 ? " defeat" : " defeats");
+                entry.medal = static_cast<int>(team.mission_medal(number));
+                entry.locked = !unlocked_ && number > open;
+                missions.push_back(std::move(entry));
+                continue;
+            }
+            const auto found = team.trainings.find(number);
+            entry.locked = !unlocked_ && !team.training_open(number);
+            if (number <= 9) {
+                entry.detail = found == team.trainings.end() ? (entry.locked ? "Locked" : "Not completed")
+                    : "Best " + std::to_string(found->second / 10) + "." + std::to_string(found->second % 10) + " s";
+                const int block = (number - 1) / 3 + 1;  // a medal covers three steps
+                entry.medal = static_cast<int>(team.basic_medal()) >= block ? block : 0;
+            } else {
+                entry.detail = found == team.trainings.end() ? "Not tried" : "Lasted " + std::to_string(found->second) + " s";
+                entry.medal = static_cast<int>(team.training_medal(number));
+            }
+            trainings.push_back(std::move(entry));
         }
-        menu_.set_trainings(std::move(entries));
+        menu_.set_missions(std::move(missions));
+        menu_.set_trainings(std::move(trainings));
     }
-    void record_training_result(const MissionEntry& entry) {
-        const bool scored = entry.mission.scenario->scored;
-        if (scored ? match_.taken() == 0 : match_.winner() != 0) return;
-        const int value = scored ? match_.taken() : match_.elapsed_ticks() / 6;
-        const auto found = records_.find(entry.mission.number);
-        if (found != records_.end() && (scored ? value <= found->second : value >= found->second)) return;
-        records_[entry.mission.number] = value;
-        show_trainings();
-        if (session_dir_.empty()) return;
-        std::ofstream out(records_path());
-        for (const auto& [number, record] : records_) out << number << ' ' << record << "\n";
+    // A mission as this team meets it: after enough defeats the game adds hints and help.
+    void configure_mission(std::size_t index) {
+        const MissionEntry& entry = missions_[index];
+        const Mission mission = parse_mission(entry.source, entry.training ? all_attempts
+                                                                          : team_progress().failures(entry.mission.number));
+        config_ = mission_config(mission, entry.cavern);
+        config_entry_ = index;
+        read_story(entry);
+    }
+    void read_story(const MissionEntry& entry) {
+        story_.clear();
+        if (entry.training) return;
+        const Mission mission = parse_mission(entry.source, team_progress().failures(entry.mission.number));
+        for (const auto& [turn, number] : mission.story) {
+            const auto found = strings_.find("EVENTTEXT_" + std::to_string(number));
+            if (found != strings_.end()) story_.emplace_back(turn, found->second);
+        }
     }
     void record_mission_result() {
         if (!mission_ || player_ || match_.phase() != Phase::finished) return;
-        const std::size_t mission = *mission_;
+        const MissionEntry& entry = missions_[*mission_];
         mission_.reset();
-        if (missions_[mission].training) { record_training_result(missions_[mission]); return; }
-        if (match_.winner() != 0 || mission != missions_won_) return;
-        ++missions_won_;
-        menu_.set_missions_cleared(unlocked_ ? campaign_size_ : missions_won_);
-        if (!session_dir_.empty()) std::ofstream(missions_path()) << missions_won_ << "\n";
-        std::cout << "missions cleared " << missions_won_ << "/" << campaign_size_ << std::endl;
+        TeamProgress& team = team_progress();
+        if (entry.training) {
+            const int number = entry.mission.number;
+            // A basic step counts when cleared, by its time; a timed event by how long it was survived.
+            if (number <= 9 ? match_.winner() != 0 : match_.taken() == 0) return;
+            if (!team.training_result(number, number <= 9 ? match_.elapsed_ticks() / 6 : match_.elapsed_ticks() / 60)) return;
+        } else {
+            team.mission_result(entry.mission.number, match_.winner() == 0);
+            std::cout << "mission " << entry.mission.number << (match_.winner() == 0 ? " won by " : " lost by ") << current_team() << std::endl;
+        }
+        save_progress();
+        show_missions();
+    }
+    // The same map setup, whatever the hints and help added after defeats.
+    static bool same_setup(const Scenario& a, const Scenario& b) {
+        if (a.time_limit != b.time_limit || a.teams.size() != b.teams.size()) return false;
+        for (std::size_t t = 0; t < a.teams.size(); ++t) {
+            if (a.teams[t].units.size() != b.teams[t].units.size()) return false;
+            for (std::size_t n = 0; n < a.teams[t].units.size(); ++n) {
+                const auto &x = a.teams[t].units[n], &y = b.teams[t].units[n];
+                if (x.x != y.x || x.y != y.y || x.energy != y.energy) return false;
+            }
+        }
+        return true;
     }
     // The mission a match was made from, also when it comes from a replay.
     const MissionEntry* mission_of(const Match& match) const {
         const auto& scenario = match.config().scenario;
         if (!scenario) return nullptr;
         for (const auto& entry : missions_)
-            if (entry.mission.scenario == scenario || *entry.mission.scenario == *scenario) return &entry;
+            if (entry.mission.scenario == scenario || same_setup(*entry.mission.scenario, *scenario)) return &entry;
         return nullptr;
     }
     std::filesystem::path campaign_path() const { return std::filesystem::path(session_dir_) / "campaign.txt"; }
@@ -1886,15 +1952,23 @@ private:
         std::ifstream in(options_path());
         int volume = 0, effects = 0;
         if (in >> volume >> effects) menu_.set_options(volume, effects != 0);
+        in.ignore();
+        std::getline(in, saved_team_);
         saved_options_ = {menu_.music_volume(), menu_.effects_enabled()};
         apply_options();
     }
 
     void apply_options() {
         const std::pair<int, bool> now{menu_.music_volume(), menu_.effects_enabled()};
-        if (!session_dir_.empty() && now != saved_options_) {
+        const bool other_team = shown_team_ < players_.size() && menu_.team() != shown_team_;
+        if (other_team) {
+            shown_team_ = menu_.team();
+            saved_team_ = current_team();
+            show_missions();
+        }
+        if (!session_dir_.empty() && (now != saved_options_ || other_team)) {
             saved_options_ = now;
-            std::ofstream(options_path()) << now.first << ' ' << (now.second ? 1 : 0) << '\n';
+            std::ofstream(options_path()) << now.first << ' ' << (now.second ? 1 : 0) << '\n' << saved_team_ << '\n';
         }
         if (music_ && applied_volume_ != menu_.music_volume()) {
             applied_volume_ = menu_.music_volume();
@@ -1910,8 +1984,8 @@ private:
         } else if (result.start || result.mission) {
             campaign_mission_ = result.campaign_mission;
             mission_ = result.mission;
-            config_ = result.mission ? mission_config(missions_[*result.mission].mission, missions_[*result.mission].cavern)
-                                     : *result.start;
+            if (result.mission) configure_mission(*result.mission);
+            else config_ = *result.start;
             match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
@@ -2290,6 +2364,7 @@ private:
     std::pair<int, bool> saved_options_{35, true};
     std::vector<Theme> themes_;
     std::vector<TeamRoster> rosters_;
+    std::vector<std::string> players_;  // names of the teams in the file that a person plays
     std::vector<std::uint8_t> custom_map_;  // --map picture
     std::vector<std::uint8_t> match_map_;   // the map of the current match when it is not an own arena
     bool game_maps() const { return !themes_.empty() && !themes_.front().shapes.objects.empty(); }
@@ -2300,9 +2375,7 @@ private:
     }
     Match make_match() {
         match_map_ = custom_map_;
-        if (config_.scenario)
-            for (const auto& entry : missions_)
-                if (entry.mission.scenario == config_.scenario) match_map_ = entry.cells;
+        if (config_.scenario && config_entry_ < missions_.size()) match_map_ = missions_[config_entry_].cells;
         if (match_map_.empty() && given_map(config_.arena)) {
             if (game_maps()) match_map_ = land_cells(draw_land(config_), config_.arena == Arena::cavern);
             else config_.arena = Arena::rolling;
@@ -2333,8 +2406,11 @@ private:
     long speech_turn_ = -1;
     bool blood_ = false;
     std::optional<std::size_t> mission_;
-    std::size_t missions_won_ = 0, campaign_size_ = 0;
-    std::map<int, int> records_;  // by training number
+    std::size_t campaign_size_ = 0, config_entry_ = 0, shown_team_ = ~std::size_t{0};
+    Progress progress_;
+    std::string saved_team_;
+    std::vector<std::pair<int, std::string>> story_;  // the current mission's messages by turn
+    bool basic_medal_needed_ = false;
     bool unlocked_ = false;
     unsigned session_count_ = 0;
     Display* display_ = nullptr;

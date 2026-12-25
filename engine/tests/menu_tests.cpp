@@ -32,7 +32,7 @@ void layout_checks() {
     std::vector<MenuEntry> missions, trainings;
     for (int i = 0; i < 33; ++i) missions.push_back({"mission " + std::to_string(i), "difficulty 1"});
     for (int i = 0; i < 14; ++i) trainings.push_back({"training " + std::to_string(i), "Not completed"});
-    menu.set_missions(missions, 0);
+    menu.set_missions(missions);
     menu.set_trainings(trainings);
     MenuLayout home = menu_layout(menu, 0);
     inside(home);

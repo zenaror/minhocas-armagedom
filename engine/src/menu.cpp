@@ -136,14 +136,16 @@ void Menu::set_campaign_progress(std::size_t cleared) {
     }
 }
 
-void Menu::set_missions(std::vector<MenuEntry> missions, std::size_t cleared) {
+// Entries changed under the page shown: build them again and keep the focus.
+void Menu::refresh() {
+    const auto keep = focused_;
+    rebuild();
+    focused_ = std::min(keep, entries_.size() - 1);
+}
+
+void Menu::set_missions(std::vector<MenuEntry> missions) {
     missions_ = std::move(missions);
-    missions_cleared_ = std::min(cleared, missions_.size());
-    if (page_ == MenuPage::home || page_ == MenuPage::missions) {
-        const auto keep = focused_;
-        rebuild();
-        focused_ = std::min(keep, entries_.size() - 1);
-    }
+    if (page_ == MenuPage::home || page_ == MenuPage::missions) refresh();
 }
 
 void Menu::leave_briefing() {
@@ -154,14 +156,20 @@ void Menu::leave_briefing() {
 
 void Menu::set_trainings(std::vector<MenuEntry> trainings) {
     trainings_ = std::move(trainings);
-    if (page_ == MenuPage::home || page_ == MenuPage::trainings) {
-        const auto keep = focused_;
-        rebuild();
-        focused_ = std::min(keep, entries_.size() - 1);
-    }
+    if (page_ == MenuPage::home || page_ == MenuPage::trainings) refresh();
 }
 
-void Menu::set_missions_cleared(std::size_t cleared) { set_missions(std::move(missions_), cleared); }
+void Menu::set_teams(std::vector<std::string> names, std::size_t chosen) {
+    teams_ = std::move(names);
+    team_ = chosen < teams_.size() ? chosen : 0;
+    if (page_ != MenuPage::briefing) refresh();
+}
+
+std::size_t Menu::missions_won() const {
+    std::size_t won = 0;
+    for (const auto& mission : missions_) won += mission.medal > 0;
+    return won;
+}
 
 void Menu::set_replays(std::vector<MenuEntry> items) {
     replays_ = std::move(items);
@@ -187,19 +195,24 @@ void Menu::rebuild() {
         if (!trainings_.empty())  // what the installation brings goes near the top
             entries_.insert(entries_.begin() + 2, {"Training", "The game's own exercises against the clock"});
         if (!missions_.empty())
-            entries_.insert(entries_.begin() + 2, {"Missions", std::to_string(missions_cleared_) + " of " +
+            entries_.insert(entries_.begin() + 2, {"Missions", std::to_string(missions_won()) + " of " +
                                                                    std::to_string(missions_.size()) + " from the game cleared"});
         break;
     case MenuPage::trainings:
         entries_ = trainings_;
+        if (!teams_.empty()) entries_.push_back({"Team", teams_[team_], true});
         entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::missions:
-        entries_.clear();
-        for (std::size_t i = 0; i < missions_.size(); ++i) {
-            const char* status = i < missions_cleared_ ? "Cleared" : (i == missions_cleared_ ? "Next" : "Locked");
-            entries_.push_back({std::to_string(i + 1) + ". " + missions_[i].label, std::string(status) + " / " + missions_[i].detail});
+        entries_ = missions_;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            MenuEntry& entry = entries_[i];
+            entry.label = std::to_string(i + 1) + ". " + entry.label;
+            const char* state = entry.locked ? "Locked" : entry.medal == 3 ? "Gold" : entry.medal == 2 ? "Silver"
+                              : entry.medal == 1 ? "Bronze" : "Next";
+            entry.detail = std::string(state) + " / " + entry.detail;
         }
+        if (!teams_.empty()) entries_.push_back({"Team", teams_[team_], true});
         entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::briefing:
@@ -215,6 +228,7 @@ void Menu::rebuild() {
                     {"Arena", custom_.arena == Arena::custom ? "Game map" : custom_.arena == Arena::cavern ? "Game cavern" : arena_name(custom_.arena), true},
                     {"Terrain seed", std::to_string(custom_.seed), true}};
         if (!schemes_.empty()) entries_.push_back({"Scheme", schemes_[scheme_].name, true});
+        if (!teams_.empty()) entries_.push_back({"Team", teams_[team_], true});
         entries_.push_back({"Start match", "Deploy"});
         entries_.push_back({"Back", "Return to game selection"});
         break;
@@ -252,24 +266,20 @@ void Menu::focus(std::size_t index) {
 }
 
 void Menu::adjust(int direction) {
-    if (page_ == MenuPage::options && direction) {
-        if (focused_ == 0) music_volume_ = cycle(music_volume_ / 5, 0, 20, direction) * 5;
-        else if (focused_ == 1) effects_ = !effects_;
-        rebuild();
-        return;
-    }
-    if (page_ != MenuPage::custom || !entries_[focused_].adjustable || !direction) return;
-    switch (focused_) {
-    case 0: custom_.teams = cycle(custom_.teams, 2, 6, direction); break;
-    case 1: custom_.units_per_team = cycle(custom_.units_per_team, 1, 4, direction); break;
-    case 2: custom_.ai_opponents = !custom_.ai_opponents; break;
-    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::cavern) : 4, direction)); break;
-    case 4: custom_.seed = next_seed(); break;
-    case 5:
+    if (!direction || focused_ >= entries_.size() || !entries_[focused_].adjustable) return;
+    const std::string label = entries_[focused_].label;
+    if (label == "Music volume") music_volume_ = cycle(music_volume_ / 5, 0, 20, direction) * 5;
+    else if (label == "Sound effects") effects_ = !effects_;
+    else if (label == "Teams") custom_.teams = cycle(custom_.teams, 2, 6, direction);
+    else if (label == "Units per team") custom_.units_per_team = cycle(custom_.units_per_team, 1, 4, direction);
+    else if (label == "Opponents") custom_.ai_opponents = !custom_.ai_opponents;
+    else if (label == "Arena") custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::cavern) : 4, direction));
+    else if (label == "Terrain seed") custom_.seed = next_seed();
+    else if (label == "Scheme") {
         scheme_ = static_cast<std::size_t>(cycle(static_cast<int>(scheme_), 0, static_cast<int>(schemes_.size()) - 1, direction));
         custom_.scheme = chosen_scheme();
-        break;
-    default: break;
+    } else if (label == "Team") {
+        team_ = static_cast<std::size_t>(cycle(static_cast<int>(team_), 0, static_cast<int>(teams_.size()) - 1, direction));
     }
     rebuild();
 }
@@ -306,17 +316,20 @@ MenuResult Menu::confirm() {
         else if (label == "Own campaign") show(MenuPage::campaign);
         else if (label == "Training") show(MenuPage::trainings);
         else if (label == "Missions") {
-            show(MenuPage::missions);
-            focused_ = std::min(missions_cleared_, missions_.size() - 1);
+            show(MenuPage::missions);   // at the first one still to be won
+            for (std::size_t i = 0; i < missions_.size(); ++i)
+                if (!missions_[i].locked && missions_[i].medal == 0) { focused_ = i; break; }
         }
-    } else if (page_ == MenuPage::trainings) {
-        if (focused_ >= trainings_.size()) { home(); return {}; }
-        mission_ = missions_.size() + focused_;
-        show(MenuPage::briefing);
-    } else if (page_ == MenuPage::missions) {
-        if (focused_ >= missions_.size()) { home(); return {}; }
-        if (focused_ > missions_cleared_) return {};  // locked
-        mission_ = focused_;
+    } else if (page_ == MenuPage::trainings || page_ == MenuPage::missions) {
+        const bool training = page_ == MenuPage::trainings;
+        const std::size_t count = training ? trainings_.size() : missions_.size();
+        if (focused_ >= count) {
+            if (entries_[focused_].adjustable) adjust(1);
+            else home();
+            return {};
+        }
+        if (entries_[focused_].locked) return {};
+        mission_ = training ? missions_.size() + focused_ : focused_;
         show(MenuPage::briefing);
     } else if (page_ == MenuPage::briefing) {
         if (focused_ == 0) {

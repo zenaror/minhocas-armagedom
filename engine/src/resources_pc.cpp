@@ -127,6 +127,7 @@ std::vector<MissionEntry> load_pc_missions(const std::string& root) {
         try {
             MissionEntry entry;
             entry.training = training;
+            entry.source = wam;
             entry.mission = parse_mission(wam);
             entry.mission.number = training ? file : file + 1;
             const std::string land = training ? "Mission/" + stem + ".img" : mission_land_path(entry.mission.title);
@@ -137,15 +138,13 @@ std::vector<MissionEntry> load_pc_missions(const std::string& root) {
                 entry.name = text("MISSION_NAME_" + std::to_string(entry.mission.title), "Mission " + std::to_string(file + 1));
                 entry.briefing = text("MISSION_DETAIL_" + std::to_string(entry.mission.title), "");
                 entry.success = text("MISSIONSUCCESS_MESSAGE_" + std::to_string(entry.mission.title), "");
-                for (const auto& [turn, index] : entry.mission.story)
-                    if (const std::string line = text("EVENTTEXT_" + std::to_string(index), ""); !line.empty())
-                        entry.story.emplace_back(turn, line);
             } else if (file <= 9) {
                 entry.name = text("TRAINING_TEXT" + std::to_string(file), "Training " + std::to_string(file));
                 entry.briefing = "Destroy every target before the time runs out.";
             } else {
                 const std::string n = std::to_string(file - 10);
-                entry.name = text("TRAINING_COMBO_ENTRIES_" + n + (file == 15 ? "_CD" : ""), "Training " + std::to_string(file));
+                // The GOG executable selects the later name of the fifth event (read from the binary, not seen on screen).
+                entry.name = text("TRAINING_COMBO_ENTRIES_" + n + (file == 15 ? "_STEAM" : ""), "Training " + std::to_string(file));
                 entry.briefing = text("TRAINING_TRAIN_DETAILS_" + n, "");
             }
             for (const auto& team : entry.mission.scenario->teams) {

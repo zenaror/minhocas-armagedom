@@ -17,7 +17,10 @@ bool is_tile(const std::string& label) {
 
 // Rows of a list page, scrolled, with the last entry ("Back") as a button that never scrolls away.
 void list_page(MenuLayout& out, const Menu& menu, std::size_t scroll, int x, int width, int top) {
-    const std::size_t total = menu.entries().size() - 1;
+    // The trailing entries that never scroll away: "Back" and, before it, the team chooser where there is one.
+    const auto& entries = menu.entries();
+    const bool chooser = entries.size() >= 2 && entries[entries.size() - 2].adjustable;
+    const std::size_t total = entries.size() - (chooser ? 2 : 1);
     const std::size_t shown = std::min(total, list_rows);
     std::size_t first = std::min(scroll, total - shown);
     const std::size_t focus = menu.focused();
@@ -32,7 +35,13 @@ void list_page(MenuLayout& out, const Menu& menu, std::size_t scroll, int x, int
     for (std::size_t i = 0; i < shown; ++i)
         out.boxes.push_back({first + i, MenuBoxKind::row, {x, top + static_cast<int>(i) * row_step, width, row_h}, {}, {}});
     if (total > shown) out.scrollbar = {x + width + 6, top, 10, static_cast<int>(list_rows) * row_step - 2};
-    out.boxes.push_back({total, MenuBoxKind::button, {x, 474, 200, 38}, {}, {}});
+    if (chooser) {
+        MenuBox box{total, MenuBoxKind::adjust, {x + 212, 474, width - 212, 38}, {}, {}};
+        box.less = {x + 212 + 84, 474, 36, 38};
+        box.more = {x + width - 36, 474, 36, 38};
+        out.boxes.push_back(box);
+    }
+    out.boxes.push_back({entries.size() - 1, MenuBoxKind::button, {x, 474, 200, 38}, {}, {}});
 }
 
 }
@@ -77,7 +86,7 @@ MenuLayout menu_layout(const Menu& menu, std::size_t scroll) {
     case MenuPage::custom: {
         const std::size_t rows = entries.size() >= 2 ? entries.size() - 2 : 0;
         for (std::size_t i = 0; i < rows; ++i) {
-            const int y = 104 + static_cast<int>(i) * 44;
+            const int y = 100 + static_cast<int>(i) * 44;
             MenuBox box{i, MenuBoxKind::adjust, {32, y, 488, 40}, {}, {}};
             box.less = {32 + 210, y, 40, 40};
             box.more = {32 + 488 - 40, y, 40, 40};

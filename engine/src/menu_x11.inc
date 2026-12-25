@@ -21,8 +21,10 @@
         const auto found = menu_art_.find(name);
         if (found != menu_art_.end()) return found->second.pixels.empty() ? nullptr : &found->second;
         Image image;
-        if (name.compare(0, 5, "thumb") == 0 && !art_root_.empty()) {
-            const std::string file = art_root_ + "/graphics/MissionMenu/Thumb" + name.substr(5) + ".bmp";
+        const bool thumb = name.compare(0, 5, "thumb") == 0, medal = name.compare(0, 5, "medal") == 0;
+        if ((thumb || medal) && !art_root_.empty()) {
+            const std::string file = art_root_ + "/graphics/MissionMenu/" +
+                                     (thumb ? "Thumb" + name.substr(5) : "MissionMedal" + name.substr(5)) + ".bmp";
             std::error_code error;
             if (std::filesystem::is_regular_file(file, error)) {
                 try { image = load_pc_picture(file); } catch (const std::exception&) {}
@@ -175,7 +177,8 @@
         case MenuPage::options: return "Options";
         case MenuPage::campaign: return "Own campaign: the engine's missions, one after the other";
         case MenuPage::missions:
-            return "Missions of your game: " + std::to_string(menu_.missions_cleared()) + " cleared";
+            return basic_medal_needed_ ? "Missions: first win Bronze in Basic Training (steps 1-3)"
+                                       : "Missions of your game";
         case MenuPage::trainings: return "Training";
         case MenuPage::briefing: return "Briefing";
         default: return "Challenges";
@@ -187,11 +190,14 @@
         const MenuRect& r = box.rect;
         int x = r.x + 14, right = r.x + r.w - 12;
         std::string note = entry.detail;
-        if (menu_.page() == MenuPage::missions) {   // the state is what matters in the list
-            note = note.substr(0, note.find(" / "));
-            const bool locked = note == "Locked";
-            menu_text(locked ? "grey" : role, x, r.y + 8, menu_fit(role, entry.label, r.w - 130));
-            menu_text("grey", right - menu_width_of("grey", note), r.y + 8, note);
+        if (menu_.page() == MenuPage::missions || menu_.page() == MenuPage::trainings) {
+            if (menu_.page() == MenuPage::missions) note = note.substr(0, note.find(" / "));  // the state is what matters
+            constexpr const char* medals[] = {"medalNone", "medalBronze", "medalSilver", "medalGold"};
+            if (entry.medal >= 0 && entry.medal <= 3 && !entry.locked && picture(medals[entry.medal], r.x + 6, r.y + 1, 32, 32))
+                x = r.x + 46;
+            const int width = std::min(r.w * 2 / 5, menu_width_of("grey", note));
+            menu_text(entry.locked ? "grey" : role, x, r.y + 8, menu_fit(role, entry.label, right - width - 16 - x));
+            menu_text("grey", right - width, r.y + 8, menu_fit("grey", note, width));
             return;
         }
         if (menu_.page() == MenuPage::replays && box.index < replay_notes_.size()) note = replay_notes_[box.index].state;
@@ -210,8 +216,8 @@
         rect(frame_, team_colors_[3], bar.x + 1, bar.y + at, 8, thumb);
         const std::string count = std::to_string(layout.first + 1) + "-" + std::to_string(layout.first + layout.shown) +
                                   " of " + std::to_string(layout.total) +
-                                  (layout.first + layout.shown < layout.total ? "    more below" : "");
-        menu_text("grey", 260, 485, count);
+                                  (layout.first + layout.shown < layout.total ? "  more below" : "");
+        menu_text("grey", layout.list.x + layout.list.w - menu_width_of("grey", count), 68, count);
     }
 
     // Pictures and details of what the focus is on.
@@ -229,7 +235,7 @@
         const int x = p.x + 14, width = p.w - 28, bottom = p.y + p.h - 10;
         if (page == MenuPage::briefing) { draw_briefing(p); return; }
         if (page == MenuPage::custom) { draw_custom_panel(p); return; }
-        if (focus + 1 >= entries.size()) return;  // on "Back"
+        if (focus + 1 >= entries.size() || entries[focus].adjustable) return;  // on "Back" or the team
         if (page == MenuPage::missions || page == MenuPage::trainings) {
             const MissionEntry* entry = listed_mission(page == MenuPage::trainings, focus);
             if (!entry) return;

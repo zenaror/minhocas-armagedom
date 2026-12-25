@@ -17,6 +17,8 @@ struct MenuEntry {
     std::string label;
     std::string detail;
     bool adjustable = false;
+    bool locked = false;  // shown, but cannot be chosen yet
+    int medal = -1;       // 0 none, 1 bronze, 2 silver, 3 gold; -1 where medals do not apply
 };
 
 struct MenuResult {
@@ -49,14 +51,14 @@ public:
     // The schemes normal matches can be played with; `chosen` is the one selected at first. Without any, matches
     // keep the open rules. Practice and challenges always do.
     void set_schemes(std::vector<NamedScheme> schemes, std::size_t chosen);
-    // The missions of the player's installation, in order. Each entry's detail is shown after its state; they are
-    // played one after the other, `cleared` of them already won.
-    void set_missions(std::vector<MenuEntry> missions, std::size_t cleared);
-    void set_missions_cleared(std::size_t cleared);
-    std::size_t missions_cleared() const { return missions_cleared_; }
+    // The missions of the player's installation, in order, each with its state for the chosen team.
+    void set_missions(std::vector<MenuEntry> missions);
     std::size_t chosen_mission() const { return mission_; }  // while its briefing is shown
-    // The installation's trainings, all open. A chosen one is reported as mission number missions + its place.
+    // The installation's trainings. A chosen one is reported as mission number missions + its place.
     void set_trainings(std::vector<MenuEntry> trainings);
+    // The teams the player can play as; progress in missions and trainings is kept for each.
+    void set_teams(std::vector<std::string> names, std::size_t chosen);
+    std::size_t team() const { return team_; }
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
@@ -86,7 +88,10 @@ private:
     bool effects_ = true;
     std::size_t campaign_cleared_ = 0;
     std::vector<MenuEntry> missions_, trainings_;
-    std::size_t missions_cleared_ = 0, mission_ = 0;
+    std::size_t mission_ = 0, team_ = 0;
+    std::vector<std::string> teams_;
+    std::size_t missions_won() const;
+    void refresh();
     bool game_maps_ = false;
     std::vector<NamedScheme> schemes_;
     std::size_t scheme_ = 0;
