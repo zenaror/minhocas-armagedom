@@ -216,6 +216,16 @@ void Match::use_arsenal(const Input& input) {
         begin_retreat();
         return;
     case Behaviour::terrain:
+        if (schemed() && weapon_ != Weapon::girder) {  // the torch and the drill take their time
+            dig_weapon_ = weapon_;
+            dig_left_ = weapon_ == Weapon::drill ? 240 : 300;
+            const double slant = u.angle > 20.0 ? pi / 6.0 : (u.angle < -20.0 ? -pi / 6.0 : 0.0);
+            dig_dir_ = {u.facing * std::cos(slant), -std::sin(slant)};
+            dig_hit_ = 0;
+            switched_allowed_ = false;
+            charge_ = 0;
+            return;
+        }
         if (weapon_ == Weapon::girder) {
             if (!input.has_target) return;
             const int half = static_cast<int>(def.speed / 2);
@@ -239,6 +249,12 @@ void Match::use_arsenal(const Input& input) {
                 u.position = p;
                 u.vertical_velocity = 0.0;
             }
+        } else if (weapon_ == Weapon::jetpack && schemed()) {
+            // Fire with the pack on switches it off (handled before this); with fuel left it may be lit again.
+            jet_ = true;
+            jet_fuel_ = 300;
+            switched_allowed_ = false;
+            ends_turn = false;
         } else if (weapon_ == Weapon::jetpack) {
             u.vertical_velocity = -def.speed;
             u.grounded = false;
@@ -324,7 +340,7 @@ void Match::use_arsenal(const Input& input) {
         phase_ = Phase::settling;
         settle_ticks_ = weapon_ == Weapon::skip || weapon_ == Weapon::surrender ? 1 : settle_duration;
         if (used != Weapon::skip && used != Weapon::surrender) begin_retreat();
-    } else if (schemed() && !available(weapon_)) {
+    } else if (schemed() && !jet_ && !available(weapon_)) {
         hold_available_weapon(Weapon::shell);
     }
 }

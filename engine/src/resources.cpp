@@ -671,6 +671,11 @@ ResourceManifest read_resource_manifest(std::istream& input) {
                 throw std::runtime_error("unknown or duplicate resource key: " + key);
             continue;
         }
+        if (key.compare(0, 9, "gfx.pose.") == 0 && key.size() > 9) {
+            if (manifest.pose_banks.size() >= 16 || !manifest.pose_banks.emplace(key.substr(9), value).second)
+                throw std::runtime_error("unknown or duplicate resource key: " + key);
+            continue;
+        }
         std::string* destination = nullptr;
         if (key == "image.background") destination = &manifest.background;
         else if (key == "music.ingame") destination = &manifest.music;
@@ -800,6 +805,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         load(manifest.gfx_ring_bank, pack.ring_frames);
         load(manifest.gfx_flame_bank, pack.flame_frames);
         load(manifest.gfx_fly_bank, pack.fly_frames);
+        for (const auto& [name, bank] : manifest.pose_banks) load(bank, pack.pose_frames[name]);
         load(manifest.gfx_winner_bank, pack.winner_frames);
         for (std::size_t i = 0; i < 4; ++i) load(manifest.gfx_fidget_bank[i], pack.fidget_frames[i]);
         for (std::size_t i = 0; i < 4; ++i) load(manifest.gfx_word_bank[i], pack.word_frames[i]);

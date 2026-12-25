@@ -564,6 +564,10 @@ void Match::start_turn(int team) {
     switched_allowed_ = true;
     fuse_setting_ = 0;
     low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = false;
+    jet_ = false;
+    jet_fuel_ = dig_left_ = 0;
+    turn_unit_ = active_;
+    turn_health_ = units_[active_].health;
     ai_walk_ = 0;
     ai_walks_ = 0;
     ai_best_score_ = 0;
@@ -813,6 +817,68 @@ void Match::jump_active() {
     emit(EventKind::jump, u.position, weapon_, 0, u.team);
 }
 
+// Rules 55: up thrusts against gravity, left and right push; only thrust burns fuel. Values are the engine's own.
+void Match::fly_jet(const Input& input) {
+    auto& u = units_[active_];
+    if (!u.health || jet_fuel_ <= 0) {
+        jet_ = false;
+        return;
+    }
+    const bool up = input.aim > 0;
+    const int side = input.move < 0 ? -1 : (input.move > 0 ? 1 : 0);
+    if (up || (side && !u.grounded)) --jet_fuel_;
+    if (up) {
+        const double gravity_now = gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0);
+        u.vertical_velocity = std::max(-90.0, u.vertical_velocity - (gravity_now + 200.0) * tick_seconds);
+        u.grounded = false;
+        switched_allowed_ = false;
+    }
+    if (side && !u.grounded) {
+        u.facing = side;
+        u.horizontal_velocity = std::clamp(u.horizontal_velocity + side * 180.0 * tick_seconds, -80.0, 80.0);
+    }
+}
+
+// Rules 55: a torch burns a tunnel forward, level or at a slant; a drill bores straight down. Whoever is in the way
+// is hurt once. Pressing fire again stops early, and the retreat follows. Speeds and damage are the engine's own.
+void Match::dig(const Input& input) {
+    auto& u = units_[active_];
+    const double radius = unit_radius + 2.0;
+    --dig_left_;
+    Vec2 face = u.position;
+    if (dig_weapon_ == Weapon::drill) {
+        // Ground in reach: cut it and sink. Over a hollow the drill stops and its bearer falls.
+        bool ground = false;
+        for (int below = 1; below <= static_cast<int>(unit_radius) + 6; ++below)
+            ground = ground || terrain_.solid({u.position.x, u.position.y + below});
+        terrain_.carve({u.position.x, u.position.y + 1.0}, radius);
+        if (ground) u.position.y += 0.35;
+        else dig_left_ = 0;
+        u.vertical_velocity = 0.0;
+        u.grounded = true;
+        face = {u.position.x, u.position.y + unit_radius + 2.0};
+    } else {
+        const Vec2 next{u.position.x + dig_dir_.x * 0.35, u.position.y + dig_dir_.y * 0.35};
+        terrain_.carve({next.x + dig_dir_.x * 3.0, next.y + dig_dir_.y * 3.0 - 0.5}, radius);
+        if (body_clear(next)) u.position = next;
+        face = {u.position.x + dig_dir_.x * (unit_radius + 2.0), u.position.y + dig_dir_.y * (unit_radius + 2.0)};
+        u.vertical_velocity = 0.0;
+        u.grounded = true;
+    }
+    for (std::size_t i = 0; i < units_.size() && i < 64; ++i) {
+        auto& other = units_[i];
+        if (i == active_ || !other.health || (dig_hit_ >> i & 1u) || distance(face, other.position) > unit_radius + 3.0) continue;
+        dig_hit_ |= std::uint64_t{1} << i;
+        damage_unit(other, dig_weapon_, 15, dig_weapon_ == Weapon::drill ? 0.0 : u.facing * 60.0);
+    }
+    if (input.release || u.position.y >= water_level_ - 6) dig_left_ = 0;
+    if (dig_left_ <= 0) {
+        phase_ = Phase::settling;
+        settle_ticks_ = settle_duration;
+        begin_retreat();
+    }
+}
+
 // Rules 55: when a turn ends, those who fell go off one after the other, as in the reference, and may take
 // their neighbours with them.
 void Match::bury_fallen() {
@@ -934,6 +1000,8 @@ void Match::update_units() {
         if (!unit.health) continue;
         // Rules 51: while the rope is out, update_rope moves the worm (fixed while the tip flies, pendulum when hooked).
         if (config_.rules_version >= 51 && (unit.rope_extending || unit.rope_hooked)) continue;
+        // A torch or drill holds its bearer on the line it is cutting.
+        if (dig_left_ > 0 && &unit == &units_[active_]) continue;
         unit.vertical_velocity += gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0) * tick_seconds;
         if (slow_fall_ && unit.vertical_velocity > 90.0) unit.vertical_velocity = 90.0;
         const double dy = unit.vertical_velocity * tick_seconds;
@@ -1683,6 +1751,11 @@ void Match::step(const Input& input) {
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
     update_rope(input);
+    if (phase_ == Phase::aiming && !dig_left_) {
+        // Fire switches a fuelled pack off and on again without spending another.
+        if (input.release && weapon_ == Weapon::jetpack && jet_fuel_ > 0 && !is_ai_turn()) jet_ = !jet_;
+        if (jet_) fly_jet(input);
+    }
     update_units();
     if (config_.rules_version >= 31) update_barrels();
     if (config_.rules_version >= 32) update_map_mines();
@@ -1749,6 +1822,27 @@ void Match::step(const Input& input) {
         return;
     }
     ++turn_age_;
+    // Rules 55: as in the reference, a unit hurt on its own turn loses the rest of it.
+    if (schemed() && config_.mode == MatchMode::skirmish && !training()) {
+        const int health = units_[active_].health;
+        if (turn_unit_ != active_) {
+            turn_unit_ = active_;
+            turn_health_ = health;
+        } else if (health < turn_health_) {
+            jet_ = false;
+            dig_left_ = 0;
+            charge_ = 0;
+            retreat_left_ = 0;
+            phase_ = Phase::settling;
+            settle_ticks_ = settle_duration;
+            return;
+        }
+        turn_health_ = health;
+    }
+    if (dig_left_ > 0) {
+        dig(input);
+        return;
+    }
     if (is_ai_turn()) {
         update_ai();
         return;
@@ -1763,10 +1857,10 @@ void Match::step(const Input& input) {
         active_ = next;
     }
     auto& u = units_[active_];
-    if (input.move) walk_active(input.move);
-    if (input.jump) jump_active();
-    // Rules 55: from nearly straight down to nearly straight up, as in the reference.
-    u.angle = std::clamp(u.angle + input.aim * 1.2, schemed() ? -88.0 : 5.0, schemed() ? 88.0 : 85.0);
+    if (input.move && (!jet_ || u.grounded)) walk_active(input.move);
+    if (input.jump && !jet_) jump_active();
+    // Rules 55: from nearly straight down to nearly straight up, as in the reference. While flying, up is thrust.
+    if (!jet_) u.angle = std::clamp(u.angle + input.aim * 1.2, schemed() ? -88.0 : 5.0, schemed() ? 88.0 : 85.0);
     if (input.change_weapon && !config_.weapon_lock) {
         const int count = selectable_weapons(config_.rules_version);
         int slot = weapon_slot(weapon_);
@@ -1777,7 +1871,7 @@ void Match::step(const Input& input) {
         weapon_ = selectable_weapon(config_.rules_version, slot);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + charge_step_for(config_.rules_version));
-    if (input.release && available(weapon_)) {
+    if (input.release && available(weapon_) && !(schemed() && weapon_ == Weapon::jetpack && jet_fuel_ > 0)) {
         const auto kind = weapon_def(weapon_).kind;
         if (config_.rules_version >= 18 && kind != Behaviour::ballistic && kind != Behaviour::fused &&
             kind != Behaviour::steered) {
@@ -1903,6 +1997,11 @@ std::uint64_t Match::state_hash() const {
             hash_word(hash, static_cast<int>(kept_weapon_[t]));
         }
         hash_word(hash, static_cast<std::uint64_t>(retreat_left_));
+        if (jet_fuel_ || dig_left_) {
+            hash_word(hash, jet_);
+            hash_word(hash, static_cast<std::uint64_t>(jet_fuel_));
+            hash_word(hash, static_cast<std::uint64_t>(dig_left_));
+        }
         hash_word(hash, static_cast<std::uint64_t>(round_left_ + 1));
         hash_word(hash, sudden_);
         hash_double(hash, water_level_);

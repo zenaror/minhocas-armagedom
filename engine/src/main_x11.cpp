@@ -495,6 +495,8 @@ private:
             for (const auto& frame : resources.walk_frames) full_walk_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.jump_frames) full_jump_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.fall_frames) full_fall_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& [name, frames] : resources.pose_frames)
+                for (const auto& frame : frames) full_pose_[facing][name].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.fly_frames) full_fly_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.winner_frames) full_winner_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (std::size_t k = 0; k < 4; ++k)
@@ -1401,6 +1403,19 @@ private:
                     if (!fidget.empty() && since / 3 < static_cast<int>(fidget.size()))
                         picture = &fidget[static_cast<std::size_t>(since / 3)];
                 }
+                if (i == match.active_unit() && (match.jetting() || match.digging())) {   // at work with a tool
+                    std::string name = "jet";
+                    if (match.digging())
+                        name = match.digging_with() == Weapon::drill ? "drill" :
+                               (match.dig_direction().y < -0.2 ? "torch_up" : (match.dig_direction().y > 0.2 ? "torch_down" : "torch"));
+                    const auto found = full_pose_[facing].find(name);
+                    if (found != full_pose_[facing].end() && !found->second.empty())
+                        picture = &found->second[static_cast<std::size_t>(tick / 3) % found->second.size()];
+                    const auto flame = full_pose_[facing].find("jet_flame");
+                    if (match.jetting() && !u.grounded && flame != full_pose_[facing].end() && !flame->second.empty())
+                        draw_full(flame->second[static_cast<std::size_t>(tick / 3) % flame->second.size()], x - u.facing * px(5),
+                                  centre + px(6), art);
+                }
                 draw_full(*picture, x, centre, art);
             } else {
                 sprite(sprites_.unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, centre,
@@ -1605,6 +1620,8 @@ private:
             const Weapon current = match.weapon();
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
                 name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
+            if (current == Weapon::jetpack && match.jet_fuel() > 0)
+                name += "  fuel " + std::to_string((match.jet_fuel() + 9) / 10);
             label("white", palette_.text, 74, screen_height - 26, name);
         }
         // Damage taken rises from the unit and fades out of the way.
@@ -2383,6 +2400,7 @@ private:
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
     std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2], full_fly_[2], full_winner_[2], full_fidget_[4][2];
+    std::map<std::string, std::vector<FullSprite>> full_pose_[2];
     std::vector<int> last_health_, thrown_;  // by unit: what it had last frame, and the tick a blow threw it
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_crosshair_[6], full_icon_[80];

@@ -382,6 +382,11 @@ public:
     }
     bool is_ai_turn() const { return team_is_cpu(active_team_); }
     // Whether two teams win together.
+    bool jetting() const { return jet_; }
+    int jet_fuel() const { return jet_fuel_; }  // ticks of thrust left
+    bool digging() const { return dig_left_ > 0; }
+    Weapon digging_with() const { return dig_weapon_; }
+    Vec2 dig_direction() const { return dig_dir_; }
     bool friendly(int a, int b) const {
         if (!config_.scenario) return a == b;
         return config_.scenario->teams[static_cast<std::size_t>(a)].alliance ==
@@ -451,6 +456,16 @@ private:
     bool switched_allowed_ = true;
     std::uint32_t rng_ = 0;
     bool low_gravity_ = false, fast_walk_ = false, laser_ = false, invisible_ = false, slow_fall_ = false;
+    // Rules 55: the tools that work over time. A jet pack flies while it has fuel; a torch or drill digs for a while.
+    bool jet_ = false;
+    int jet_fuel_ = 0, dig_left_ = 0;
+    Weapon dig_weapon_ = Weapon::drill;
+    Vec2 dig_dir_{};
+    std::uint64_t dig_hit_ = 0;                // units already hurt by this dig
+    std::size_t turn_unit_ = 0;
+    int turn_health_ = 0;                      // being hurt ends the turn
+    void fly_jet(const Input& input);
+    void dig(const Input& input);
     // Rules 5 AI search state (part of the state hash).
     bool guide_valid_ = false;  // rules 8: a missile in flight steers toward this point
     double guide_x_ = 0, guide_y_ = 0;

@@ -4,6 +4,7 @@
 #include "missions.hpp"
 #include "replay.hpp"
 
+#include <cmath>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -175,6 +176,64 @@ int main() {
             for (int t = 0; t < 600 && !match.crates().empty(); ++t) match.step(walk);
             for (int t = 0; t < 60 * 60 && match.phase() != Phase::finished; ++t) match.step({});
             check(match.phase() == Phase::finished && match.winner() == 0, "mission won with the crate");
+        }
+
+        {   // The tools that work over time, on the flat floor.
+            auto tools = std::make_shared<Scenario>(scenario);
+            tools->events.clear();
+            tools->goal = Goal::eliminate;
+            for (const Weapon w : {Weapon::jetpack, Weapon::drill, Weapon::blowtorch})
+                tools->teams[0].ammo[static_cast<std::size_t>(w)] = 3;
+            Mission work = mission;
+            work.scenario = tools;
+            const auto ready = [&](Weapon weapon) {
+                Match match(mission_config(work, cavern), cells);
+                Input next;
+                next.change_weapon = true;
+                for (int t = 0; t < 120 && match.weapon() != weapon; ++t) match.step(next);
+                check(match.weapon() == weapon, "tool selected");
+                return match;
+            };
+            Input use;
+            use.release = true;
+            {
+                Match match = ready(Weapon::jetpack);
+                const double ground = match.units()[0].position.y;
+                match.step(use);
+                check(match.jetting() && match.ammo(Weapon::jetpack) == 2, "pack lit");
+                Input up;
+                up.aim = 1;
+                for (int t = 0; t < 90; ++t) match.step(up);
+                check(match.units()[0].position.y < ground - 40 && match.jet_fuel() == 210 && match.units()[0].angle == 50.0, "it flies");
+                match.step(use);
+                check(!match.jetting() && match.ammo(Weapon::jetpack) == 2, "switched off");
+                match.step(use);
+                check(match.jetting() && match.ammo(Weapon::jetpack) == 2, "lit again for free");
+                for (int t = 0; t < 200; ++t) match.step(up);
+                check(match.jet_fuel() <= 10, "fuel burns");
+            }
+            {
+                Match match = ready(Weapon::drill);
+                const double ground = match.units()[0].position.y;
+                match.step(use);
+                check(match.digging() && match.ammo(Weapon::drill) == 2, "drill started");
+                for (int t = 0; t < 90; ++t) match.step({});
+                match.step(use);  // fire again stops it
+                const double depth = match.units()[0].position.y - ground;
+                check(!match.digging() && depth > 10 && depth < 45 && match.units()[0].health == 120, "it bores down");
+                check(match.phase() != Phase::aiming, "drilling ends the turn");
+            }
+            {
+                Match match = ready(Weapon::blowtorch);
+                Input level;
+                level.aim = -1;
+                for (int t = 0; t < 42; ++t) match.step(level);
+                const Vec2 from = match.units()[0].position;
+                match.step(use);
+                for (int t = 0; t < 400 && match.digging(); ++t) match.step({});
+                const Vec2 to = match.units()[0].position;
+                check(to.x > from.x + 80 && std::fabs(to.y - from.y) < 4.0, "level tunnel");
+            }
         }
 
         const Mission drill = parse_mission(training_text);
