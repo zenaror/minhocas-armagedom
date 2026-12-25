@@ -20,6 +20,10 @@ constexpr double gravity = 190.0;
 double gravity_for(std::uint16_t rules) { return rules >= 9 ? 300.0 : gravity; }
 double wind_scale_for(std::uint16_t rules) { return rules >= 9 ? 25.0 : 1.0; }
 double jump_for(std::uint16_t rules) { return rules >= 41 ? -93.0 : (rules >= 9 ? -140.0 : -111.0); }  // rules 41: reference hop rises 29 units (1920 scale) = 14.5 here
+// Rules 57, measured in the reference on a mission map (reference pixels, two of them per unit here): the high jump
+// rises about 35 and the backflip about 75 while drifting about 20 backwards; both crouch some 0.35 s before leaving.
+constexpr double high_jump_speed = -102.0, backflip_speed = -149.0, backflip_drift = 11.0;
+constexpr int crouch_ticks = 22;
 // Rules 41: the reference forward jump covers 2.25 units per 50 Hz tick (112 per second, 56 on this 960-wide world).
 constexpr double hop_speed = 56.0;
 double knockback_for(std::uint16_t rules) { return rules >= 9 ? 88.0 : 70.0; }
@@ -601,7 +605,8 @@ void Match::start_turn(int team) {
     turn_age_ = 0;
     switched_allowed_ = true;
     fuse_setting_ = 0;
-    low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = false;
+    low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = roped_ = false;
+    crouch_left_ = shots_fired_ = second_wait_ = 0;
     chute_ = bungee_ = false;
     girder_held_ = 0;
     double_damage_ = false;
@@ -634,6 +639,8 @@ bool Match::available(Weapon weapon) const {
          weapon == Weapon::carpetbomb || weapon == Weapon::sheepstrike || weapon == Weapon::molesquadron ||
          weapon == Weapon::mbbomb))
         return false;
+    if (config_.rules_version >= 57 && weapon == Weapon::rope && roped_) return true;  // the rope still in use
+    if (shots_fired_ > 0 && weapon == weapon_) return true;  // the second barrel is already paid for
     // A girder pack already opened, or a doubling to take back, stay in hand with nothing left in stock.
     if (extended() && ((weapon == Weapon::girderpack && girders_laid_ > 0) ||
                        (weapon == Weapon::doubledamage && double_damage_)))
@@ -870,6 +877,30 @@ bool Match::finish_scenario() {
     phase_ = Phase::finished;
     emit(EventKind::match_finished, {}, weapon_, 0, winner_);
     return true;
+}
+
+void Match::leave_ground(double up, double forward) {
+    auto& u = units_[active_];
+    u.vertical_velocity = up;
+    u.horizontal_velocity = u.facing * forward;
+    u.grounded = false;
+    crouch_left_ = 0;
+    switched_allowed_ = false;
+    emit(EventKind::jump, u.position, weapon_, 0, u.team);
+}
+
+void Match::jump_keys(const Input& input) {
+    auto& u = units_[active_];
+    const bool can = u.health && u.grounded && !u.rope_hooked && !u.rope_extending && !jet_ && !chute_ && !bungee_ &&
+                     !stationary(config_, active_);
+    if (config_.rules_version >= 57 && crouch_left_ > 0) {  // crouched: only the second press counts
+        if (!can) crouch_left_ = 0;
+        else if (input.high_jump) leave_ground(backflip_speed, -backflip_drift);
+        else if (--crouch_left_ == 0) leave_ground(high_jump_speed, 0.0);
+        return;
+    }
+    if (input.jump && !jet_ && !chute_ && !bungee_) jump_active();
+    else if (config_.rules_version >= 57 && input.high_jump && can) crouch_left_ = crouch_ticks;
 }
 
 void Match::jump_active() {
@@ -1332,11 +1363,17 @@ void Match::update_rope(const Input& input) {
             u.rope_length = std::max(min_length, reach);
             u.rope_angle = std::atan2(u.position.x - u.rope_anchor.x, u.position.y - u.rope_anchor.y);
             u.rope_omega = 0.0;
+            // Rules 57: as in the reference, a shot that misses costs nothing; the rope is spent when it takes hold,
+            // once until the worm lands.
+            if (config_.rules_version >= 57 && !roped_) {
+                consume(Weapon::rope);
+                roped_ = true;
+            }
         }
         return;
     }
     if (!u.rope_hooked) return;
-    if (input.jump) { release(); return; }
+    if (input.jump || (config_.rules_version >= 57 && input.release)) { release(); return; }
     // aim > 0 is the up key: it shortens the rope.
     u.rope_length = std::clamp(u.rope_length - input.aim * reel_speed * tick_seconds, min_length, max_length);
     // Rules 53: the reference swing is about 14 % stiffer than a pendulum under the free-fall gravity (small swings
@@ -2140,8 +2177,10 @@ void Match::step(const Input& input) {
     for (auto& blast : blasts_) --blast.ticks;
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
+    // Rules 57: the fire key lets go of the rope (and does not shoot another one on the same press).
+    const bool detaching = config_.rules_version >= 57 && !units_.empty() && units_[active_].rope_hooked && input.release;
     update_rope(input);
-    bool let_go = false;
+    bool let_go = detaching;
     if (extended()) {
         const bool mine = phase_ == Phase::aiming && !is_ai_turn();
         hang_move_ = mine ? std::clamp(input.move, -1, 1) : 0;
@@ -2157,6 +2196,13 @@ void Match::step(const Input& input) {
         if (jet_) fly_jet(input);
     }
     update_units();
+    if (roped_) {  // landed: the rope is over, and the next one is another from the stock
+        const Unit& u = units_[active_];
+        if (!u.health || (u.grounded && !u.rope_hooked && !u.rope_extending)) {
+            roped_ = false;
+            if (schemed() && !available(weapon_)) hold_available_weapon(Weapon::shell);
+        }
+    }
     if (config_.rules_version >= 31) update_barrels();
     if (config_.rules_version >= 32) update_map_mines();
     update_crates();
@@ -2171,7 +2217,7 @@ void Match::step(const Input& input) {
         const bool steering = weapon_ == Weapon::supersheep || weapon_def(weapon_).kind == Behaviour::steered;
         if (units_[active_].health && !steering) {
             if (input.move) walk_active(input.move);
-            if (input.jump) jump_active();
+            jump_keys(input);
         }
     }
 
@@ -2245,8 +2291,10 @@ void Match::step(const Input& input) {
         dig(input);
         return;
     }
+    if (shots_fired_ > 0 && volley_left_ > 0) update_volley();
     if (is_ai_turn()) {
-        update_ai();
+        if (shots_fired_ == 0) update_ai();
+        else if (volley_left_ == 0 && --second_wait_ <= 0) use_arsenal(Input{});  // the same aim again
         return;
     }
     if (config_.rules_version >= 7 && input.fuse_seconds >= 1 && input.fuse_seconds <= 5)
@@ -2272,10 +2320,10 @@ void Match::step(const Input& input) {
         walk_active(input.move);
         if (extended() && stood && weapon_ == Weapon::bungee && available(weapon_)) catch_on_bungee(before);
     }
-    if (input.jump && !jet_ && !chute_ && !bungee_) jump_active();
+    jump_keys(input);
     // Rules 55: from nearly straight down to nearly straight up, as in the reference. While flying, up is thrust.
     if (!jet_) u.angle = std::clamp(u.angle + input.aim * 1.2, schemed() ? -88.0 : 5.0, schemed() ? 88.0 : 85.0);
-    if (input.change_weapon && !config_.weapon_lock) {
+    if (input.change_weapon && !config_.weapon_lock && !shots_fired_) {
         const int count = selectable_weapons(config_.rules_version);
         int slot = weapon_slot(weapon_);
         for (int n = 0; n < count; ++n) {
@@ -2285,7 +2333,7 @@ void Match::step(const Input& input) {
         weapon_ = selectable_weapon(config_.rules_version, slot);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + charge_step_for(config_.rules_version));
-    if (input.release && !let_go && !chute_ && !bungee_ && available(weapon_) &&
+    if (input.release && !let_go && !chute_ && !bungee_ && !(shots_fired_ && volley_left_) && available(weapon_) &&
         !(schemed() && weapon_ == Weapon::jetpack && jet_fuel_ > 0)) {
         const auto kind = weapon_def(weapon_).kind;
         if (extended() && use_extended(input)) {
@@ -2355,6 +2403,10 @@ std::uint64_t Match::state_hash() const {
             hash_double(hash, u.rope_angle);
             hash_double(hash, u.rope_omega);
         }
+    }
+    if (config_.rules_version >= 57) {
+        hash_word(hash, roped_);
+        for (const int value : {crouch_left_, shots_fired_, second_wait_}) hash_word(hash, static_cast<std::uint64_t>(value));
     }
     for (auto n : next_unit_) hash_word(hash, n);
     for (int value : {tick_, remaining_, settle_ticks_, turn_age_, active_team_, winner_,

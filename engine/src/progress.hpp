@@ -39,6 +39,18 @@ struct TeamProgress {
     int missions_won() const;
 };
 
+// The small text file kept beside a saved session. The recording holds the match; this holds what belongs to
+// whoever was playing it, so that resuming never depends on what the menu shows now.
+struct SessionNote {
+    bool finished = false;
+    std::string title;
+    std::string team;    // the player's team that started the session; empty = not recorded (older files)
+    int failures = 0;    // the mission's defeats when it started (they decide its hints and help)
+    int campaign = -1;   // the own campaign's mission it was, -1 = none
+    std::string write() const;
+    static SessionNote read(std::string_view text);  // older two-line files and damaged ones are accepted
+};
+
 struct Progress {
     std::map<std::string, TeamProgress> teams;
     std::string write() const;

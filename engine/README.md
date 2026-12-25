@@ -117,12 +117,19 @@ O adaptador PC publica arquivos completos e recusa substituir um destino
 existente. A gravação é finalizada na saída normal, com limite de dois milhões
 de ticks. Para guardar automaticamente cada partida aberta pelo menu,
 passe `--session-dir DIRETORIO_EXISTENTE`; a saída para o menu salva
-uma fita distinta, sem sobrescrever gravações. Ainda não há seleção de
-arquivos de replay pela interface. Não há recuperação de gravação não finalizada após queda do
+uma fita distinta, sem sobrescrever gravações; a lista **Replays** assiste as
+terminadas e continua as que ficaram no meio. Não há recuperação de gravação não finalizada após queda do
 processo ou perda de energia. A comparação de hash foi qualificada na mesma
 build PC. A portabilidade numérica entre x86 e ARM e a compatibilidade entre
 versões distintas de regras ainda requerem validação. Formato e regras têm
 versões independentes, para que alterações incompatíveis sejam identificadas.
+
+Ao lado de cada `.artr` fica um `.txt` com o que pertence a quem jogava: se terminou, o título, a equipe que
+começou a sessão, quantas derrotas a missão já tinha (elas decidem dicas e reforços) e a missão da campanha
+própria. Continuar uma gravação usa esses dados, não a equipe escolhida no menu: nomes, medalhas, derrotas e
+treinos vão para quem começou, mesmo depois de fechar o motor. Gravações antigas, sem a linha da equipe,
+continuam e podem ser assistidas, mas não creditam nada a ninguém ("Old save without a team: no medals"):
+atribuir ao menu atual daria progresso à equipe errada. Assistir nunca altera o progresso.
 
 
 ## Arsenal e áudio
@@ -245,8 +252,9 @@ A queda dos alvos no ar é uma aproximação.
 | Tecla | Ação |
 | --- | --- |
 | Setas | andar (esquerda/direita) e mirar (cima/baixo) |
-| Espaço | disparar; segurar para carregar a força |
-| Enter ou J | pular |
+| Espaço | disparar; segurar para carregar a força; preso na corda, solta |
+| Enter ou J | pular para a frente |
+| Backspace | pulo alto; duas vezes, salto mortal para trás |
 | Botão direito ou A | painel de armas; F1 a F12 percorrem as linhas, W troca de arma |
 | 1 a 5 | pavio de granada, cacho e banana |
 | Clique | marcar o alvo de ataques aéreos, teleporte e viga |
@@ -256,8 +264,14 @@ A queda dos alvos no ar é uma aproximação.
 | R | recomeçar a partida |
 | Esc | salvar e voltar ao menu |
 
-## Ferramentas, mobilidade e armas (regras 56)
+## Ferramentas, mobilidade e armas (regras 56 e 57)
 
+- Corda ninja (regras 57): o tiro que não prende não gasta nada; a corda é gasta quando prende e, até a
+  minhoca pousar, pode ser solta e disparada de novo no ar sem gastar outra. Gravações de regras anteriores
+  mantêm o consumo por disparo.
+- Pulo alto e salto mortal (regras 57): alturas e recuo medidos no jogo. O salto para trás com Enter duas vezes
+  ainda não existe no motor.
+- Espingarda (regras 57): dois tiros por turno, com a mesma unidade de munição; pode-se andar e mirar entre eles.
 - Jetpack: cima empurra para cima, esquerda e direita para os lados; cada direção gasta o próprio combustível.
   Disparo desliga e religa.
 - Maçarico e britadeira: duram cinco segundos, param com um novo disparo e encerram o turno sem retirada.

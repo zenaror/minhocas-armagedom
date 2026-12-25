@@ -46,7 +46,20 @@ int main() {
         check(read.write() == progress.write() && read.teams.size() == 2, "progress round trip");
         check(Progress::read("mission 1 0 3\nteam x\nmission 99999 0 1\nnonsense\ntraining 1 -4\n").teams.at("x").missions.empty(),
               "damaged lines are skipped");
-        std::cout << "medals, unlocking and the progress file verified\n";
+        SessionNote note;
+        note.finished = false;
+        note.title = "Mission: Pumpkin Problems.";
+        note.team = "A team with spaces";
+        note.failures = 2;
+        note.campaign = 4;
+        const SessionNote again = SessionNote::read(note.write());
+        check(!again.finished && again.title == note.title && again.team == note.team && again.failures == 2 &&
+                  again.campaign == 4, "session note round trip");
+        const SessionNote old = SessionNote::read("1\nTraining: Shotgun skills.\n");
+        check(old.finished && old.title == "Training: Shotgun skills." && old.team.empty() && old.campaign < 0,
+              "an older note names no team");
+        check(SessionNote::read("").team.empty() && SessionNote::read("junk\nteam x\n").team.empty(), "damaged notes");
+        std::cout << "medals, unlocking, the progress file and session notes verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

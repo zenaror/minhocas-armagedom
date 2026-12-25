@@ -217,7 +217,11 @@
         const std::string count = std::to_string(layout.first + 1) + "-" + std::to_string(layout.first + layout.shown) +
                                   " of " + std::to_string(layout.total) +
                                   (layout.first + layout.shown < layout.total ? "  more below" : "");
-        menu_text("grey", layout.list.x + layout.list.w - menu_width_of("grey", count), 68, count);
+        // Above the list when the page's title leaves room for it there; otherwise at the right edge of the screen.
+        const int width = menu_width_of("grey", count);
+        int left = layout.list.x + layout.list.w - width;
+        if (left < 32 + menu_width_of("white", menu_title()) + 24) left = screen_width - 32 - width;
+        menu_text("grey", left, 68, count);
     }
 
     // Pictures and details of what the focus is on.
@@ -235,7 +239,11 @@
         const int x = p.x + 14, width = p.w - 28, bottom = p.y + p.h - 10;
         if (page == MenuPage::briefing) { draw_briefing(p); return; }
         if (page == MenuPage::custom) { draw_custom_panel(p); return; }
-        if (focus + 1 >= entries.size() || entries[focus].adjustable) return;  // on "Back" or the team
+        if (focus + 1 >= entries.size() || entries[focus].adjustable) {  // on "Back" or the team
+            if (page == MenuPage::missions || page == MenuPage::trainings)
+                draw_team_summary(p, page == MenuPage::trainings);
+            return;
+        }
         if (page == MenuPage::missions || page == MenuPage::trainings) {
             const MissionEntry* entry = listed_mission(page == MenuPage::trainings, focus);
             if (!entry) return;
@@ -259,6 +267,40 @@
         }
         const int y = menu_paragraphs(entries[focus].label, x, p.y + 12, width, bottom, "team4") + 8;
         menu_paragraphs(entries[focus].detail, x, y, width, bottom);
+    }
+
+    // Where the chosen team stands, shown while the team row (or Back) has the focus.
+    void draw_team_summary(const MenuRect& p, bool training) {
+        const int x = p.x + 14, width = p.w - 28, bottom = p.y + p.h - 10;
+        const TeamProgress& team = team_progress();
+        constexpr const char* medals[] = {"none yet", "Bronze", "Silver", "Gold"};
+        int campaign = 0;
+        for (const auto& entry : missions_) campaign += !entry.training;
+        int y = menu_paragraphs(menu_fit("team4", "Team " + current_team(), width), x, p.y + 12, width, bottom, "team4") + 8;
+        y = menu_paragraphs(std::string("Basic Training medal: ") + medals[static_cast<int>(team.basic_medal())],
+                            x, y, width, bottom) + 6;
+        if (training) {
+            int steps = 0, events = 0;
+            for (const auto& [number, value] : team.trainings) ++(number <= 9 ? steps : events);
+            y = menu_paragraphs("Basic steps cleared: " + std::to_string(steps) + " of 9\nTimed events tried: " +
+                                std::to_string(events) + " of 5", x, y, width, bottom) + 10;
+            menu_paragraphs("Clearing steps 1 to 3 earns Bronze, 1 to 6 Silver, all nine Gold.", x, y, width, bottom, "grey");
+            return;
+        }
+        y = menu_paragraphs("Missions won: " + std::to_string(team.missions_won()) + " of " + std::to_string(campaign),
+                            x, y, width, bottom) + 10;
+        std::string next;
+        if (basic_medal_needed_)
+            next = "Missions are locked for this team. Clear steps 1 to 3 of Basic Training, on the Training page, "
+                   "to earn Bronze and open the first one.";
+        else
+            for (int number = 1; number <= campaign; ++number)
+                if (team.mission_medal(number) == Medal::none) {
+                    if (const MissionEntry* entry = listed_mission(false, static_cast<std::size_t>(number - 1)))
+                        next = "Next: " + std::to_string(number) + ". " + entry->name;
+                    break;
+                }
+        menu_paragraphs(next, x, y, width, bottom, "grey");
     }
 
     // The entry of the missions or trainings list at `place`.

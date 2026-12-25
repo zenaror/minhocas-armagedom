@@ -105,6 +105,50 @@ int struck(Weapon before, bool doubled) {
     next_turn(match);
     return 250 - match.units()[0].health;
 }
+// A floor and a roof within a rope's reach, the rope in hand.
+Match roofed(int ropes, std::uint16_t rules = current_rules_version) {
+    std::vector<std::uint8_t> cells(static_cast<std::size_t>(world_width) * world_height, 0);
+    for (int y = 0; y < world_height; ++y)
+        if ((y >= 250 && y < 262) || y >= 400)
+            for (int x = 0; x < world_width; ++x) cells[static_cast<std::size_t>(y) * world_width + x] = 1;
+    Config config;
+    config.units_per_team = 1;
+    config.ai_opponents = false;
+    config.rules_version = rules;
+    config.scheme.ammo[static_cast<std::size_t>(Weapon::rope)] = ropes;
+    config.scheme.delay[static_cast<std::size_t>(Weapon::rope)] = 0;
+    config.arena = Arena::custom;
+    auto scenario = std::make_shared<Scenario>();
+    scenario->teams.resize(2);
+    for (int team = 0; team < 2; ++team) {
+        auto& side = scenario->teams[static_cast<std::size_t>(team)];
+        side.alliance = team;
+        ScenarioUnit unit;
+        unit.x = 200 + 500 * team;
+        unit.y = 385;
+        side.units = {unit};
+        side.ammo[static_cast<std::size_t>(Weapon::rope)] = ropes;
+    }
+    config.scenario = scenario;
+    Match match(config, cells);
+    for (int t = 0; t < 120; ++t) match.step({});
+    hold(match, Weapon::rope);
+    return match;
+}
+
+// One shot of the rope at the angle the worm aims, followed until it holds or gives up.
+void shoot_rope(Match& match, double angle) {
+    for (int t = 0; t < 200 && std::fabs(match.units()[match.active_unit()].angle - angle) > 1.0; ++t) {
+        Input aim;
+        aim.aim = angle > match.units()[match.active_unit()].angle ? 1 : -1;
+        match.step(aim);
+    }
+    Input fire;
+    fire.release = true;
+    match.step(fire);
+    for (int t = 0; t < 60 && match.units()[match.active_unit()].rope_extending; ++t) match.step({});
+}
+
 }  // namespace
 
 int main() {
@@ -249,7 +293,78 @@ int main() {
             check(order == std::vector<int>({0, 1, 0, 2, 0}), "allied computer teams share their group's turns");
             check(shots == 2, "each gunner fires with the wall in the way");
         }
-        std::cout << "parachute, bungee, girder, cavern roof, new weapons and allied gunners verified\n";
+        {
+            const auto hooked = [](const Match& m) { return m.units()[m.active_unit()].rope_hooked; };
+            Input fire, reel;
+            fire.release = true;
+            reel.aim = 1;
+            Match match = roofed(2);
+            shoot_rope(match, 0);
+            check(!hooked(match) && match.ammo(Weapon::rope) == 2, "a rope that misses costs nothing");
+            shoot_rope(match, 88);
+            check(hooked(match) && match.ammo(Weapon::rope) == 1, "a rope is spent when it takes hold");
+            for (int t = 0; t < 18; ++t) match.step(reel);  // high enough to be airborne, too low to be hurt
+            match.step(fire);
+            check(!hooked(match) && !match.units()[match.active_unit()].rope_extending, "fire lets go without shooting again");
+            shoot_rope(match, 88);
+            check(hooked(match) && match.ammo(Weapon::rope) == 1, "a new shot from the air costs nothing");
+            match.step(fire);
+            for (int t = 0; t < 120; ++t) match.step({});
+            shoot_rope(match, 88);
+            check(hooked(match) && match.ammo(Weapon::rope) == 0, "after landing the next rope is another one");
+            for (int t = 0; t < 18; ++t) match.step(reel);  // high enough to be airborne, too low to be hurt
+            match.step(fire);
+            check(match.weapon() == Weapon::rope, "the last rope stays in hand in the air");
+            shoot_rope(match, 88);
+            check(hooked(match), "and can be shot again");
+            match.step(fire);
+            for (int t = 0; t < 120; ++t) match.step({});
+            check(match.weapon() != Weapon::rope, "on the ground it is gone");
+
+            Match old = roofed(2, 56);
+            shoot_rope(old, 0);
+            check(old.ammo(Weapon::rope) == 1, "the earlier rules keep spending on every shot");
+        }
+        {
+            const auto apex = [](Match& match, int presses) {
+                const Vec2 from = match.units()[match.active_unit()].position;
+                const auto unit = match.active_unit();
+                Input jump;
+                jump.high_jump = true;
+                double top = from.y;
+                for (int t = 0; t < 200; ++t) {
+                    match.step(t < presses * 2 && t % 2 == 0 ? jump : Input{});
+                    top = std::min(top, match.units()[unit].position.y);
+                }
+                check(match.units()[unit].grounded && match.units()[unit].health >= 100, "back on the floor unhurt");
+                return std::pair<double, double>{from.y - top, (match.units()[unit].position.x - from.x) * match.units()[unit].facing};
+            };
+            Match up = field({}), flip = field({});
+            const auto high = apex(up, 1);
+            check(std::fabs(high.first - 17.5) < 2.0 && std::fabs(high.second) < 0.5, "the high jump goes straight up");
+            const auto back = apex(flip, 2);
+            check(std::fabs(back.first - 37.0) < 3.0 && back.second < -8.0 && back.second > -16.0, "the backflip goes higher and backwards");
+        }
+        {
+            Input fire;
+            fire.release = true;
+            Match match = field({Weapon::shotgun});
+            hold(match, Weapon::shotgun);
+            const int team = match.active_team(), before = match.ammo(Weapon::shotgun);
+            match.step(fire);
+            for (int t = 0; t < 90; ++t) match.step({});
+            check(match.second_shot() && match.active_team() == team && match.phase() == Phase::aiming, "the turn waits for the second barrel");
+            hold(match, Weapon::shotgun);
+            Input change;
+            change.change_weapon = true;
+            match.step(change);
+            check(match.weapon() == Weapon::shotgun, "the weapon stays in hand between the two shots");
+            match.step(fire);
+            check(!match.second_shot() && match.ammo(Weapon::shotgun) == before - 1, "one round pays for both shots");
+            for (int t = 0; t < 600 && match.active_team() == team; ++t) match.step({});
+            check(match.active_team() != team, "the second shot ends the turn");
+        }
+        std::cout << "parachute, bungee, girder, cavern roof, new weapons, allied gunners, the rope, the jumps and both barrels verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

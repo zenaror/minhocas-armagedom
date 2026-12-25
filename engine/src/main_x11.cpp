@@ -227,6 +227,8 @@ public:
     void set_speech_root(std::string root) { speech_root_ = std::move(root); }
     // The installation itself, for pictures only some menu screens use.
     void set_art_root(std::string root) { art_root_ = std::move(root); }
+    // A recording named on the command line belongs to the team its note records.
+    void adopt_session(const std::string& recording) { session_ = SessionNote(read_replay_note(recording)); }
     // The installation's missions, and whether all of them may be chosen from the start.
     void set_missions(std::vector<MissionEntry> missions, bool unlocked) {
         missions_ = std::move(missions);
@@ -238,8 +240,11 @@ public:
         while (index < missions_.size() &&
                (missions_[index].mission.number != number || missions_[index].training != training)) ++index;
         if (index == missions_.size()) return false;
+        load_options();  // the team and its progress decide the hints, and get the result
+        load_missions();
         mission_ = index;
         configure_mission(index);
+        begin_session(std::nullopt);
         match_ = make_match();
         in_menu_ = false;
         scene_revision_ = std::numeric_limits<std::uint64_t>::max();
@@ -953,7 +958,7 @@ private:
     }
 
     // With the installation the menu wears the game's own backdrop, lettering and pictures.
-    struct ReplayNote { std::string title, state, details; bool finished = false; };
+    struct ReplayNote : SessionNote { std::string state, details; };
 #include "menu_x11.inc"
 
     // Sounds the original game plays that the simulation does not publish: footsteps, the clock's last ticks and
@@ -1197,10 +1202,15 @@ private:
                 return mission->team_names[static_cast<std::size_t>(team)];
         int order = 1;  // this team's place among the teams of its kind
         for (int other = 0; other < team; ++other) order += match.team_is_cpu(other) == cpu;
-        // The players are the chosen team of their file, and the ones after it.
-        if (!cpu && !players_.empty())
-            return players_[(menu_.team() + static_cast<std::size_t>(order - 1)) % players_.size()];
-        return cpu ? "CPU " + std::to_string(order) : std::to_string(order) + "-UP";
+        if (cpu) return "CPU " + std::to_string(order);
+        // The players are the team that started the session and the ones after it in the file. An older save does
+        // not say which team that was, so it gets no team's name.
+        const std::string lead = session_team();
+        if (lead.empty()) return "Player " + std::to_string(order);
+        const auto found = std::find(players_.begin(), players_.end(), lead);
+        if (found != players_.end())
+            return players_[(static_cast<std::size_t>(found - players_.begin()) + static_cast<std::size_t>(order - 1)) % players_.size()];
+        return order == 1 ? lead : std::to_string(order) + "-UP";
     }
 
     void outlined(unsigned long color, int x, int y, const std::string& message) {
@@ -1589,6 +1599,11 @@ private:
                     }
             }
         }
+        if (session_ && session_->team.empty() && match.config().scenario && !player_ &&
+            (finished || match.tick() - message_tick_ < 360))
+            label("white", palette_.text, screen_width / 2, offset_y + 52, "Old save without a team: no medals", true);
+        if (match.second_shot() && !finished)
+            label("white", palette_.text, screen_width / 2, offset_y + 70, "1 Shot Remaining", true);
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
             if (match.config().scenario) status = match.winner() == 0 ? "Mission successful!" : "Mission failed";
@@ -1759,18 +1774,14 @@ private:
         else if (match_.config().mode == MatchMode::challenge) title = "Challenge";
         else title = std::to_string(match_.config().teams) + " teams, " + std::to_string(match_.config().units_per_team) +
                      " a side, " + (match_.config().ai_opponents ? "against the computer" : "local players");
-        std::ofstream(note_path(record_path_)) << (match_.phase() == Phase::finished ? 1 : 0) << '\n' << title << '\n';
+        SessionNote note = session_ ? *session_ : SessionNote{};
+        if (!session_) note.team = current_team();
+        note.finished = match_.phase() == Phase::finished;
+        note.title = title;
+        std::ofstream(note_path(record_path_)) << note.write();
     }
     static ReplayNote read_replay_note(const std::filesystem::path& replay) {
-        ReplayNote note;
-        std::ifstream in(note_path(replay));
-        int finished = 0;
-        if (in >> finished) {
-            note.finished = finished != 0;
-            in.ignore();
-            std::getline(in, note.title);
-        }
-        return note;
+        return ReplayNote{SessionNote::read(read_file_text(note_path(replay))), {}, {}};
     }
 
     // Lists the session recordings (newest first) for the Replays page.
@@ -1804,6 +1815,9 @@ private:
                 note.state = std::string(note.finished ? "watch" : "continue") + "  " + date;
                 note.details = std::to_string(config.teams) + " teams, " + clock + " played, saved " + date +
                                ", rules " + std::to_string(config.rules_version);
+                if (!note.team.empty()) note.details += ". Started by " + note.team + ".";
+                else if (config.scenario && !note.finished)
+                    note.details += ". Its team was not recorded: finishing it gives no medals to any team.";
                 items.push_back({note.title, note.state});
                 replay_notes_.push_back(std::move(note));
                 replay_files_.push_back(item.second.string());
@@ -1820,18 +1834,20 @@ private:
         try {
             Replay tape = load_replay_file(path);
             Match restored = tape.restore();
+            session_ = SessionNote(read_replay_note(path));  // names and medals follow who started it
             if (restored.phase() != Phase::finished) {
                 tape_.emplace(std::move(tape));
                 match_ = std::move(restored);
                 config_ = tape_->config();
                 record_path_ = path;
                 record_replaces_ = true;
-                campaign_mission_.reset();  // the tape does not record which campaign mission it was
+                campaign_mission_.reset();
+                if (session_->campaign >= 0) campaign_mission_ = static_cast<std::size_t>(session_->campaign);
                 mission_.reset();
                 if (const MissionEntry* entry = mission_of(match_)) {
                     mission_ = static_cast<std::size_t>(entry - missions_.data());
                     config_entry_ = *mission_;
-                    read_story(*entry);
+                    read_story(*entry, session_->failures);
                 }
                 library_playback_ = false;
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
@@ -1874,6 +1890,15 @@ private:
     }
     std::filesystem::path progress_path() const { return std::filesystem::path(session_dir_) / "progress.txt"; }
     std::string current_team() const { return menu_.team() < players_.size() ? players_[menu_.team()] : "1-UP"; }
+    // Who the match on screen belongs to: fixed when the session starts, empty when an older save does not say.
+    std::string session_team() const { return session_ ? session_->team : current_team(); }
+    void begin_session(std::optional<std::size_t> campaign) {
+        SessionNote note;
+        note.team = current_team();
+        if (mission_ && !missions_[*mission_].training) note.failures = team_progress().failures(missions_[*mission_].mission.number);
+        if (campaign) note.campaign = static_cast<int>(*campaign);
+        session_ = note;
+    }
     TeamProgress& team_progress() { return progress_.teams[current_team()]; }
     static std::string read_file_text(const std::filesystem::path& path) {
         std::ifstream in(path);
@@ -1953,12 +1978,12 @@ private:
                                                                           : team_progress().failures(entry.mission.number));
         config_ = mission_config(mission, entry.cavern);
         config_entry_ = index;
-        read_story(entry);
+        read_story(entry, team_progress().failures(entry.mission.number));
     }
-    void read_story(const MissionEntry& entry) {
+    void read_story(const MissionEntry& entry, int failures) {
         story_.clear();
         if (entry.training) return;
-        const Mission mission = parse_mission(entry.source, team_progress().failures(entry.mission.number));
+        const Mission mission = parse_mission(entry.source, failures);
         for (const auto& [turn, number] : mission.story) {
             const auto found = strings_.find("EVENTTEXT_" + std::to_string(number));
             if (found != strings_.end()) story_.emplace_back(turn, found->second);
@@ -1968,7 +1993,12 @@ private:
         if (!mission_ || player_ || match_.phase() != Phase::finished) return;
         const MissionEntry& entry = missions_[*mission_];
         mission_.reset();
-        TeamProgress& team = team_progress();
+        const std::string owner = session_team();
+        if (owner.empty()) {
+            std::cout << "no medals: this save does not record which team started it" << std::endl;
+            return;
+        }
+        TeamProgress& team = progress_.teams[owner];
         if (entry.training) {
             const int number = entry.mission.number;
             // A basic step counts when cleared, by its time; a timed event by how long it was survived.
@@ -1976,7 +2006,7 @@ private:
             if (!team.training_result(number, number <= 9 ? match_.elapsed_ticks() / 6 : match_.elapsed_ticks() / 60)) return;
         } else {
             team.mission_result(entry.mission.number, match_.winner() == 0);
-            std::cout << "mission " << entry.mission.number << (match_.winner() == 0 ? " won by " : " lost by ") << current_team() << std::endl;
+            std::cout << "mission " << entry.mission.number << (match_.winner() == 0 ? " won by " : " lost by ") << owner << std::endl;
         }
         save_progress();
         show_missions();
@@ -2053,6 +2083,7 @@ private:
             mission_ = result.mission;
             if (result.mission) configure_mission(*result.mission);
             else config_ = *result.start;
+            begin_session(campaign_mission_);
             match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
@@ -2141,6 +2172,8 @@ private:
         case XK_Down: set_pad(pad_down, down); break;
         case XK_Shift_L: case XK_Shift_R: set_pad(pad_square, down); break;  // Shift + arrows pans the camera
         case XK_j: case XK_J: set_pad(pad_triangle, down); break;
+        // Backspace jumps straight up; pressed twice it flips backwards, as in the reference.
+        case XK_BackSpace: if (down) input_.high_jump = true; break;
         case XK_Tab: set_pad(pad_r2, down); break;
         case XK_space: set_pad(pad_cross, down); break;
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
@@ -2432,6 +2465,7 @@ private:
     std::vector<Theme> themes_;
     std::vector<TeamRoster> rosters_;
     std::vector<std::string> players_;  // names of the teams in the file that a person plays
+    std::optional<SessionNote> session_;  // who the current match belongs to
     std::vector<std::uint8_t> custom_map_;  // --map picture
     std::vector<std::uint8_t> match_map_;   // the map of the current match when it is not an own arena
     bool game_maps() const { return !themes_.empty() && !themes_.front().shapes.objects.empty(); }
@@ -2747,6 +2781,7 @@ int main(int argc, char** argv) {
             desktop.set_strings(load_pc_strings(data.string()));
             desktop.set_missions(load_pc_missions(data.string()), unlock_missions);
         }
+        if (!source_path.empty()) desktop.adopt_session(source_path);
         if (mission_number || training_number) {
             if (!desktop.start_mission(mission_number ? mission_number : training_number, training_number != 0))
                 throw std::invalid_argument("no such mission or training");

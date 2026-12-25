@@ -78,6 +78,41 @@ int TeamProgress::missions_won() const {
     return won;
 }
 
+std::string SessionNote::write() const {
+    std::ostringstream out;
+    out << (finished ? 1 : 0) << '\n' << title << '\n';
+    if (!team.empty()) out << "team " << team << '\n';
+    if (failures) out << "failures " << failures << '\n';
+    if (campaign >= 0) out << "campaign " << campaign << '\n';
+    return out.str();
+}
+
+SessionNote SessionNote::read(std::string_view text) {
+    SessionNote note;
+    std::istringstream in{std::string(text)};
+    std::string line;
+    if (!std::getline(in, line) || (line != "0" && line != "1")) return note;
+    note.finished = line == "1";
+    std::getline(in, note.title);
+    while (std::getline(in, line)) {
+        std::istringstream words(line);
+        std::string kind;
+        words >> kind;
+        int value = 0;
+        if (kind == "team") {
+            words.ignore();
+            std::string name;
+            std::getline(words, name);
+            if (name.size() <= 64) note.team = name;
+        } else if (kind == "failures" && words >> value) {
+            note.failures = std::clamp(value, 0, 127);
+        } else if (kind == "campaign" && words >> value && value >= 0 && value < 1000) {
+            note.campaign = value;
+        }
+    }
+    return note;
+}
+
 std::string Progress::write() const {
     std::ostringstream out;
     for (const auto& [name, team] : teams) {

@@ -29,6 +29,7 @@ void merge_input(Input& pending, const Input& next) {
     pending.aim = next.aim;
     pending.charging = next.charging;
     pending.jump |= next.jump;
+    pending.high_jump |= next.high_jump;
     pending.switch_unit |= next.switch_unit;
     pending.change_weapon |= next.change_weapon;
     pending.release |= next.release;
@@ -37,7 +38,7 @@ void merge_input(Input& pending, const Input& next) {
 
 Input consume_input(Input& pending) {
     const Input taken = pending;
-    pending.jump = pending.switch_unit = pending.change_weapon = pending.release = false;
+    pending.jump = pending.high_jump = pending.switch_unit = pending.change_weapon = pending.release = false;
     pending.fuse_seconds = 0;
     return taken;
 }

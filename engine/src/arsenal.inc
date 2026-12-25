@@ -170,12 +170,25 @@ void Match::use_arsenal(const Input& input) {
     }
     if (schemed()) {
         if (weapon_needs_target(used) && !input.has_target) return;  // nothing is spent without a target
-        if (used != Weapon::girderpack || !girders_laid_) consume(used);  // the pack is one item for five girders
+        if ((used != Weapon::girderpack || !girders_laid_) && !shots_fired_ &&  // the pack is one item for five girders
+            !(used == Weapon::rope && config_.rules_version >= 57)) consume(used);  // the rope is spent when it hooks
     }
     emit(EventKind::launch, u.position, weapon_, 0, active_team_);
     switch (def.kind) {
     case Behaviour::gun:
         shoot(def, weapon_);
+        // Rules 57: the shotgun's two barrels; the worm may walk and aim between them.
+        if (config_.rules_version >= 57 && used == Weapon::shotgun && !training()) {  // a training never ends on a shot
+            const bool enemies = std::any_of(units_.begin(), units_.end(), [&](const Unit& t) { return t.health > 0 && !friendly(t.team, active_team_); });
+            if (shots_fired_ == 0 && enemies) {
+                shots_fired_ = 1;
+                second_wait_ = 45;
+                switched_allowed_ = false;
+                ends_turn = false;
+            } else {
+                shots_fired_ = 0;
+            }
+        }
         break;
     case Behaviour::melee: {
         if (weapon_ == Weapon::kamikaze) {

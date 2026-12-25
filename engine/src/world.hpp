@@ -12,7 +12,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 56;
+constexpr std::uint16_t current_rules_version = 57;
 
 struct Vec2 {
     double x = 0.0;
@@ -316,6 +316,7 @@ struct Input {
     int move = 0;
     int aim = 0;
     bool jump = false;
+    bool high_jump = false;  // rules 57: straight up; a second press while the worm crouches turns it into a backflip
     bool switch_unit = false;
     bool change_weapon = false;
     bool charging = false;
@@ -410,6 +411,7 @@ public:
     double girder_length() const;
     bool girder_fits(int x, int y) const;
     bool parachuting() const { return chute_; }
+    bool second_shot() const { return shots_fired_ > 0; }  // rules 57: one barrel is left
     bool doubled() const { return double_damage_; }  // rules 56: the active team's Damage x2
     int herd_left() const { return cows_left_; }
     bool on_bungee() const { return bungee_; }
@@ -486,6 +488,13 @@ private:
     bool switched_allowed_ = true;
     std::uint32_t rng_ = 0;
     bool low_gravity_ = false, fast_walk_ = false, laser_ = false, invisible_ = false, slow_fall_ = false;
+    // Rules 57: the active worm hooked a rope and has not landed since; its next shots in the air cost nothing.
+    bool roped_ = false;
+    int shots_fired_ = 0;  // rules 57: the shotgun gives two shots a turn
+    int second_wait_ = 0;  // ticks before a computer team fires its second one
+    int crouch_left_ = 0;  // rules 57: ticks before the high jump leaves the ground, 0 = none pending
+    void jump_keys(const Input& input);
+    void leave_ground(double up, double forward);
     // Rules 55: the tools that work over time. A jet pack flies while it has fuel; a torch or drill digs for a while.
     bool jet_ = false;
     int jet_fuel_ = 0, dig_left_ = 0;
