@@ -813,6 +813,36 @@ void Match::jump_active() {
     emit(EventKind::jump, u.position, weapon_, 0, u.team);
 }
 
+// Rules 55: when a turn ends, those who fell go off one after the other, as in the reference, and may take
+// their neighbours with them.
+void Match::bury_fallen() {
+    constexpr double blast = 14.0;
+    for (bool again = true; again;) {
+        again = false;
+        for (auto& fallen : units_) {
+            if (fallen.health || fallen.buried) continue;
+            fallen.buried = true;
+            const Vec2 at = fallen.position;
+            if (at.x < 0 || at.x >= world_width || at.y >= std::min<double>(water_level_ - 6, world_height)) continue;  // the sea took it
+            terrain_.carve(at, blast);
+            emit(EventKind::explosion, at, Weapon::mine, static_cast<int>(blast), fallen.team);
+            blasts_.push_back({at, blast, 14});
+            for (auto& unit : units_) {
+                if (!unit.health) continue;
+                const double d = distance(at, unit.position);
+                if (d >= blast + unit_radius) continue;
+                damage_unit(unit, Weapon::mine, static_cast<int>(25 * (1.0 - d / (blast + unit_radius))) + 1,
+                            unit.position.x < at.x ? -40.0 : 40.0);
+                again = true;
+            }
+            // The grave comes to rest on whatever is left below.
+            while (fallen.position.y < world_height - unit_radius &&
+                   !terrain_.solid({fallen.position.x, fallen.position.y + unit_radius + 1.0}))
+                fallen.position.y += 1.0;
+        }
+    }
+}
+
 void Match::end_turn() {
     if (training()) {  // shots do not end it: the same unit goes on while the clock runs
         if (!units_[active_].health || round_left_ == 0) {
@@ -839,6 +869,7 @@ void Match::end_turn() {
     }
     if (schemed()) advance_sudden_death();
     if (config_.scenario) apply_scenario_strikes();
+    if (schemed() && config_.mode == MatchMode::skirmish) bury_fallen();
     int surviving_teams = 0;
     int last_team = -1;
     for (int team = 0; team < config_.teams; ++team) {

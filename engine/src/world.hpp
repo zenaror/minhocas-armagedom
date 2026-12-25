@@ -67,6 +67,7 @@ struct Unit {
     double angle = 50.0;
     int facing = 1;
     bool grounded = false;
+    bool buried = false;  // rules 55: a fallen unit has gone off and left its grave
     // Rules 51: rope (weapon id 37). The rope fields are inert below rules 51.
     bool rope_extending = false;   // the tip flies along rope_dir from the worm
     bool rope_hooked = false;      // the tip is fixed in terrain and the worm swings
@@ -480,6 +481,7 @@ private:
     std::vector<Target> targets_;
     int step_ = 0, taken_ = 0, elapsed_ = 0;
     void raise_water(double cells);
+    void bury_fallen();
     bool finish_scenario();
     bool ai_direct_attack();
     Vec2 predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
