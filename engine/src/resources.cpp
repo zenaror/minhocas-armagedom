@@ -247,7 +247,7 @@ std::vector<std::size_t> sprite_starts(const Bytes& bytes, std::size_t table) {
 
 // Looks `name` up in the container's hashed directory: u32 hash bits, one u32 chain head per bucket, then
 // records {u32 next, u32 offset, u32 size, name}; chain offsets are relative to the directory.
-std::size_t directory_offset(const Bytes& bytes, std::size_t table, const std::string& name) {
+std::pair<std::size_t, std::size_t> directory_entry(const Bytes& bytes, std::size_t table, const std::string& name) {
     const unsigned bits = bytes.little(table, 4);
     if (bits > 16) throw std::runtime_error("invalid sprite directory");
     std::size_t visited = 0;
@@ -255,10 +255,23 @@ std::size_t directory_offset(const Bytes& bytes, std::size_t table, const std::s
         for (std::size_t record = bytes.little(table + 4 + 4 * bucket, 4); record;
              record = bytes.little(table + record, 4)) {
             if (++visited > 65536) throw std::runtime_error("invalid sprite directory");
-            if (bytes.equals(table + record + 12, name) && !bytes.one(table + record + 12 + name.size()))
-                return bytes.little(table + record + 4, 4);
+            if (table + record + 12 + name.size() < bytes.size() && bytes.equals(table + record + 12, name) &&
+                !bytes.one(table + record + 12 + name.size()))
+                return {bytes.little(table + record + 4, 4), bytes.little(table + record + 8, 4)};
         }
-    throw std::runtime_error("sprite bank not found: " + name);
+    throw std::runtime_error("entry not found in sprite container: " + name);
+}
+
+// A packed picture stored under `name` in the container (the weapon icons).
+Image decode_container_picture(const Bytes& bytes, const std::string& name) {
+    const std::size_t table = sprite_table(bytes);
+    const auto [offset, size] = directory_entry(bytes, table, name);
+    if (offset >= table || size > table - offset) throw std::runtime_error("invalid picture entry: " + name);
+    std::string slice;
+    slice.reserve(size);
+    for (std::size_t i = 0; i < size; ++i) slice.push_back(static_cast<char>(bytes.one(offset + i)));
+    std::istringstream stream(slice);
+    return decode_packed_picture(stream);
 }
 
 // `bank` is a file-order number or a directory name; `next` selects the banks that follow it.
@@ -269,7 +282,7 @@ std::vector<Image> decode_sprites(const Bytes& bytes, const std::string& bank, u
     if (!bank.empty() && bank.find_first_not_of("0123456789") == std::string::npos) {
         index = std::stoul(bank);
     } else {
-        const auto offset = directory_offset(bytes, table, bank);
+        const auto offset = directory_entry(bytes, table, bank).first;
         index = static_cast<std::size_t>(std::lower_bound(starts.begin(), starts.end(), offset) - starts.begin());
         if (index >= starts.size() || starts[index] != offset) throw std::runtime_error("not a sprite bank: " + bank);
     }
@@ -438,7 +451,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
     unsigned line_number = 0;
     bool has_mode = false;
     while (std::getline(input, line)) {
-        if (++line_number > 128 || line.size() > 4096)
+        if (++line_number > 512 || line.size() > 4096)
             throw std::runtime_error("resource manifest too large");
         const std::string text = trim(line);
         if (text.empty() || text.front() == '#') continue;
@@ -457,6 +470,15 @@ ResourceManifest read_resource_manifest(std::istream& input) {
                 table.count(name) || !bank_value())
                 throw std::runtime_error("invalid or duplicate shot sprite entry");
             table[name] = value;
+            continue;
+        }
+        if (key.rfind("gfx.icon.", 0) == 0) {   // weapon panel pictures, e.g. `lo\\bazooka.img`
+            const auto name = key.substr(9);
+            if (name.empty() || name.size() > 32 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
+                manifest.gfx_icons.count(name) || value.empty() || value.size() > 32 ||
+                value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.\\-") != std::string::npos)
+                throw std::runtime_error("invalid or duplicate weapon icon entry");
+            manifest.gfx_icons[name] = value;
             continue;
         }
         if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
@@ -700,6 +722,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         }
         for (const auto& [weapon, bank] : manifest.gfx_shots) load(bank, pack.shot_frames[weapon]);
         for (const auto& [weapon, bank] : manifest.gfx_holds) load(bank, pack.hold_frames[weapon]);
+        for (const auto& [weapon, name] : manifest.gfx_icons) pack.icons[weapon] = decode_container_picture(gfx, name);
     }
     if (!manifest.soil.empty()) {
         auto file = open(manifest.soil);

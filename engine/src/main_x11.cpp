@@ -154,6 +154,7 @@ public:
         if (resources.grass_under) under_ = texture(*resources.grass_under);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
+        prepare_icons(resources.icons);
         XMapWindow(display_, window_);
     }
 
@@ -191,6 +192,7 @@ public:
                 if (weapon_queue_ > 0 && !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
                     !visible_match().is_ai_turn()) {
                     tick_input.change_weapon = true;  // arsenal choice replayed as ordinary weapon cycling
+                    tick_input.charging = tick_input.release = false;  // no shot with a weapon that is only passing by
                     --weapon_queue_;
                 }
                 if (air_target_pending_ && !in_menu_ && !player_ && visible_match().phase() == Phase::aiming &&
@@ -438,6 +440,15 @@ private:
                 for (const auto& frame : found->second)
                     out[w].push_back(make_full(frame, 1.0, mirrored && facing == 1));
             external_sprites_ = true;
+        }
+    }
+
+    void prepare_icons(const std::map<std::string, Image>& icons) {
+        for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
+            std::string key = weapon_name(static_cast<Weapon>(w));
+            for (auto& c : key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const auto found = icons.find(key);
+            if (found != icons.end()) full_icon_[w].push_back(make_full(found->second, 1.0, false));
         }
     }
 
@@ -1295,6 +1306,10 @@ private:
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
         case XK_a: case XK_A: set_pad(pad_select, down); break;  // Select opens the arsenal
         case XK_Return: set_pad(pad_cross, down); break;
+        case XK_F1: case XK_F2: case XK_F3: case XK_F4: case XK_F5: case XK_F6:
+        case XK_F7: case XK_F8: case XK_F9: case XK_F10: case XK_F11: case XK_F12:
+            if (down && !visible_match().is_ai_turn()) select_row(static_cast<int>(key - XK_F1) + 1);
+            break;
         case XK_1: case XK_2: case XK_3: case XK_4: case XK_5:   // keyboard fuse length, 1 to 5 seconds, as in the reference
             if (down) { const int seconds = static_cast<int>(key - XK_1) + 1; mapper_.set_fuse(seconds); input_.fuse_seconds = seconds; }
             break;
@@ -1331,12 +1346,11 @@ private:
             if (out.fuse_seconds) input_.fuse_seconds = out.fuse_seconds;
         }
         if (!in_menu_ && !player_ && match.phase() != Phase::finished && !match.is_ai_turn()) {
-            const int count = selectable_weapons(match.config().rules_version);
             if (out.toggle_arsenal) {
                 arsenal_open_ = !arsenal_open_;
                 arsenal_sel_ = weapon_slot(match.weapon());
             } else if (arsenal_open_) {
-                arsenal_sel_ = std::clamp(arsenal_sel_ + out.arsenal_dx + arsenal_columns * out.arsenal_dy, 0, count - 1);
+                if (out.arsenal_dx || out.arsenal_dy) move_in_panel(out.arsenal_dx, out.arsenal_dy);
                 if (out.click_down) choose_weapon(arsenal_sel_);
             }
         } else {
@@ -1378,43 +1392,106 @@ private:
         arsenal_open_ = false;
     }
 
-    static constexpr int arsenal_columns = 5;   // weapon panel: a grid of five columns, like the reference
-    static constexpr int arsenal_cell_w = 100;  // wide enough for the longest name ("Walker launcher", 15 characters)
-    static void arsenal_cell(int index, int& x, int& y, int& w, int& h) {
-        w = arsenal_cell_w; h = 30;
-        x = screen_width / 2 - (arsenal_columns * w) / 2 + (index % arsenal_columns) * w;
-        y = offset_y + 62 + (index / arsenal_columns) * h;
+    // The weapon panel follows the reference: rows F1 to F12 plus an unlabelled row of utilities, five weapons a row,
+    // packed to the left, in the bottom right corner. Entries are slots of the selection order, which is unchanged.
+    static constexpr int panel_cell = 29, panel_columns = 5, panel_utility = 13;
+    static std::vector<std::pair<int, std::vector<int>>> panel_rows(std::uint16_t rules) {
+        using W = Weapon;
+        static const std::pair<W, int> order[] = {
+            {W::shell, 1}, {W::missile, 1}, {W::mortar, 1}, {W::pigeon, 1}, {W::sheeplauncher, 1},
+            {W::charge, 2}, {W::cluster, 2}, {W::banana, 2}, {W::axe, 2}, {W::earthquake, 2},
+            {W::shotgun, 3}, {W::handgun, 3}, {W::uzi, 3}, {W::minigun, 3}, {W::longbow, 3},
+            {W::firepunch, 4}, {W::dragonball, 4}, {W::kamikaze, 4}, {W::suicidebomber, 4}, {W::prod, 4},
+            {W::dynamite, 5}, {W::mine, 5}, {W::sheep, 5}, {W::supersheep, 5}, {W::molebomb, 5},
+            {W::airstrike, 6}, {W::napalm, 6}, {W::mailstrike, 6}, {W::minestrike, 6},
+            {W::blowtorch, 7}, {W::drill, 7}, {W::girder, 7}, {W::bat, 7},
+            {W::rope, 8}, {W::bungee, 8}, {W::parachute, 8}, {W::teleport, 8}, {W::scales, 8},
+            {W::superbanana, 9}, {W::holy, 9}, {W::flamethrower, 9}, {W::sanctuary, 9}, {W::magicbullet, 9},
+            {W::molotov, 10}, {W::gascanister, 10},
+            {W::oldwoman, 11}, {W::donkey, 11}, {W::nuclear, 11}, {W::armageddon, 11},
+            {W::skip, 12}, {W::surrender, 12}, {W::selectworm, 12}, {W::burst, 12},
+            {W::jetpack, panel_utility}, {W::lowgravity, panel_utility}, {W::fastwalk, panel_utility},
+            {W::laser, panel_utility}, {W::invisible, panel_utility}};
+        std::vector<std::pair<int, std::vector<int>>> rows;
+        const int count = selectable_weapons(rules);
+        for (const auto& [weapon, row] : order) {
+            const int slot = weapon_slot(weapon);
+            if (slot >= count || selectable_weapon(rules, slot) != weapon) continue;  // not in these rules
+            if (rows.empty() || rows.back().first != row) rows.push_back({row, {}});
+            rows.back().second.push_back(slot);
+        }
+        return rows;
+    }
+    // Top left corner of the panel for `rows` weapon rows (one more row below holds the name).
+    static std::pair<int, int> panel_origin(std::size_t rows) {
+        return {screen_width - 12 - (panel_columns + 1) * panel_cell, screen_height - 25 - static_cast<int>(rows + 1) * panel_cell};
+    }
+    int panel_slot_at(int x, int y) const {  // the weapon under the pointer, or -1
+        const auto rows = panel_rows(visible_match().config().rules_version);
+        const auto [left, top] = panel_origin(rows.size());
+        if (x < left + panel_cell || y < top) return -1;
+        const std::size_t row = static_cast<std::size_t>((y - top) / panel_cell), column = static_cast<std::size_t>((x - left) / panel_cell - 1);
+        return row < rows.size() && column < rows[row].second.size() ? rows[row].second[column] : -1;
+    }
+    void move_in_panel(int dx, int dy) {
+        const auto rows = panel_rows(visible_match().config().rules_version);
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            const auto& slots = rows[r].second;
+            const auto found = std::find(slots.begin(), slots.end(), arsenal_sel_);
+            if (found == slots.end()) continue;
+            const int size = static_cast<int>(slots.size()), total = static_cast<int>(rows.size());
+            const int column = static_cast<int>(found - slots.begin());
+            if (dx) arsenal_sel_ = slots[static_cast<std::size_t>(((column + dx) % size + size) % size)];
+            if (dy) {
+                const auto& next = rows[static_cast<std::size_t>(((static_cast<int>(r) + dy) % total + total) % total)].second;
+                arsenal_sel_ = next[static_cast<std::size_t>(std::min(column, static_cast<int>(next.size()) - 1))];
+            }
+            return;
+        }
+    }
+    void select_row(int key_row) {  // F1..F12: the next weapon of that row, from the one already chosen
+        const auto& match = visible_match();
+        const int count = selectable_weapons(match.config().rules_version);
+        const int chosen = (weapon_slot(match.weapon()) + weapon_queue_) % count;
+        for (const auto& [row, slots] : panel_rows(match.config().rules_version)) {
+            if (row != key_row) continue;
+            const auto found = std::find(slots.begin(), slots.end(), chosen);
+            const std::size_t next = found == slots.end() ? 0 : (static_cast<std::size_t>(found - slots.begin()) + 1) % slots.size();
+            choose_weapon(slots[next]);
+        }
     }
 
     void draw_arsenal(const Match& match) {
-        const int count = selectable_weapons(match.config().rules_version);
-        const int rows = (count + arsenal_columns - 1) / arsenal_columns;
-        const int panel_x = screen_width / 2 - (arsenal_columns * arsenal_cell_w) / 2 - 6;
-        rect(frame_, white_, panel_x - 1, offset_y + 41, arsenal_columns * arsenal_cell_w + 14, rows * 30 + 62);
-        rect(frame_, palette_.panel, panel_x, offset_y + 42, arsenal_columns * arsenal_cell_w + 12, rows * 30 + 60);
-        for (int i = 0; i < count; ++i) {
-            int x, y, w, h;
-            arsenal_cell(i, x, y, w, h);
-            const auto info = weapon_info(selectable_weapon(match.config().rules_version, i));
-            rect(frame_, i == arsenal_sel_ ? palette_.accent : palette_.rock, x + 1, y + 1, w - 2, h - 2);
-            rect(frame_, i == arsenal_sel_ ? palette_.soil : palette_.panel, x + 2, y + 2, w - 4, h - 4);
-            if (weapon_slot(match.weapon()) == i) rect(frame_, palette_.accent, x + 2, y + 2, 3, h - 4);
-            std::string label = info.name;
-            if (label.size() > 15) label.resize(15);
-            text(i == arsenal_sel_ ? palette_.accent : palette_.text, x + 8, y + 19, label);
+        const auto rows = panel_rows(match.config().rules_version);
+        const auto [left, top] = panel_origin(rows.size());
+        const int width = (panel_columns + 1) * panel_cell;
+        const int height = static_cast<int>(rows.size() + 1) * panel_cell;
+        rect(frame_, grey_, left - 1, top - 1, width + 2, height + 2);
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            const int y = top + static_cast<int>(r) * panel_cell;
+            for (int c = 0; c <= panel_columns; ++c) rect(frame_, black_, left + c * panel_cell, y, panel_cell - 1, panel_cell - 1);
+            if (rows[r].first != panel_utility) text(grey_, left + 3, y + 12, "F" + std::to_string(rows[r].first));
+            for (std::size_t c = 0; c < rows[r].second.size(); ++c) {
+                const int slot = rows[r].second[c], x = left + static_cast<int>(c + 1) * panel_cell;
+                const auto weapon = selectable_weapon(match.config().rules_version, slot);
+                const auto& icon = full_icon_[static_cast<int>(weapon)];
+                if (!icon.empty()) draw_full(icon.front(), x + panel_cell / 2, y + panel_cell / 2, 1.0);
+                else text(white_, x + 3, y + 18, std::string(weapon_name(weapon)).substr(0, 3));
+                if (slot == arsenal_sel_) {
+                    XSetForeground(display_, gc_, slot == weapon_slot(match.weapon()) ? white_ : palette_.accent);
+                    XDrawRectangle(display_, frame_, gc_, x, y, panel_cell - 2, panel_cell - 2);
+                }
+            }
         }
-        const auto selected = weapon_info(selectable_weapon(match.config().rules_version, arsenal_sel_));
-        text(palette_.accent, panel_x + 10, offset_y + 62 + rows * 30 + 16, selected.name);
-        text(palette_.muted, panel_x + 10, offset_y + 62 + rows * 30 + 34, selected.note);
+        const int y = top + static_cast<int>(rows.size()) * panel_cell;
+        rect(frame_, black_, left, y, width - 1, panel_cell - 1);
+        const std::string name = weapon_name(selectable_weapon(match.config().rules_version, arsenal_sel_));
+        text(white_, left + width / 2 - static_cast<int>(name.size()) * 3, y + 18, name);
     }
 
     void arsenal_click(int x, int y) {
-        const int count = selectable_weapons(visible_match().config().rules_version);
-        for (int i = 0; i < count; ++i) {
-            int cx, cy, w, h;
-            arsenal_cell(i, cx, cy, w, h);
-            if (x >= cx && x < cx + w && y >= cy && y < cy + h) { arsenal_sel_ = i; choose_weapon(i); return; }
-        }
+        const int slot = panel_slot_at(x, y);
+        if (slot >= 0) { arsenal_sel_ = slot; choose_weapon(slot); return; }
         arsenal_open_ = false;
     }
 
@@ -1446,6 +1523,10 @@ private:
                 mouse_x_ = event.xmotion.x;
                 mouse_y_ = event.xmotion.y;
                 if (in_menu_) menu_pointer(event.xmotion.x, event.xmotion.y, false);
+                else if (arsenal_open_) {
+                    const int slot = panel_slot_at(mouse_x_, mouse_y_);
+                    if (slot >= 0) arsenal_sel_ = slot;
+                }
             } else if (event.type == ButtonPress && event.xbutton.button == Button1) {
                 mouse_x_ = event.xbutton.x;
                 mouse_y_ = event.xbutton.y;
@@ -1519,7 +1600,7 @@ private:
     bool external_music_ = false;
     std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
-    std::vector<FullSprite> full_shot_[80], full_crosshair_[6];
+    std::vector<FullSprite> full_shot_[80], full_crosshair_[6], full_icon_[80];
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)

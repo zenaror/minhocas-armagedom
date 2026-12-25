@@ -55,6 +55,11 @@ proporção da versão de referência nessa resolução: a arte do jogo aparece 
 tamanho original e a câmera acompanha a unidade ativa ou o projétil, chegando
 a 256 pixels acima do topo do mapa. `--zoom 1` mostra o mundo inteiro.
 
+O painel de armas (botão direito ou `A`) segue o da versão de referência: linhas
+F1 a F12 mais a linha dos utilitários, no canto inferior direito. F1 a F12 passam
+à próxima arma da linha, pela mesma troca de arma gravada nos replays; a ordem de
+seleção (`W`) não muda.
+
 ## Organização
 
 - `src/controls.*` e `src/camera.*`: mapeamento portátil de controles e câmera;
@@ -206,6 +211,7 @@ redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada 
   arquivo: `gfx.unit_bank` (repouso), `gfx.walk_bank`, `gfx.jump_bank`, `gfx.fall_bank`, `gfx.blast_bank`,
   `gfx.smoke_bank` (bolas de fumaça sobre as explosões);
 - `gfx.crosshair_bank` — primeira das seis miras coloridas, uma por equipe;
+- `gfx.icon.<arma>` — figura da arma no painel (`lo\bazooka.img`);
 - `gfx.shot.<arma>` — banco do projétil, pelo nome da arma em minúsculas com `_` (ex.: `gfx.shot.mortar`);
 - `gfx.hold.<arma>` — pose mirando a arma: 32 quadros, de apontar para baixo até apontar para cima;
 - `image.soil` — textura repetida sobre o solo; `image.background`, `image.sprites`, `sound.*`, `music.ingame` como antes.

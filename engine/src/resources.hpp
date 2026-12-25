@@ -60,6 +60,7 @@ struct ResourceManifest {
     std::string gfx_unit_bank;                     // idle unit
     std::map<std::string, std::string> gfx_holds;  // unit aiming that weapon: frames from straight down to straight up
     std::map<std::string, std::string> gfx_shots;  // weapon projectile (weapon name, lower case, _)
+    std::map<std::string, std::string> gfx_icons;  // `gfx.icon.<weapon>`: picture name in the container, for the weapon panel
     std::string gfx_walk_bank, gfx_jump_bank, gfx_fall_bank;
     std::string level_back;    // `image.level_back`: a level container whose first sprite bank is the play-field backdrop
     std::string gfx_barrel_bank, gfx_mine_bank, gfx_mine_on_bank;  // map objects
@@ -85,6 +86,7 @@ struct ResourcePack {
     std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
+    std::map<std::string, Image> icons;                     // by weapon key
     std::vector<Image> walk_frames, jump_frames, fall_frames;
     std::vector<Image> barrel_frames, mine_frames, mine_on_frames;
     std::vector<Image> arrow_frames[6], crosshair_frames[6];
