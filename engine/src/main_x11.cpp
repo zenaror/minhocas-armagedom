@@ -300,6 +300,17 @@ private:
         XFillArc(display_, frame_, gc_, x - radius, y - radius, radius * 2, radius * 2, 0, 360 * 64);
     }
 
+    // Menu rows have a fixed width: a description that does not fit ends with "..." inside the row.
+    std::string fit_row_text(std::string message, int max_px) const {
+        if (!menu_font_) return message;
+        const auto width = [&](const std::string& s) {
+            return XTextWidth(menu_font_, s.c_str(), static_cast<int>(s.size()));
+        };
+        if (width(message) <= max_px) return message;
+        while (message.size() > 3 && width(message + "...") > max_px) message.pop_back();
+        return message + "...";
+    }
+
     void text(unsigned long color, int x, int y, const std::string& message) {
         XSetForeground(display_, gc_, color);
         XDrawString(display_, frame_, gc_, x, y, message.c_str(), static_cast<int>(message.size()));
@@ -647,10 +658,10 @@ private:
             text(selected ? palette_.accent : palette_.text, label_x, y + 29, entries[i].label);
             if (entries[i].adjustable) {
                 text(palette_.muted, menu_left + menu_width - 300, y + 29, "<");
-                text(palette_.text, menu_left + menu_width - 272, y + 29, entries[i].detail);
+                text(palette_.text, menu_left + menu_width - 272, y + 29, fit_row_text(entries[i].detail, menu_width - 272 - 12));
                 text(palette_.muted, menu_left + menu_width - 35, y + 29, ">");
             } else {
-                text(palette_.muted, menu_left + 282, y + 29, entries[i].detail);
+                text(palette_.muted, menu_left + 282, y + 29, fit_row_text(entries[i].detail, menu_width - 282 - 4));
             }
         }
         text(palette_.muted, menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
@@ -1587,6 +1598,9 @@ int main(int argc, char** argv) {
                 if (automatic) break;
             }
         }
+        if (resource_root.empty() && use_local_game)
+            std::cerr << "game files not found: showing the engine's own art (set ARTILLERY_GAME_DIR, "
+                         "or pass --resources ROOT --manifest FILE)\n";
         ResourcePack resources;
         if (!resource_root.empty()) {
             try {

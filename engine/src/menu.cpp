@@ -34,14 +34,14 @@ constexpr ChallengeSpec challenge_specs[] = {
     {"Last chance", "One target / two turns / islands", 307, Arena::islands, 2, 1, 0},
 };
 constexpr ChallengeSpec locked_specs[] = {
-    {"Bazooka only", "Three targets / seven turns / hills / one weapon", 401, Arena::rolling, 7, 3,
+    {"Bazooka only", "3 targets / 7 turns / hills / 1 weapon", 401, Arena::rolling, 7, 3,
      static_cast<int>(Weapon::charge) + 1},
-    {"Mortar rain", "Two targets / six turns / basin / one weapon", 433, Arena::basin, 6, 2,
+    {"Mortar rain", "2 targets / 6 turns / basin / 1 weapon", 433, Arena::basin, 6, 2,
      static_cast<int>(Weapon::mortar) + 1},
 };
 constexpr ChallengeSpec clean_specs[] = {
-    {"Clean run", "Two targets / six turns / hills / no damage taken", 521, Arena::rolling, 6, 2, 0, 1},
-    {"Careful caverns", "Two targets / seven turns / caverns / no damage taken", 557, Arena::caverns, 7, 2, 0, 1},
+    {"Clean run", "2 targets / 6 turns / hills / no damage", 521, Arena::rolling, 6, 2, 0, 1},
+    {"Careful caverns", "2 targets / 7 turns / caverns / no damage", 557, Arena::caverns, 7, 2, 0, 1},
 };
 constexpr ChallengeSpec escort_specs[] = {
     {"Escort duty", "Two targets / eight turns / islands / guard unit 1", 611, Arena::islands, 8, 3, 0, 2},
