@@ -3,6 +3,7 @@
 
 #include "missions.hpp"
 #include "resources.hpp"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,4 +23,6 @@ struct MissionEntry {
 // The installation's missions in campaign order, then its trainings; those that cannot be read are left out.
 std::vector<MissionEntry> load_pc_missions(const std::string& root);
 Image load_pc_picture(const std::string& file);
+// The lines of a team's speech bank (DATA/User/Speech/<bank>, English when there is none), by name in capitals.
+std::map<std::string, std::vector<std::int16_t>> load_pc_speech(const std::string& data_root, const std::string& bank);
 }

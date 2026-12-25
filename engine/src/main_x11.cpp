@@ -205,6 +205,8 @@ public:
     }
 
     bool ready() const { return display_ != nullptr; }
+    // Where the installation keeps its speech banks (its DATA folder).
+    void set_speech_root(std::string root) { speech_root_ = std::move(root); }
     // The installation's missions, and whether all of them may be chosen from the start.
     void set_missions(std::vector<MissionEntry> missions, bool unlocked) {
         missions_ = std::move(missions);
@@ -1014,12 +1016,102 @@ private:
             cue_step_tick_ = match.tick();
         }
         cue_last_x_ = x;
+        play_speech(match);
         const int second = (match.turn_ticks() + 59) / 60;
         if (cue_tick_ >= 0 && match.config().mode != MatchMode::practice && match.phase() == Phase::aiming && second <= 5 &&
             second != cue_last_second_) {
             audio_.play_cue(cue_tick_, static_cast<int>(x));
             cue_last_second_ = second;
         }
+    }
+
+    // The teams' voices. Only reactions to what the simulation shows; one line at a time, the more urgent wins.
+    void play_speech(const Match& match) {
+        if (speech_root_.empty()) return;
+        if (speech_match_ != match_serial_) {
+            speech_match_ = match_serial_;
+            voice_until_ = 0;
+            blood_ = false;
+            speech_turn_ = -1;
+            bank_of_.clear();
+            for (int team = 0; team < match.config().teams; ++team) {
+                const std::string wanted = team_name(match, team);
+                std::string bank;
+                for (const auto& roster : rosters_)
+                    if (roster.name == wanted) bank = roster.speech_bank;
+                bank_of_.push_back(bank);
+                if (voices_.count(bank)) continue;
+                auto& cues = voices_[bank];
+                for (auto& [name, samples] : load_pc_speech(speech_root_, bank)) {
+                    const int length = static_cast<int>(samples.size() / audio_frames_per_tick) + 1;
+                    try {
+                        cues[name] = {audio_.add_cue(std::move(samples)), length};
+                    } catch (const std::exception&) {
+                        break;  // no room for more lines
+                    }
+                }
+            }
+        }
+        const std::uint64_t tick = match.tick();
+        const auto say = [&](int team, int urgency, std::initializer_list<const char*> choices, double x) {
+            if (team < 0 || team >= static_cast<int>(bank_of_.size())) return;
+            if (tick < voice_until_ && urgency <= voice_urgency_) return;
+            const auto found = voices_.find(bank_of_[static_cast<std::size_t>(team)]);
+            if (found == voices_.end()) return;
+            const char* line = *(choices.begin() + (tick / 7 + static_cast<std::uint64_t>(team)) % choices.size());
+            const auto cue = found->second.find(line);
+            if (cue == found->second.end()) return;
+            audio_.play_cue(cue->second.first, static_cast<int>(x));
+            voice_until_ = tick + static_cast<std::uint64_t>(cue->second.second);
+            voice_urgency_ = urgency;
+        };
+        const auto& unit = match.units()[match.active_unit()];
+        const long turn = static_cast<long>(match.turns_taken()) * 64 + static_cast<long>(match.active_unit());
+        if (turn != speech_turn_ && match.phase() == Phase::aiming) {
+            speech_turn_ = turn;
+            say(match.active_team(), 1, {"YESSIR", "HELLO", "ORDERS"}, unit.position.x);
+        }
+        for (const auto& event : match.events()) {
+            const double x = event.position.x;
+            switch (event.kind) {
+            case EventKind::launch:
+                if (event.weapon == Weapon::airstrike || event.weapon == Weapon::napalm || event.weapon == Weapon::mailstrike ||
+                    event.weapon == Weapon::minestrike)
+                    say(match.active_team(), 2, {"INCOMING", "TAKECOVER"}, x);
+                else if (event.weapon == Weapon::charge || event.weapon == Weapon::cluster || event.weapon == Weapon::banana ||
+                         event.weapon == Weapon::holy)
+                    say(match.active_team(), 2, {"GRENADE", "WATCHTHIS"}, x);
+                else if (event.weapon == Weapon::dynamite)
+                    say(match.active_team(), 2, {"RUNAWAY", "LAUGH"}, x);
+                else if (event.weapon == Weapon::shell || event.weapon == Weapon::missile || event.weapon == Weapon::mortar)
+                    say(match.active_team(), 2, {"FIRE", "WATCHTHIS", "FIRE"}, x);
+                else if (event.weapon == Weapon::firepunch) say(match.active_team(), 2, {"FIREBALL"}, x);
+                else if (event.weapon == Weapon::dragonball) say(match.active_team(), 2, {"DRAGONPUNCH"}, x);
+                else if (event.weapon == Weapon::kamikaze) say(match.active_team(), 2, {"KAMIKAZE"}, x);
+                break;
+            case EventKind::damage:
+                if (event.team == match.active_team()) {
+                    say(event.team, 3, {"OOPS", "BUMMER", "STUPID"}, x);
+                } else if (!blood_) {
+                    blood_ = true;
+                    say(match.active_team(), 4, {"FIRSTBLOOD"}, x);
+                } else if (match.friendly(event.team, match.active_team())) {
+                    say(event.team, 3, {"TRAITOR"}, x);
+                } else {
+                    say(event.team, 3, {"OUCH", "OW1", "OW2", "OW3", "OOFF1", "REVENGE", "YOULLREGRETTHAT"}, x);
+                }
+                break;
+            case EventKind::lost_unit:
+                say(event.team, 5, {"BYEBYE", "OHDEAR", "NOOO", "UH-OH"}, x);
+                break;
+            case EventKind::jump: say(event.team, 0, {"JUMP1", "JUMP2"}, x); break;
+            case EventKind::match_finished:
+                if (match.winner() >= 0) say(match.winner(), 6, {"VICTORY", "PERFECT", "EXCELLENT"}, unit.position.x);
+                break;
+            default: break;
+            }
+        }
+        if (match.last_pickup().tick == tick && tick) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
     }
 
     // With the game's team file, players are its "N-UP" teams and the computer its "CPU N" ones.
@@ -2137,6 +2229,14 @@ private:
     bool library_playback_ = false;
     std::optional<std::size_t> campaign_mission_;
     std::vector<MissionEntry> missions_;
+    std::string speech_root_;
+    std::map<std::string, std::map<std::string, std::pair<int, int>>> voices_;  // bank, line: cue and ticks
+    std::vector<std::string> bank_of_;  // by team
+    unsigned speech_match_ = ~0u;
+    std::uint64_t voice_until_ = 0;
+    int voice_urgency_ = 0;
+    long speech_turn_ = -1;
+    bool blood_ = false;
     std::optional<std::size_t> mission_;
     std::size_t missions_won_ = 0, campaign_size_ = 0;
     std::map<int, int> records_;  // by training number
@@ -2375,6 +2475,7 @@ int main(int argc, char** argv) {
         if (!resource_root.empty()) {
             std::filesystem::path data(resource_root);
             if (std::filesystem::is_directory(data / "DATA")) data /= "DATA";
+            desktop.set_speech_root(data.string());
             desktop.set_missions(load_pc_missions(data.string()), unlock_missions);
         }
         if (mission_number || training_number) {

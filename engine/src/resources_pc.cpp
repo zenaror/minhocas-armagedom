@@ -66,6 +66,27 @@ std::string read_text(const std::filesystem::path& file, std::uintmax_t limit) {
 }
 }
 
+std::map<std::string, std::vector<std::int16_t>> load_pc_speech(const std::string& data_root, const std::string& bank) {
+    namespace fs = std::filesystem;
+    const fs::path banks = find_file(find_file(fs::path(data_root), "User"), "Speech");
+    fs::path directory = bank.empty() ? fs::path() : find_file(banks, bank);
+    if (directory.empty()) directory = find_file(banks, "English");
+    std::map<std::string, std::vector<std::int16_t>> lines;
+    std::error_code ignored;
+    for (fs::directory_iterator it(directory, ignored), end; !ignored && it != end; it.increment(ignored)) {
+        if (lower_case(it->path().extension().string()) != ".wav" || !it->is_regular_file(ignored) ||
+            it->file_size(ignored) > (2u << 20)) continue;
+        std::string name = it->path().stem().string();
+        for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        std::ifstream in(it->path(), std::ios::binary);
+        try {
+            lines[name] = decode_wave_effect(in);
+        } catch (const std::exception&) {  // an unreadable line stays silent
+        }
+    }
+    return lines;
+}
+
 Image load_pc_picture(const std::string& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + file);
