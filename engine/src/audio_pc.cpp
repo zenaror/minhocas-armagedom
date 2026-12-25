@@ -96,6 +96,8 @@ PcAudio::PcAudio(bool requested) {
     if (!requested) return;
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
     auto device = std::make_unique<Device>();
+    // The program's window is not SDL's, so SDL must not take over Ctrl+C and termination: nobody reads its events.
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     device->initialized = SDL_InitSubSystem(SDL_INIT_AUDIO);
     if (device->initialized) {
         SDL_AudioSpec spec{};
