@@ -36,12 +36,14 @@
 using namespace artillery;
 
 namespace {
-// Worm pictures are drawn at GOG's pixel size: the idle sprite is 22x27 opaque px there (frame 42x43), and
-// its label is about 36 px wide, so the worm reads at about 0.6 of the label. The old 0.62 shrink made it 14x17.
-constexpr double unit_picture_scale = 1.0;
+// The window is 960x540 like the reference capture. The simulation's world is 960x540 units at half the reference's
+// scale, so a match is drawn at two picture pixels per unit (`zoom`) and the camera follows the action; the
+// reference's own pictures then appear at their original pixel size. Presentation only: the simulation is untouched.
 constexpr int screen_width = world_width;
 constexpr int screen_height = world_height;   // no text strip above the map: the picture is the playfield, like the reference
 constexpr int offset_y = 0;
+constexpr double ground_depth = 9.0;  // world units from a unit's position down to the ground it stands on
+constexpr int sky_above = 128;        // how far above the map the camera may look (256 reference pixels)
 constexpr double pi = 3.14159265358979323846;
 constexpr std::size_t menu_visible = 7;  // rows that fit above the footer; longer pages scroll with the focus
 constexpr int menu_left = 120, menu_top = 148, menu_width = 720, menu_row = 52;
@@ -54,9 +56,9 @@ struct Palette {
 
 class Desktop {
 public:
-    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir, std::vector<std::uint8_t> custom_map = {})
+    Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir, std::vector<std::uint8_t> custom_map, int zoom)
         : config_(custom_map.empty() ? config : [&] { config.arena = Arena::custom; return config; }()),
-          custom_map_(std::move(custom_map)), match_(make_match()), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
+          zoom_(std::clamp(zoom, 1, 4)), custom_map_(std::move(custom_map)), match_(make_match()), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
           menu_(static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())),
           menu_enabled_(menu_enabled), in_menu_(menu_enabled), session_dir_(std::move(session_dir)) {
         for (std::size_t i = 0; i < resources.sounds.size(); ++i) {
@@ -121,44 +123,43 @@ public:
         title_font_ = XLoadQueryFont(display_, "12x24");
         const auto depth = DefaultDepth(display_, screen);
         frame_ = XCreatePixmap(display_, window_, screen_width, screen_height, depth);
-        scene_ = XCreatePixmap(display_, window_, world_width, world_height, depth);
+        scene_ = XCreatePixmap(display_, window_, world_width * zoom_, world_height * zoom_, depth);
         palette_ = {color("#182b43"), color("#7fadc4"), color("#426957"), color("#243a3e"),
                     color("#9abc81"), color("#315976"), color("#10202f"), color("#f2f0e9"),
                     color("#a9c1cb"), color("#f4ce7c"),
                     {color("#ffc660"), color("#83c9ed"), color("#e7827a"),
                      color("#a2d694"), color("#c6a1ef"), color("#e5a2ce")}};
         shades_ = {color("#b27a2c"), color("#3f84a8"), color("#a8443d"), color("#5d9a4e"), color("#7c5ab0"), color("#a95b8c")};
-        black_ = color("#000000"); white_ = color("#f4f4f4"); red_ = color("#d83a3a");
+        black_ = color("#000000"); white_ = color("#f4f4f4"); red_ = color("#d83a3a"); grey_ = color("#9c9c9c");
+        // The reference's team colours, in team order, as read from its labels.
+        team_colors_ = {color("#ff8080"), color("#9c9cff"), color("#80ff80"), color("#ffff80"), color("#ff80ff"), color("#80ffff")};
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
-            prepare_full_sprites(resources.unit_frames, resources.blast_frames, resources.walk_frames, resources.air_frames);
+            prepare_full_sprites(resources);
         for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 74, 46));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
-        for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 0.62, false));
+        for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 1.0, false));
         for (int c = 0; c < 3; ++c)
-            if (!resources.cloud_frames[c].empty()) full_cloud_[c].push_back(make_full(resources.cloud_frames[c].front(), 0.5, false));
+            if (!resources.cloud_frames[c].empty()) full_cloud_[c].push_back(make_full(resources.cloud_frames[c].front(), 1.0, false));
         for (int t = 0; t < 6; ++t)
             if (resources.flags[t]) full_flag_[t].push_back(make_full(*resources.flags[t], std::min(1.0, 18.0 / resources.flags[t]->width), false));
-        for (int t = 0; t < 6; ++t)
-            for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 0.62, false));
-        for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 0.62, false));
-        for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 0.62, false));
-        if (resources.soil) prepare_soil(*resources.soil);
-        if (resources.grass) grass_tile_ = make_tile(*resources.grass);
-        if (resources.grass_under) under_tile_ = make_tile(*resources.grass_under);
+        for (int t = 0; t < 6; ++t) {
+            for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 1.0, false));
+            for (const auto& frame : resources.crosshair_frames[t]) full_crosshair_[t].push_back(make_full(frame, 1.0, false));
+        }
+        for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
+        if (resources.soil) soil_ = texture(*resources.soil);
+        if (resources.grass) grass_ = texture(*resources.grass);
+        if (resources.grass_under) under_ = texture(*resources.grass_under);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
-        for (int facing = 0; facing < 2; ++facing)
-            for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
         XMapWindow(display_, window_);
     }
 
     ~Desktop() {
         if (!display_) return;
-        if (background_) XFreePixmap(display_, background_);
-        if (soil_tile_) XFreePixmap(display_, soil_tile_);
-        if (grass_tile_) XFreePixmap(display_, grass_tile_);
-        if (under_tile_) XFreePixmap(display_, under_tile_);
+        if (scene_image_) XDestroyImage(scene_image_);
         if (verify_) XFreePixmap(display_, verify_);
         XFreePixmap(display_, scene_);
         XFreePixmap(display_, frame_);
@@ -171,13 +172,6 @@ public:
     }
 
     bool ready() const { return display_ != nullptr; }
-    // The visible part of the world in a match; smaller than the world pans.
-    void set_view(int width, int height) {
-        view_width_ = std::clamp(width, 160, world_width);
-        view_height_ = std::clamp(height, 120, world_height);
-        camera_.resize(view_width_, view_height_);
-        camera_.snap();
-    }
     int run(int frame_limit) {
         using clock = std::chrono::steady_clock;
         auto previous = clock::now();
@@ -209,10 +203,9 @@ public:
                 air_target_pending_ = false;
                 if (!in_menu_ && !player_ && visible_match().phase() == Phase::projectile &&
                     weapon_steered(visible_match().weapon()) && visible_match().config().rules_version >= 8) {
-                    const int view_left = (screen_width - view_width_) / 2;  // steer toward the pointer
-                    tick_input.has_target = true;
-                    tick_input.target_x = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
-                    tick_input.target_y = mouse_y_ - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                    tick_input.has_target = true;  // steer toward the pointer
+                    tick_input.target_x = world_under_x(mouse_x_);
+                    tick_input.target_y = world_under_y(mouse_y_);
                 }
                 if (in_menu_) {
                     audio_.tick({});
@@ -242,7 +235,7 @@ public:
         std::cout << " audio=" << (audio_.enabled() ? "on" : "off")
                   << " blocks=" << audio_.blocks() << " drops=" << audio_.drops()
                   << " external_sounds=" << external_sounds_ << " external_music=" << external_music_ << " external_sprites=" << external_sprites_ << " music_underruns=" << audio_.music_underruns()
-                  << " external_background=" << (background_ != 0)
+                  << " external_background=" << !background_pixels_.empty()
                   << " scene_refreshes=" << scene_refreshes_ << " scene_pixels=" << scene_pixels_;
         if (verify_scene_) std::cout << " scene_mismatch_rows=" << scene_mismatch_rows_;
         std::cout << '\n';
@@ -330,6 +323,29 @@ private:
     // mirrored by facing, stored as per-colour runs (render only; the simulation never sees them).
     struct ColorRuns { unsigned long color; std::vector<XRectangle> rects; };
     struct FullSprite { int width = 0, height = 0; std::vector<ColorRuns> groups; };
+    struct Texture {
+        unsigned width = 0, height = 0;
+        std::vector<unsigned long> pixels;
+        std::vector<std::uint8_t> opaque;
+        bool empty() const { return pixels.empty(); }
+    };
+    unsigned long packed_pixel(const Pixel& p) const {
+        const Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
+        return visual_channel(p.red, visual->red_mask) | visual_channel(p.green, visual->green_mask) |
+               visual_channel(p.blue, visual->blue_mask);
+    }
+    Texture texture(const Image& source) const {
+        Texture out;
+        out.width = source.width;
+        out.height = source.height;
+        out.pixels.reserve(source.pixels.size());
+        out.opaque.reserve(source.pixels.size());
+        for (const auto& p : source.pixels) {
+            out.pixels.push_back(packed_pixel(p));
+            out.opaque.push_back(p.alpha >= 128);
+        }
+        return out;
+    }
     FullSprite make_full(const Image& source, double factor, bool mirror) {
         Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
         FullSprite out;
@@ -363,28 +379,21 @@ private:
         return out;
     }
 
-    void prepare_full_sprites(const std::vector<Image>& units, const std::vector<Image>& blasts,
-                              const std::vector<Image>& walk, const std::vector<Image>& air) {
+    // The stored unit pictures look left: index 1 is the mirrored set for units facing right.
+    void prepare_full_sprites(const ResourcePack& resources) {
         Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
         if (!(visual->red_mask && visual->green_mask && visual->blue_mask))
             throw std::runtime_error("external images require a TrueColor X11 visual");
-        if (!units.empty()) {
-            for (int facing = 0; facing < 2; ++facing)
-                for (int blink = 0; blink < 2; ++blink)
-                    full_unit_[facing][blink] =
-                        make_full(units[std::min<std::size_t>(static_cast<std::size_t>(blink), units.size() - 1)], unit_picture_scale, facing > 0);
-            full_unit_ready_ = true;
-        }
-        for (const auto& frame : blasts) full_blast_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.blast_frames) full_blast_.push_back(make_full(frame, 1.0, false));
         for (int facing = 0; facing < 2; ++facing) {
-            for (const auto& frame : walk) full_walk_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
-            for (const auto& frame : air) full_air_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
+            for (const auto& frame : resources.unit_frames) full_idle_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& frame : resources.walk_frames) full_walk_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& frame : resources.jump_frames) full_jump_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& frame : resources.fall_frames) full_fall_[facing].push_back(make_full(frame, 1.0, facing > 0));
         }
-        if (!units.empty() || !blasts.empty()) external_sprites_ = true;
+        external_sprites_ = true;
     }
 
-    // Optional terrain texture (render only): the picture becomes a tile that fills soil regions.
-    void prepare_soil(const Image& source) { soil_tile_ = make_tile(source); }
     // Nearest-neighbour reduction used for the small menu pictures.
     static Image scaled_copy(const Image& source, unsigned width, unsigned height) {
         Image out;
@@ -427,7 +436,7 @@ private:
             if (found == shots.end()) continue;
             for (int facing = 0; facing < (mirrored ? 2 : 1); ++facing)
                 for (const auto& frame : found->second)
-                    (mirrored ? out[w] : out[w]).push_back(make_full(frame, 0.62, mirrored && facing == 1));
+                    out[w].push_back(make_full(frame, 1.0, mirrored && facing == 1));
             external_sprites_ = true;
         }
     }
@@ -447,46 +456,28 @@ private:
         }
     }
 
-    void full_unit(int facing, int blink, int x, int y) { draw_full(full_unit_[facing > 0][blink ? 1 : 0], x, y, 1.0); }
-
+    // The backdrop is kept client side at picture resolution: the terrain is composed over it pixel by pixel.
     void prepare_background(const Image& source, BackgroundMode mode) {
-        const int screen = DefaultScreen(display_);
-        const auto depth = DefaultDepth(display_, screen);
-        Visual* visual = DefaultVisual(display_, screen);
+        Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
         if (!(visual->red_mask && visual->green_mask && visual->blue_mask))
             throw std::runtime_error("external images require a TrueColor X11 visual");
-        XImage* image = XCreateImage(display_, visual, depth, ZPixmap, 0, nullptr,
-                                     world_width, world_height, 32, 0);
-        if (!image) throw std::runtime_error("cannot create X11 background image");
-        image->data = static_cast<char*>(std::calloc(world_height, image->bytes_per_line));
-        if (!image->data) {
-            XDestroyImage(image);
-            throw std::runtime_error("cannot allocate X11 background image");
-        }
-        const double scale = std::max(world_width / static_cast<double>(source.width),
-                                      world_height / static_cast<double>(source.height));
-        const double crop_x = (source.width - world_width / scale) / 2;
-        const double crop_y = (source.height - world_height / scale) / 2;
-        for (unsigned y = 0; y < world_height; ++y) {
-            for (unsigned x = 0; x < world_width; ++x) {
-                const auto sx = mode == BackgroundMode::tile ? x % source.width :
+        const int width = world_width * zoom_, height = world_height * zoom_;
+        background_pixels_.resize(static_cast<std::size_t>(width) * height);
+        const double scale = std::max(width / static_cast<double>(source.width), height / static_cast<double>(source.height));
+        const double crop_x = (source.width - width / scale) / 2;
+        const double crop_y = (source.height - height / scale) / 2;
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const auto sx = mode == BackgroundMode::tile ? static_cast<unsigned>(x) % source.width :
                     std::min(source.width - 1, static_cast<unsigned>(std::max(0.0, crop_x + x / scale)));
-                const auto sy = mode == BackgroundMode::tile ? y % source.height :
+                const auto sy = mode == BackgroundMode::tile ? static_cast<unsigned>(y) % source.height :
                     std::min(source.height - 1, static_cast<unsigned>(std::max(0.0, crop_y + y / scale)));
-                const auto pixel = source.pixels[static_cast<std::size_t>(sy) * source.width + sx];
-                const auto packed = visual_channel(pixel.red, visual->red_mask) |
-                                    visual_channel(pixel.green, visual->green_mask) |
-                                    visual_channel(pixel.blue, visual->blue_mask);
-                XPutPixel(image, x, y, packed);
+                background_pixels_[static_cast<std::size_t>(y) * width + x] =
+                    packed_pixel(source.pixels[static_cast<std::size_t>(sy) * source.width + sx]);
             }
         }
-        background_ = XCreatePixmap(display_, window_, world_width, world_height, depth);
-        XPutImage(display_, background_, gc_, image, 0, 0, 0, 0, world_width, world_height);
-        XDestroyImage(image);
     }
 
-    // Paint the world image into dst, limited to r. The terrain is drawn as
-    // runs; "top" cells (open above) get the grass colour.
     // Original colour themes (sky, ground, rock, grass) picked from the map seed.
     void apply_theme(std::uint32_t seed) {
         static const char* themes[4][4] = {{"#182b43", "#426957", "#243a3e", "#9abc81"},   // meadow night
@@ -500,101 +491,120 @@ private:
         palette_.edge = scaled_color(t[2], 0.6);
     }
 
+    // The terrain at picture resolution, for the cells in `cells`: each simulation cell is zoom x zoom pixels, and at
+    // 2x the diagonal steps are rounded (EPX) so edges read like pixel art instead of blocks.
+    void fill_fine(const Terrain& terrain, Rect cells) {
+        const int z = zoom_, width = world_width * z;
+        fine_.resize(static_cast<std::size_t>(width) * world_height * z);
+        const int cx0 = std::max(0, cells.x), cx1 = std::min(world_width, cells.x + cells.w);
+        const int cy0 = std::max(0, cells.y), cy1 = std::min(world_height, cells.y + cells.h);
+        for (int cy = cy0; cy < cy1; ++cy)
+            for (int cx = cx0; cx < cx1; ++cx) {
+                const bool p = terrain.solid(cx, cy);
+                auto* out = &fine_[static_cast<std::size_t>(cy * z) * width + cx * z];
+                if (z != 2) {
+                    for (int y = 0; y < z; ++y)
+                        for (int x = 0; x < z; ++x) out[static_cast<std::size_t>(y) * width + x] = p;
+                    continue;
+                }
+                const bool a = terrain.solid(cx, cy - 1), b = terrain.solid(cx + 1, cy),
+                           c = terrain.solid(cx - 1, cy), d = terrain.solid(cx, cy + 1);
+                out[0] = c == a && c != d && a != b ? a : p;
+                out[1] = a == b && a != c && b != d ? b : p;
+                out[width] = d == c && d != b && c != a ? c : p;
+                out[width + 1] = b == d && b != a && d != c ? d : p;
+            }
+    }
+
+    // Paint the world picture (world size times the zoom) into dst, limited to the world rectangle r.
     void render_scene(Drawable dst, Rect r) {
         const auto& match = visible_match();
         apply_theme(match.config().seed);
-        const int x0 = std::max(0, r.x), x1 = std::min(world_width, r.x + r.w);
-        const int y0 = std::max(0, r.y), y1 = std::min(world_height, r.y + r.h);
+        const int z = zoom_, width = world_width * z, height = world_height * z;
+        const int x0 = std::max(0, r.x) * z, x1 = std::min(world_width, r.x + r.w) * z;
+        const int y0 = std::max(0, r.y) * z, y1 = std::min(world_height, r.y + r.h) * z;
         if (x0 >= x1 || y0 >= y1) return;
-        if (background_) {
-            XCopyArea(display_, background_, dst, gc_, x0, y0, x1 - x0, y1 - y0, x0, y0);
-        } else {
-            rect(dst, palette_.sky, x0, y0, x1 - x0, y1 - y0);
-            for (int i = 0; i < 70; ++i) {
-                const int x = (i * 143 + 73) % world_width;
-                const int y = (i * 89 + 31) % 230;
-                const int size = i % 8 ? 1 : 2;
-                if (x + size > x0 && x < x1 && y + size > y0 && y < y1) {
-                    // clip the star to the repainted region
-                    const int sx = std::max(x, x0), sy = std::max(y, y0);
-                    rect(dst, palette_.star, sx, sy, std::min(x + size, x1) - sx, std::min(y + size, y1) - sy);
-                }
-            }
-        }
         const auto& terrain = match.terrain();
-        const auto& cells = terrain.cells();
-        for (int y = y0; y < y1; ++y) {
-            int x = x0;
-            while (x < x1) {
-                if (!cells[y * world_width + x]) {
-                    ++x;
-                    continue;
-                }
-                const int begin = x;
-                // Exposed surface: a 3 px grass cap on top, a dark outline on undersides and sides; below it the soil
-                // gets soft diagonal bands so large masses do not read as one flat colour.
-                const auto band = [&](int px) { return ((y + px / 28) / 9) % 3; };
-                const int cap_depth = grass_tile_ ? 8 : 3;
-                const auto cap = [&](int px) {
-                    for (int d = 1; d <= cap_depth; ++d) if (!terrain.solid(px, y - d)) return true;
-                    return false;
-                };
-                const int under_depth = under_tile_ ? 8 : 1;
-                const auto rim = [&](int px) {
-                    for (int d = 1; d <= under_depth; ++d) if (!terrain.solid(px, y + d)) return true;
-                    return !terrain.solid(px - 1, y) || !terrain.solid(px + 1, y);
-                };
-                const auto bottom = [&](int px) { int by = y + 1; while (by < y + 9 && terrain.solid(px, by)) ++by; return by; };
-                const int kind0 = cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x));
-                while (++x < x1 && cells[y * world_width + x] &&
-                       (cap(x) ? 1 : (rim(x) ? 2 : 3 + band(x))) == kind0) {}
-                unsigned long fill = palette_.soil;
-                if (kind0 == 1) fill = palette_.grass;
-                else if (kind0 == 2) fill = palette_.edge;
-                else if (y > 455) fill = palette_.rock;
-                else fill = kind0 == 3 ? palette_.soil : (kind0 == 4 ? palette_.soil_dark : palette_.soil_light);
-                if (under_tile_ && kind0 == 2 && bottom(begin) <= y + 8) {
-                    XSetTile(display_, gc_, under_tile_);
-                    XSetFillStyle(display_, gc_, FillTiled);
-                    XSetTSOrigin(display_, gc_, 0, bottom(begin) - 8);
-                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
-                    XSetFillStyle(display_, gc_, FillSolid);
-                } else if (grass_tile_ && kind0 == 1) {
-                    XSetTile(display_, gc_, grass_tile_);
-                    XSetFillStyle(display_, gc_, FillTiled);
-                    XSetTSOrigin(display_, gc_, 0, terrain.surface(begin));
-                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
-                    XSetFillStyle(display_, gc_, FillSolid);
-                } else if (soil_tile_ && kind0 >= 3 && y <= 455) {
-                    XSetTile(display_, gc_, soil_tile_);
-                    XSetFillStyle(display_, gc_, FillTiled);
-                    XSetTSOrigin(display_, gc_, 0, 0);
-                    XFillRectangle(display_, dst, gc_, begin, y, x - begin, 1);
-                    XSetFillStyle(display_, gc_, FillSolid);
+        const int cap_depth = grass_.empty() ? 3 * z : static_cast<int>(grass_.height);
+        const int under_depth = under_.empty() ? z : static_cast<int>(under_.height);
+        const int reach = std::max(cap_depth, under_depth) / z + 2;  // world cells the shading looks beyond r
+        fill_fine(terrain, {r.x - reach, r.y - reach, r.w + 2 * reach, r.h + 2 * reach});
+        const auto solid = [&](int x, int y) {
+            x = std::clamp(x, 0, width - 1);  // the map's side borders are not edges
+            if (y < 0 || y >= height) return false;
+            return fine_[static_cast<std::size_t>(y) * width + x] != 0;
+        };
+        if (!scene_image_) {
+            const int screen = DefaultScreen(display_);
+            scene_image_ = XCreateImage(display_, DefaultVisual(display_, screen), DefaultDepth(display_, screen), ZPixmap,
+                                        0, nullptr, width, height, 32, 0);
+            if (!scene_image_) throw std::runtime_error("cannot create X11 scene image");
+            scene_image_->data = static_cast<char*>(std::calloc(height, scene_image_->bytes_per_line));
+            if (!scene_image_->data) throw std::runtime_error("cannot allocate X11 scene image");
+        }
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x < x1; ++x) {
+                const std::size_t at = static_cast<std::size_t>(y) * width + x;
+                unsigned long pixel;
+                if (!fine_[at]) {
+                    pixel = background_pixels_.empty() ? palette_.sky : background_pixels_[at];
                 } else {
-                    rect(dst, fill, begin, y, x - begin, 1);
+                    int up = 1, down = 1;  // distance to the first open pixel above and below
+                    while (up <= cap_depth && solid(x, y - up)) ++up;
+                    while (down <= under_depth && solid(x, y + down)) ++down;
+                    const auto soil = [&] {
+                        if (!soil_.empty()) return soil_.pixels[(y % soil_.height) * soil_.width + x % soil_.width];
+                        if (y > 455 * z) return palette_.rock;
+                        const int band = ((y / z + x / z / 28) / 9) % 3;  // soft diagonal bands
+                        return band == 0 ? palette_.soil : band == 1 ? palette_.soil_dark : palette_.soil_light;
+                    };
+                    if (up <= cap_depth) {
+                        if (grass_.empty()) pixel = palette_.grass;
+                        else {
+                            const std::size_t from = (up - 1) * grass_.width + x % grass_.width;
+                            pixel = grass_.opaque[from] ? grass_.pixels[from] : soil();
+                        }
+                    } else if (down <= under_depth) {
+                        if (under_.empty()) pixel = palette_.edge;
+                        else {
+                            const std::size_t from = (under_.height - down) * under_.width + x % under_.width;
+                            pixel = under_.opaque[from] ? under_.pixels[from] : soil();
+                        }
+                    } else if (!solid(x - z, y) || !solid(x + z, y)) {
+                        pixel = palette_.edge;
+                    } else {
+                        pixel = soil();
+                    }
+                }
+                XPutPixel(scene_image_, x, y, pixel);
+            }
+        XPutImage(display_, dst, gc_, scene_image_, x0, y0, x0, y0, x1 - x0, y1 - y0);
+        if (background_pixels_.empty())
+            for (int i = 0; i < 70; ++i) {  // own stars, only in the open sky
+                const int x = ((i * 143 + 73) % world_width) * z, y = ((i * 89 + 31) % 230) * z;
+                if (x >= x0 && x < x1 && y >= y0 && y < y1 && !solid(x, y)) rect(dst, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
+            }
+        if (soil_.empty()) {
+            // Seeded scenery for the engine's own art (render only): small crystals and rocks standing on the surface.
+            std::uint32_t prop_state = match.config().seed * 2654435761u + 17u;
+            for (int i = 0; i < 18; ++i) {
+                prop_state = prop_state * 1664525u + 1013904223u;
+                const int px = static_cast<int>((prop_state >> 8) % world_width);
+                prop_state = prop_state * 1664525u + 1013904223u;
+                const int tall = 5 + static_cast<int>((prop_state >> 12) % 9);
+                const bool crystal = (prop_state >> 4) % 2 == 0;
+                const int base = terrain.surface(px);
+                if (base <= 20 || base >= world_height - 14) continue;
+                for (int row = 0; row < tall; ++row) {
+                    const int half = crystal ? (tall - row) / 3 : std::min(row + 1, 4);
+                    const int py = (base - 1 - row) * z;
+                    const int left = std::max(x0, (px - half) * z), right = std::min(x1, (px + half + 1) * z);
+                    if (py < y0 || py >= y1 || left >= right) continue;
+                    rect(dst, crystal ? palette_.star : palette_.rock, left, py, right - left, z);
                 }
             }
         }
-        // Seeded scenery (render only): small crystals and rocks standing on the surface.
-        std::uint32_t prop_state = match.config().seed * 2654435761u + 17u;
-        for (int i = 0; i < 18; ++i) {
-            prop_state = prop_state * 1664525u + 1013904223u;
-            const int px = static_cast<int>((prop_state >> 8) % world_width);
-            prop_state = prop_state * 1664525u + 1013904223u;
-            const int height = 5 + static_cast<int>((prop_state >> 12) % 9);
-            const bool crystal = (prop_state >> 4) % 2 == 0;
-            const int base = terrain.surface(px);
-            if (base <= 20 || base >= world_height - 14) continue;
-            for (int row = 0; row < height; ++row) {
-                const int half = crystal ? (height - row) / 3 : std::min(row + 1, 4);
-                const int py = base - 1 - row;
-                const int left = std::max(x0, px - half), right = std::min(x1, px + half + 1);
-                if (py < y0 || py >= y1 || left >= right) continue;
-                rect(dst, crystal ? palette_.star : palette_.rock, left, py, right - left, 1);
-            }
-        }
-        const int water_top = std::max(y0, world_height - 12);
+        const int water_top = std::max(y0, (world_height - 12) * z);
         if (water_top < y1) rect(dst, palette_.water, x0, water_top, x1 - x0, y1 - water_top);
     }
 
@@ -605,7 +615,7 @@ private:
         Rect area{0, 0, world_width, world_height};
         const Rect dirty = terrain.dirty_rect();
         const bool partial = scene_revision_ != std::numeric_limits<std::uint64_t>::max() && !dirty.empty();
-        if (partial) area = {dirty.x - 4, dirty.y - 4, dirty.w + 8, dirty.h + 8};  // shading looks 3 px around
+        if (partial) area = {dirty.x - 6, dirty.y - 6, dirty.w + 12, dirty.h + 12};  // shading looks a few units around
         render_scene(scene_, area);
         terrain.clear_dirty();
         scene_revision_ = terrain.revision();
@@ -617,15 +627,15 @@ private:
 
     // ARTILLERY_VERIFY_SCENE=1: compare the incremental image with a full repaint.
     void verify_scene() {
-        if (!verify_) verify_ = XCreatePixmap(display_, window_, world_width, world_height,
-                                              DefaultDepth(display_, DefaultScreen(display_)));
+        const unsigned width = world_width * zoom_, height = world_height * zoom_;
+        if (!verify_) verify_ = XCreatePixmap(display_, window_, width, height, DefaultDepth(display_, DefaultScreen(display_)));
         render_scene(verify_, {0, 0, world_width, world_height});
-        XImage* a = XGetImage(display_, scene_, 0, 0, world_width, world_height, AllPlanes, ZPixmap);
-        XImage* b = XGetImage(display_, verify_, 0, 0, world_width, world_height, AllPlanes, ZPixmap);
+        XImage* a = XGetImage(display_, scene_, 0, 0, width, height, AllPlanes, ZPixmap);
+        XImage* b = XGetImage(display_, verify_, 0, 0, width, height, AllPlanes, ZPixmap);
         if (a && b) {
-            for (int y = 0; y < world_height; ++y)
+            for (unsigned y = 0; y < height; ++y)
                 if (std::memcmp(a->data + y * a->bytes_per_line, b->data + y * b->bytes_per_line,
-                                static_cast<std::size_t>(world_width) * (a->bits_per_pixel / 8)) != 0)
+                                static_cast<std::size_t>(width) * (a->bits_per_pixel / 8)) != 0)
                     ++scene_mismatch_rows_;
         }
         if (a) XDestroyImage(a);
@@ -721,20 +731,33 @@ private:
         text(color, x, y, message);
     }
 
+    // One of the small framed boxes over a unit (reference layout: 17 px high, grey border, black fill).
+    void plate(int centre_x, int top, const std::string& message, unsigned long ink) {
+        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
+        const int width = (menu_font_ ? XTextWidth(menu_font_, message.c_str(), static_cast<int>(message.size()))
+                                      : static_cast<int>(message.size()) * 7) + 4;
+        const int left = centre_x - width / 2;
+        rect(frame_, grey_, left, top, width, 17);
+        rect(frame_, black_, left + 1, top + 1, width - 2, 15);
+        text(ink, left + 2, top + 13, message);
+        if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+    }
+
     void draw() {
         if (in_menu_) { draw_menu(); return; }
         const auto& match = visible_match();
         if (scene_revision_ != match.terrain().revision()) refresh_scene();
-        const int view_left = (screen_width - view_width_) / 2;
-        const int cam_x = static_cast<int>(std::lround(camera_.origin().x));
-        const int cam_y = static_cast<int>(std::lround(camera_.origin().y));
-        rect(frame_, palette_.panel, 0, offset_y, screen_width, screen_height - offset_y);
-        XCopyArea(display_, scene_, frame_, gc_, cam_x, cam_y, view_width_, view_height_, view_left, offset_y);
-        XRectangle clip{static_cast<short>(view_left), static_cast<short>(offset_y),
-                        static_cast<unsigned short>(view_width_), static_cast<unsigned short>(view_height_)};
-        XSetClipRectangles(display_, gc_, 0, 0, &clip, 1, Unsorted);
-        const auto wx = [&](double x) { return view_left + static_cast<int>(std::lround(x)) - cam_x; };
-        const auto wy = [&](double y) { return offset_y + static_cast<int>(std::lround(y)) - cam_y; };
+        const int z = zoom_;
+        const double art = z / 2.0;  // the reference's pictures are drawn at two picture pixels per world unit
+        const int view_left = 0, view_width = screen_width, view_height = screen_height;
+        const int cam_x = static_cast<int>(std::lround(camera_.origin().x * z));
+        const int cam_y = static_cast<int>(std::lround(camera_.origin().y * z));
+        const int above = std::max(0, -cam_y);  // open sky over the top of the map
+        if (above) rect(frame_, background_pixels_.empty() ? palette_.sky : background_pixels_.front(), 0, 0, screen_width, above);
+        XCopyArea(display_, scene_, frame_, gc_, cam_x, std::max(0, cam_y), screen_width, screen_height - above, 0, above);
+        const auto wx = [&](double x) { return static_cast<int>(std::lround(x * z)) - cam_x; };
+        const auto wy = [&](double y) { return static_cast<int>(std::lround(y * z)) - cam_y; };
+        const auto px = [&](double length) { return static_cast<int>(std::lround(length * art)); };  // reference pixels
         const bool finished = match.phase() == Phase::finished;
         if (!full_cloud_[0].empty() || !full_cloud_[1].empty() || !full_cloud_[2].empty()) {   // drifting clouds (render only)
             std::uint32_t cloud_state = match.config().seed * 2246822519u + 5u;
@@ -743,125 +766,134 @@ private:
                 const int kind = static_cast<int>((cloud_state >> 10) % 3);
                 const double base = static_cast<double>((cloud_state >> 8) % (world_width + 300));
                 cloud_state = cloud_state * 1664525u + 1013904223u;
-                const double height = 50.0 + static_cast<double>((cloud_state >> 9) % 140);
+                const double height = -40.0 + static_cast<double>((cloud_state >> 9) % 140);
                 if (full_cloud_[kind].empty()) continue;
                 const double drift = match.tick() * (0.05 + 0.012 * match.wind());
                 double cx = std::fmod(base + drift, world_width + 300.0);
                 if (cx < 0) cx += world_width + 300.0;
                 cx -= 150.0;
                 if (match.terrain().solid(static_cast<int>(cx), static_cast<int>(height))) continue;
-                draw_full(full_cloud_[kind][0], wx(cx), wy(height), 1.0);
+                draw_full(full_cloud_[kind][0], wx(cx), wy(height), art);
             }
         }
         std::string status;
         const auto& units = match.units();
+        if (last_unit_x_.size() != units.size()) {
+            last_unit_x_.assign(units.size(), -1e9);
+            air_since_.assign(units.size(), -1);
+        }
         for (std::size_t i = 0; i < units.size(); ++i) {
             const auto& u = units[i];
             if (u.health <= 0) continue;
             const int x = wx(u.position.x);
-            const int y = wy(u.position.y);
-            const auto team_color = palette_.teams[u.team];
-            const bool blink = (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0;
-            if (full_unit_ready_) {
-                const int sprite_y = y - 11;  // feet rest on the ground line
-                if (last_unit_x_.size() != units.size()) last_unit_x_.assign(units.size(), -1e9);
-                const bool moved = last_unit_x_[i] > -1e8 && std::fabs(u.position.x - last_unit_x_[i]) > 0.01;
-                const auto& walk = full_walk_[u.facing > 0];
-                const auto& air = full_air_[u.facing > 0];
-                if (!u.grounded && !air.empty())
-                    draw_full(air[static_cast<std::size_t>(match.tick() / 4) % air.size()], x, sprite_y, 1.0);
-                else if (moved && !walk.empty())
-                    draw_full(walk[static_cast<std::size_t>(static_cast<int>(std::fabs(u.position.x)) / 2) % walk.size()], x, sprite_y, 1.0);
-                else if (i == match.active_unit() && match.phase() == Phase::aiming &&
-                         !full_hold_[static_cast<int>(match.weapon())].empty()) {
-                    const auto& pose = full_hold_[static_cast<int>(match.weapon())];
+            const auto team_color = team_colors_[u.team % 6];
+            const bool active = i == match.active_unit() && match.phase() == Phase::aiming;
+            const int facing = u.facing > 0 ? 1 : 0;
+            const bool moved = last_unit_x_[i] > -1e8 && std::fabs(u.position.x - last_unit_x_[i]) > 0.01;
+            const bool still = u.grounded && !moved;
+            if (active && !still) acted_turn_ = match.turns_taken();  // the arrow goes once the player starts moving
+            int centre = wy(u.position.y);  // the middle of the unit's picture
+            if (!full_idle_[0].empty()) {
+                centre = wy(u.position.y + ground_depth) - px(7);  // measured: 7 reference pixels above the ground
+                const int tick = match.tick();
+                if (u.grounded) air_since_[i] = -1;
+                else if (air_since_[i] < 0 || tick < air_since_[i]) air_since_[i] = tick;
+                const auto& pose = full_hold_[static_cast<int>(match.weapon())];
+                const FullSprite* picture = nullptr;
+                if (!u.grounded && u.vertical_velocity < 0 && !full_jump_[facing].empty())
+                    picture = &full_jump_[facing][std::min<std::size_t>(full_jump_[facing].size() - 1,
+                                                  static_cast<std::size_t>((tick - air_since_[i]) / 3))];
+                else if (!u.grounded && !full_fall_[facing].empty())
+                    picture = &full_fall_[facing][static_cast<std::size_t>(tick / 6) % full_fall_[facing].size()];
+                else if (moved && !full_walk_[facing].empty())
+                    picture = &full_walk_[facing][static_cast<std::size_t>(std::fabs(u.position.x)) % full_walk_[facing].size()];
+                else if (active && !pose.empty()) {  // aiming frames run from straight down to straight up
                     const std::size_t per_side = pose.size() / 2;
-                    const std::size_t frame = std::min(per_side - 1, static_cast<std::size_t>(u.angle / 90.0 * per_side));
-                    draw_full(pose[(u.facing > 0 ? per_side : 0) + frame], x, sprite_y, 1.0);
+                    const double along = std::clamp((u.angle + 90.0) / 180.0, 0.0, 1.0);
+                    picture = &pose[facing * per_side + static_cast<std::size_t>(std::lround(along * (per_side - 1)))];
+                } else {  // breathing, forwards and back, each unit on its own beat
+                    const std::size_t count = full_idle_[facing].size();
+                    const std::size_t span = count > 1 ? 2 * count - 2 : 1;
+                    const std::size_t beat = (static_cast<std::size_t>(tick) * 25 / 60 + i * 7) % span;
+                    picture = &full_idle_[facing][beat < count ? beat : span - beat];
                 }
-                else if (i == match.active_unit() && match.phase() == Phase::aiming && u.angle >= 30 &&
-                         !full_unit_up_[u.facing > 0].empty())
-                    draw_full(full_unit_up_[u.facing > 0][0], x, sprite_y, 1.0);   // aiming upward
-                else
-                    full_unit(u.facing, blink, x, sprite_y);
-                last_unit_x_[i] = u.position.x;
-                rect(frame_, team_color, x - 6, y + 3, 12, 2);  // team marker under the picture
+                draw_full(*picture, x, centre, art);
             } else {
-                sprite(sprites_.unit_sprite(u.facing, blink), x, y, team_color, shades_[u.team], 1);
+                sprite(sprites_.unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, centre,
+                       team_color, shades_[u.team], z);
             }
-            {   // Name and health in two small framed boxes over the worm (reference layout); names are our own list.
-                const char* name = unit_name(units, i);
-                const std::string hp = std::to_string(u.health);
-                const int name_w = static_cast<int>(std::strlen(name)) * 7 + 8, hp_w = static_cast<int>(hp.size()) * 7 + 8;
-                const unsigned long frame_color = team_color;
-                rect(frame_, frame_color, x - name_w / 2 - 1, y - 62, name_w + 2, 15);
-                rect(frame_, palette_.panel, x - name_w / 2, y - 61, name_w, 13);
-                text(team_color, x - name_w / 2 + 4, y - 51, name);
-                rect(frame_, frame_color, x - hp_w / 2 - 1, y - 47, hp_w + 2, 15);
-                rect(frame_, palette_.panel, x - hp_w / 2, y - 46, hp_w, 13);
-                text(white_, x - hp_w / 2 + 4, y - 36, hp);
-            }
-            if (i == match.active_unit() && match.phase() == Phase::aiming && !full_arrow_[u.team % 6].empty()) {
+            last_unit_x_[i] = u.position.x;
+            const int plates = centre - px(16);  // reference layout: name over health, just above the head
+            plate(x, plates - 34, unit_name(units, i), team_color);
+            plate(x, plates - 17, std::to_string(u.health), team_color);
+            if (active && acted_turn_ != match.turns_taken() && match.charge() <= 0.0 && !full_arrow_[u.team % 6].empty()) {
                 const auto& arrow = full_arrow_[u.team % 6];   // bobbing team-colour arrow over the name tag
-                const int bob = static_cast<int>(3.0 * std::sin(match.tick() / 6.0));
-                draw_full(arrow[static_cast<std::size_t>(match.tick() / 5) % arrow.size()], x, y - 76 + bob, 1.0);
+                const int bob = px(4.0 * std::sin(match.tick() / 8.0));
+                draw_full(arrow[static_cast<std::size_t>(match.tick() / 3) % arrow.size()], x, plates - 34 - px(29) + bob, art);
             }
-            if (i == match.active_unit() && match.phase() == Phase::aiming) {
+            if (active && still && !weapon_needs_target(match.weapon())) {
                 const double a = u.angle * pi / 180.0;
-                const int tx = x + static_cast<int>(std::cos(a) * 62 * u.facing);
-                const int ty = y - static_cast<int>(std::sin(a) * 62);
-                // Cross hair held at a fixed distance from the worm (no line to it), dark outline for contrast.
-                XSetForeground(display_, gc_, 0x000000);   // ring with a cross, pink like the reference
-                XSetLineAttributes(display_, gc_, 4, LineSolid, CapButt, JoinMiter);
-                XDrawArc(display_, frame_, gc_, tx - 9, ty - 9, 18, 18, 0, 360 * 64);
-                XSetForeground(display_, gc_, 0xff6070);
-                XSetLineAttributes(display_, gc_, 2, LineSolid, CapButt, JoinMiter);
-                XDrawArc(display_, frame_, gc_, tx - 9, ty - 9, 18, 18, 0, 360 * 64);
-                XDrawLine(display_, frame_, gc_, tx - 13, ty, tx - 5, ty);
-                XDrawLine(display_, frame_, gc_, tx + 5, ty, tx + 13, ty);
-                XDrawLine(display_, frame_, gc_, tx, ty - 13, tx, ty - 5);
-                XDrawLine(display_, frame_, gc_, tx, ty + 5, tx, ty + 13);
-                XSetLineAttributes(display_, gc_, 0, LineSolid, CapButt, JoinMiter);
+                const int tx = x + px(std::cos(a) * 94 * u.facing);  // measured: the sight sits 94 px from the unit
+                const int ty = centre - px(std::sin(a) * 94);
+                const auto& sight = full_crosshair_[u.team % 6];
+                if (!sight.empty()) {
+                    draw_full(sight[static_cast<std::size_t>(match.tick() / 3) % sight.size()], tx, ty, art);
+                } else {  // ring with a cross, dark outline for contrast
+                    for (const auto& [ink, thickness] : {std::pair<unsigned long, int>{black_, 4}, {red_, 2}}) {
+                        XSetForeground(display_, gc_, ink);
+                        XSetLineAttributes(display_, gc_, thickness, LineSolid, CapButt, JoinMiter);
+                        XDrawArc(display_, frame_, gc_, tx - 9, ty - 9, 18, 18, 0, 360 * 64);
+                        XDrawLine(display_, frame_, gc_, tx - 13, ty, tx + 13, ty);
+                        XDrawLine(display_, frame_, gc_, tx, ty - 13, tx, ty + 13);
+                    }
+                    XSetLineAttributes(display_, gc_, 0, LineSolid, CapButt, JoinMiter);
+                }
             }
         }
-        for (const auto& mine : match.map_mines()) {  // rules 32: own map mine drawing (blinks once armed)
+        for (const auto& mine : match.map_mines()) {  // rules 32: map mine drawing (blinks once armed)
             const int mx = wx(mine.position.x), my = wy(mine.position.y);
-            const auto& art = mine.fuse >= 0 && !full_mine_on_.empty() ? full_mine_on_ : full_mine_;
-            if (!art.empty()) {
-                const auto& pic = art[static_cast<std::size_t>(match.tick() / 6) % art.size()];
-                draw_full(pic, mx, my + 3 - pic.height / 2, 1.0);
+            const auto& pictures = mine.fuse >= 0 && !full_mine_on_.empty() ? full_mine_on_ : full_mine_;
+            if (!pictures.empty()) {  // resting on the ground, 3 units below the simulated centre
+                draw_full(pictures[static_cast<std::size_t>(match.tick() / 6) % pictures.size()], mx,
+                          wy(mine.position.y + 3.0) - px(3), art);
                 continue;
             }
-            rect(frame_, palette_.muted, mx - 5, my - 2, 10, 4);
-            if (mine.fuse < 0 || (mine.fuse / 6) % 2) rect(frame_, palette_.accent, mx - 1, my - 4, 3, 3);
+            rect(frame_, palette_.muted, mx - 5 * z, my - 2 * z, 10 * z, 4 * z);
+            if (mine.fuse < 0 || (mine.fuse / 6) % 2) rect(frame_, palette_.accent, mx - z, my - 4 * z, 3 * z, 3 * z);
         }
-        for (const auto& barrel : match.barrels()) {  // rules 31: own explosive barrel drawing
+        for (const auto& barrel : match.barrels()) {  // rules 31: explosive barrel drawing
             const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
-            if (!full_barrel_.empty()) {
-                const auto& pic = full_barrel_[static_cast<std::size_t>(match.tick() / 8) % full_barrel_.size()];
-                draw_full(pic, bx, by + 6 - pic.height / 2, 1.0);
+            if (!full_barrel_.empty()) {  // the ground is one barrel radius (6 units) below the simulated centre
+                draw_full(full_barrel_[static_cast<std::size_t>(match.tick() / 3) % full_barrel_.size()], bx,
+                          wy(barrel.position.y + 6.0) - px(12), art);
                 continue;
             }
-            rect(frame_, palette_.muted, bx - 6, by - 7, 12, 14);
-            rect(frame_, palette_.accent, bx - 6, by - 3, 12, 3);
-            rect(frame_, palette_.accent, bx - 6, by + 3, 12, 2);
-            rect(frame_, palette_.text, bx - 2, by - 1, 4, 5);
+            rect(frame_, palette_.muted, bx - 6 * z, by - 7 * z, 12 * z, 14 * z);
+            rect(frame_, palette_.accent, bx - 6 * z, by - 3 * z, 12 * z, 3 * z);
+            rect(frame_, palette_.accent, bx - 6 * z, by + 3 * z, 12 * z, 2 * z);
+            rect(frame_, palette_.text, bx - 2 * z, by - z, 4 * z, 5 * z);
         }
         for (const auto& shot : match.projectiles()) {
             const auto& own = full_shot_[static_cast<int>(shot.weapon)];
             if (!own.empty()) {
-                draw_full(own[static_cast<std::size_t>(shot.age / 4) % own.size()], wx(shot.position.x), wy(shot.position.y), 1.0);
+                std::size_t frame = static_cast<std::size_t>(shot.age / 2) % own.size();
+                if (shot.weapon == Weapon::shell || shot.weapon == Weapon::mortar || shot.weapon == Weapon::missile) {
+                    // one picture per heading, clockwise from straight up
+                    const double turn = std::atan2(shot.velocity.x, -shot.velocity.y) / (2 * pi);
+                    frame = static_cast<std::size_t>(std::lround((turn + 1.0) * own.size())) % own.size();
+                }
+                draw_full(own[frame], wx(shot.position.x), wy(shot.position.y), art);
                 continue;
             }
             sprite(sprites_.projectile_sprite(shot.weapon), wx(shot.position.x), wy(shot.position.y), palette_.accent,
-                   palette_.muted);
+                   palette_.muted, z);
         }
         for (const auto& blast : match.blasts()) {
-            const int radius = static_cast<int>(blast.radius * (19 - blast.ticks) / 18);
+            const int radius = static_cast<int>(blast.radius * z * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
             // Own smoke effect (render only): pale puffs drift outward from the blast centre and shrink away.
             const double progress = (19 - blast.ticks) / 18.0;
-            const int puff = std::max(2, static_cast<int>(blast.radius * 0.34 * (1.1 - 0.6 * progress)));
+            const int puff = std::max(2, static_cast<int>(blast.radius * z * 0.34 * (1.1 - 0.6 * progress)));
             if (!full_smoke_.empty()) {
                 // Local smoke pictures: a dense cloud of white puffs rises from the blast, each one a little further
                 // along the animation, plus orange sparks thrown out and falling (render only).
@@ -870,9 +902,9 @@ private:
                     const double angle = -3.14159 * (0.1 + 0.8 * ((k * 7) % 12) / 11.0);
                     const double speed = blast.radius * (0.9 + 0.12 * (k % 5));
                     const double t = (19 - blast.ticks) / 18.0;
-                    const double px = blast.position.x + std::cos(angle) * speed * t;
-                    const double py = blast.position.y + std::sin(angle) * speed * t + blast.radius * 1.6 * t * t;
-                    rect(frame_, k % 3 ? palette_.accent : palette_.text, wx(px), wy(py), 2, 2);
+                    const double sx = blast.position.x + std::cos(angle) * speed * t;
+                    const double sy = blast.position.y + std::sin(angle) * speed * t + blast.radius * 1.6 * t * t;
+                    rect(frame_, k % 3 ? palette_.accent : palette_.text, wx(sx), wy(sy), z, z);
                 }
             } else
             for (int k = 0; k < 14; ++k) {
@@ -882,28 +914,28 @@ private:
                        wy(blast.position.y + std::sin(angle) * reach - blast.radius * 0.5 * progress), puff);
             }
             const int phase = std::min(3, (19 - blast.ticks) / 5);
-            if (!full_blast_.empty()) {
+            if (!full_blast_.empty()) {  // the stored ring is drawn for a 50 px crater
                 const auto& frame = full_blast_[std::min<std::size_t>(full_blast_.size() - 1,
                                                   static_cast<std::size_t>((19 - blast.ticks) * full_blast_.size() / 19))];
-                draw_full(frame, wx(blast.position.x), wy(blast.position.y), std::max(0.4, blast.radius * 2.2 / frame.width));
+                draw_full(frame, wx(blast.position.x), wy(blast.position.y), std::max(0.2, blast.radius * z / 50.0));
                 continue;
             }
             sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
-                   std::max(1, static_cast<int>(blast.radius / 7)));
+                   std::max(1, static_cast<int>(blast.radius * z / 7)));
         }
         if (!full_smoke_.empty()) {
             // Render-only lingering smoke (the blast itself lasts 0.3 s; the reference smoke hangs for over a second).
-            const std::size_t usable = std::min<std::size_t>(full_smoke_.size(), 19);
             for (auto& cloud : smoke_clouds_) {
                 const double progress = std::min(1.0, cloud[3] / 95.0);
                 for (int k = 0; k < 14; ++k) {
                     const double along = std::min(1.0, progress * (0.7 + 0.05 * k));
-                    const auto& puff_frame = full_smoke_[std::min(usable - 1, static_cast<std::size_t>(along * usable))];
+                    const auto& puff_frame = full_smoke_[std::min(full_smoke_.size() - 1,
+                                                                  static_cast<std::size_t>(along * full_smoke_.size()))];
                     const double angle = k * 0.8976 + std::fmod(cloud[0] * 0.013, 6.283);
                     const double reach = cloud[2] * (0.15 + 0.6 * std::min(1.0, progress * 2.0)) * (0.4 + 0.07 * k);
                     draw_full(puff_frame, wx(cloud[0] + std::cos(angle) * reach * 1.1),
                               wy(cloud[1] + std::sin(angle) * reach * 0.8 - cloud[2] * (0.35 + 0.9 * progress)),
-                              std::max(1.3, cloud[2] * 0.17));
+                              art * std::max(1.0, cloud[2] / 25.0));
                 }
                 cloud[3] += 1.0;
             }
@@ -913,9 +945,8 @@ private:
         }
         if (!player_ && !match.is_ai_turn() &&
             ((match.phase() == Phase::aiming && weapon_needs_target(match.weapon())) ||
-             (match.phase() == Phase::projectile && weapon_steered(match.weapon()))) &&
-            mouse_x_ >= view_left && mouse_x_ < view_left + view_width_) {
-            rect(frame_, palette_.accent, mouse_x_ - 1, offset_y, 3, view_height_);   // strike line
+             (match.phase() == Phase::projectile && weapon_steered(match.weapon())))) {
+            rect(frame_, palette_.accent, mouse_x_ - 1, 0, 3, screen_height);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
         }
         {   // Layered blue water in front of the playfield bottom, moving with the camera (own drawing, no game art).
@@ -923,10 +954,10 @@ private:
             const double phase = match.tick() * 0.035;
             for (int layer = 0; layer < 3; ++layer) {
                 const int base_y = wy(world_height - 46.0 + layer * 14.0);
-                for (int x = view_left; x < view_left + view_width_; x += 3) {
-                    const double wave = std::sin((x + cam_x) * 0.045 + phase * (layer % 2 ? -1.0 : 1.0) + layer * 1.7) * 3.5;
-                    const int top = std::max(offset_y, base_y + static_cast<int>(std::lround(wave)));
-                    if (top < offset_y + view_height_) rect(frame_, water_color[layer], x, top, 3, offset_y + view_height_ - top);
+                for (int x = view_left; x < view_left + view_width; x += 3) {
+                    const double wave = std::sin((x + cam_x) * 0.045 / art + phase * (layer % 2 ? -1.0 : 1.0) + layer * 1.7) * 3.5 * art;
+                    const int top = std::max(0, base_y + static_cast<int>(std::lround(wave)));
+                    if (top < view_height) rect(frame_, water_color[layer], x, top, 3, view_height - top);
                 }
             }
         }
@@ -941,7 +972,7 @@ private:
                 const std::string line = std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
                 if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
                 const int width = static_cast<int>(line.size()) * 9;
-                outlined(palette_.teams[match.active_team()], view_left + view_width_ / 2 - width / 2, offset_y + 24, line);
+                outlined(team_colors_[match.active_team() % 6], screen_width / 2 - width / 2, offset_y + 24, line);
                 if (default_font_) XSetFont(display_, gc_, default_font_->fid);
             }
         }
@@ -969,14 +1000,14 @@ private:
             const Weapon current = match.weapon();
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
                 label += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
-            outlined(palette_.text, 70, offset_y + view_height_ - 30, label);
+            outlined(palette_.text, 70, screen_height - 30, label);
         }
         if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
             rect(frame_, palette_.rock, 16, 12, 160, 10);
             rect(frame_, palette_.accent, 16, 12, static_cast<int>(160 * match.charge()), 10);
         }
         {   // Team health bars (bottom left) and wind gauge (bottom right); render only.
-            const int base = offset_y + view_height_ - 8;
+            const int base = screen_height - 8;
             const int teams = match.config().teams;
             for (int t = 0; t < teams; ++t) {
                 int total = 0;
@@ -985,11 +1016,11 @@ private:
                 const int y = base - (teams - 1 - t) * 17 - 14;
                 const int left = screen_width / 2 - 93;   // reference layout: team plates at the bottom centre
                 rect(frame_, black_, left, y, 186, 14);
-                text(palette_.teams[t], left + 5, y + 11, std::to_string(t + 1) + "-UP");
+                text(team_colors_[t], left + 5, y + 11, std::to_string(t + 1) + "-UP");
                 if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 46, y + 7, 1.0);
                 rect(frame_, white_, left + 62, y + 2, 120, 10);
                 rect(frame_, black_, left + 63, y + 3, 118, 8);
-                rect(frame_, palette_.teams[t], left + 63, y + 3, 118 * std::min(total, full) / full, 8);
+                rect(frame_, team_colors_[t], left + 63, y + 3, 118 * std::min(total, full) / full, 8);
             }
             if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box (bottom left)
                 const int seconds = (match.turn_ticks() + 59) / 60;
@@ -1036,7 +1067,7 @@ private:
                 rect(frame_, white_, x - 2, y - 2, w + 4, 28);
                 rect(frame_, black_, x, y, w, 24);
                 if (title_font_) XSetFont(display_, gc_, title_font_->fid);
-                text(palette_.teams[team], x + 54, y + 18, label);
+                text(team_colors_[team], x + 54, y + 18, label);
                 if (default_font_) XSetFont(display_, gc_, default_font_->fid);
             }
         }
@@ -1273,6 +1304,7 @@ private:
 
     void set_pad(std::uint32_t bit, bool down) {
         pad_buttons_ = down ? (pad_buttons_ | bit) : (pad_buttons_ & ~bit);
+        if (down) pad_tapped_ |= bit;
     }
 
     // Keyboard and mouse become a raw pad; the portable mapper decides the rest.
@@ -1289,7 +1321,8 @@ private:
                                 (visible_match().phase() == Phase::projectile && weapon_steered(visible_match().weapon())));
         ctx.target_cursor = air_ready;
         RawPad pad;
-        pad.buttons = pad_buttons_;
+        pad.buttons = pad_buttons_ | pad_tapped_;  // a key pressed and released within one frame still counts
+        pad_tapped_ = 0;
         if (dragging_) { pad.touches = 1; pad.touch_id = 1; pad.touch_x = mouse_x_; pad.touch_y = mouse_y_; }
         const auto out = mapper_.update(pad, ctx);
         const auto& match = visible_match();
@@ -1310,15 +1343,16 @@ private:
             arsenal_open_ = false;
         }
         if (air_ready) {  // Square+dpad moves the cursor, X calls the strike (same point as a click)
-            const int view_left = (screen_width - view_width_) / 2;
-            mouse_x_ = std::clamp(mouse_x_ + out.cursor_dx, view_left, view_left + view_width_ - 1);
-            mouse_y_ = std::clamp(mouse_y_ + out.cursor_dy, offset_y, offset_y + view_height_ - 1);
+            mouse_x_ = std::clamp(mouse_x_ + out.cursor_dx, 0, screen_width - 1);
+            mouse_y_ = std::clamp(mouse_y_ + out.cursor_dy, 0, screen_height - 1);
             if (out.target_confirm && visible_match().phase() == Phase::aiming) {
-                air_target_x_ = mouse_x_ - view_left + static_cast<int>(std::lround(camera_.origin().x));
-                air_target_y_ = mouse_y_ - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                air_target_x_ = world_under_x(mouse_x_);
+                air_target_y_ = world_under_y(mouse_y_);
                 air_target_pending_ = true;
             }
         }
+        const double elapsed = camera_ns_ ? std::min(0.2, static_cast<double>(ctx.now_ns - camera_ns_) * 1e-9) : tick_seconds;
+        camera_ns_ = ctx.now_ns;
         if (!in_menu_) camera_.pan(out.camera_dx, out.camera_dy);
         if (in_menu_) return;
         if (camera_serial_ != match_serial_) {
@@ -1335,7 +1369,7 @@ private:
         last_unit_ = match.active_unit();
         last_phase_ = match.phase();
         camera_.set_target(unit_focus(match));
-        camera_.update();
+        camera_.update(elapsed);
     }
 
     void choose_weapon(int target) {
@@ -1384,6 +1418,9 @@ private:
         arsenal_open_ = false;
     }
 
+    int world_under_x(int screen_x) const { return static_cast<int>(std::lround(camera_.origin().x + static_cast<double>(screen_x) / zoom_)); }
+    int world_under_y(int screen_y) const { return static_cast<int>(std::lround(camera_.origin().y + static_cast<double>(screen_y) / zoom_)); }
+
     static Vec2 unit_focus(const Match& match) {
         if (match.phase() == Phase::projectile && !match.projectiles().empty())
             return match.projectiles().front().position;
@@ -1416,9 +1453,8 @@ private:
                 else if (arsenal_open_) arsenal_click(event.xbutton.x, event.xbutton.y);
                 else if (!player_ && visible_match().phase() == Phase::aiming &&
                          weapon_needs_target(visible_match().weapon()) && !visible_match().is_ai_turn()) {
-                    const int view_left = (screen_width - view_width_) / 2;
-                    air_target_x_ = event.xbutton.x - view_left + static_cast<int>(std::lround(camera_.origin().x));
-                    air_target_y_ = event.xbutton.y - offset_y + static_cast<int>(std::lround(camera_.origin().y));
+                    air_target_x_ = world_under_x(event.xbutton.x);
+                    air_target_y_ = world_under_y(event.xbutton.y);
                     air_target_pending_ = true;
                 } else dragging_ = true;  // dragging the view with the mouse acts like a finger
             } else if (event.type == ButtonPress && event.xbutton.button == Button3 && !in_menu_ && !player_ &&
@@ -1436,6 +1472,7 @@ private:
     }
 
     Config config_;
+    int zoom_ = 2;
     std::shared_ptr<MusicStream> music_;
     int applied_volume_ = 35;
     std::vector<std::uint8_t> custom_map_;
@@ -1462,10 +1499,13 @@ private:
     XFontStruct* title_font_ = nullptr;
     Pixmap frame_{};
     Pixmap scene_{};
-    Pixmap background_{};
-    Pixmap soil_tile_{}, grass_tile_{}, under_tile_{};
+    std::vector<unsigned long> background_pixels_;  // world size times the zoom
+    Texture soil_, grass_, under_;
+    std::vector<std::uint8_t> fine_;                // terrain at picture resolution
+    XImage* scene_image_ = nullptr;
     std::map<std::string, Pixmap> menu_tiles_;
-    unsigned long black_ = 0, white_ = 0, red_ = 0;
+    unsigned long black_ = 0, white_ = 0, red_ = 0, grey_ = 0;
+    std::array<unsigned long, 6> team_colors_{};
     long message_key_ = -1;
     int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
     std::size_t cue_unit_ = static_cast<std::size_t>(-1);
@@ -1477,14 +1517,15 @@ private:
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
-    FullSprite full_unit_[2][2];
+    std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
-    std::vector<FullSprite> full_shot_[80], full_unit_up_[2];
+    std::vector<FullSprite> full_shot_[80], full_crosshair_[6];
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
-    std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2], full_air_[2];
+    std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;
-    bool full_unit_ready_ = false;
+    std::vector<int> air_since_;
+    int acted_turn_ = -1;  // turn in which the active unit already moved
     bool external_sprites_ = false;
     SpriteSet sprites_ = SpriteSet::builtin();
     Atom delete_window_{};
@@ -1502,9 +1543,13 @@ private:
     bool air_target_pending_ = false;
     int air_target_x_ = 0, air_target_y_ = 0;
     ControlMapper mapper_;
-    Camera camera_{world_width, world_height};
-    int view_width_ = world_width, view_height_ = world_height;
-    std::uint32_t pad_buttons_ = 0;
+    Camera camera_ = [this] {
+        Camera camera(screen_width / zoom_, screen_height / zoom_);
+        camera.set_sky(zoom_ > 1 ? sky_above : 0);
+        return camera;
+    }();
+    std::uint64_t camera_ns_ = 0;
+    std::uint32_t pad_buttons_ = 0, pad_tapped_ = 0;
     bool dragging_ = false;
     int mouse_x_ = 0, mouse_y_ = 0;
     std::uint64_t match_serial_ = 1, camera_serial_ = 0;
@@ -1518,7 +1563,7 @@ int main(int argc, char** argv) {
         Config config;
         int frames = 0;
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
-        int view_width = world_width, view_height = world_height;
+        int zoom = 2;
         bool playback = false, custom_config = false, sound = true, use_local_game = true;
         std::string map_path;
         for (int i = 1; i < argc; ++i) {
@@ -1543,16 +1588,13 @@ int main(int argc, char** argv) {
                 playback = arg == "--replay";
                 source_path = argv[++i];
             }
-            else if (arg == "--view" && i + 1 < argc) {
-                const std::string value = argv[++i];
-                const auto x = value.find('x');
-                if (x == std::string::npos) throw std::invalid_argument("view must be WIDTHxHEIGHT");
-                view_width = std::stoi(value.substr(0, x));
-                view_height = std::stoi(value.substr(x + 1));
+            else if (arg == "--zoom" && i + 1 < argc) {
+                zoom = std::stoi(argv[++i]);
+                if (zoom < 1 || zoom > 4) throw std::invalid_argument("zoom must be 1 to 4");
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--view WxH] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -1623,12 +1665,11 @@ int main(int argc, char** argv) {
             custom_map = terrain_mask_from_image(decode_picture(map_file));
         }
         Desktop desktop(config, std::move(tape), playback, std::move(record_path), sound,
-                        std::move(resources), menu_enabled, std::move(session_dir), std::move(custom_map));
+                        std::move(resources), menu_enabled, std::move(session_dir), std::move(custom_map), zoom);
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;
         }
-        desktop.set_view(view_width, view_height);
         return desktop.run(frames);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -49,9 +49,11 @@ mesmo PC ou `--demo` para observar equipes controladas pela IA.
 O teclado é convertido em um estado de controle neutro (`src/controls.hpp`) e
 mapeado pela mesma camada portátil que o Vita usará: roteamento do X por
 contexto, atalhos de L1, travas de transição e toque. A câmera
-(`src/camera.hpp`) não altera a simulação nem o hash. `--view LARGxALT`
-(por exemplo `--view 720x408`) mostra só parte do mundo e acompanha a unidade
-ativa ou o projétil.
+(`src/camera.hpp`) não altera a simulação nem o hash. A janela tem 960x540 e
+cada unidade do mundo ocupa 2x2 pixels (`--zoom 2`, o padrão), a mesma
+proporção da versão de referência nessa resolução: a arte do jogo aparece no
+tamanho original e a câmera acompanha a unidade ativa ou o projétil, chegando
+a 256 pixels acima do topo do mapa. `--zoom 1` mostra o mundo inteiro.
 
 ## Organização
 
@@ -200,11 +202,12 @@ O produto traz arte, nomes, personagens e fases próprios. Quem tiver o jogo com
 comparação visual local, apontar o manifesto para os arquivos dessa instalação; o motor lê os bytes na hora e não copia nem
 redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada em `--resources`):
 
-- `gfx.dir` — contêiner de sprites (`DIR`/`SPR`), com `gfx.unit_bank` (repouso; o banco seguinte, de olhar para cima, é usado ao
-  mirar), `gfx.walk_bank`, `gfx.air_bank`, `gfx.blast_bank`;
-- `gfx.smoke_bank` — banco de fumaça (`smklt50`, índice 760 na instalação testada): bolas de fumaça sobre as explosões;
+- `gfx.dir` — contêiner de sprites (`DIR`/`SPR`). Cada banco é indicado pelo nome (`wbrth1.spr`) ou pelo número na ordem do
+  arquivo: `gfx.unit_bank` (repouso), `gfx.walk_bank`, `gfx.jump_bank`, `gfx.fall_bank`, `gfx.blast_bank`,
+  `gfx.smoke_bank` (bolas de fumaça sobre as explosões);
+- `gfx.crosshair_bank` — primeira das seis miras coloridas, uma por equipe;
 - `gfx.shot.<arma>` — banco do projétil, pelo nome da arma em minúsculas com `_` (ex.: `gfx.shot.mortar`);
-- `gfx.hold.<arma>` — pose com a arma na mão, quadro escolhido pelo ângulo de mira;
+- `gfx.hold.<arma>` — pose mirando a arma: 32 quadros, de apontar para baixo até apontar para cima;
 - `image.soil` — textura repetida sobre o solo; `image.background`, `image.sprites`, `sound.*`, `music.ingame` como antes.
 
 Sem essas chaves vale sempre a arte própria. Os números de bancos de exemplo estão em `tools/gog-manifest.example.txt` e o formato
@@ -227,16 +230,16 @@ placeholder art and sounds, which is what the tests use. A game folder that cann
 is a raw 8-bit layer of distant objects (palette index 0 transparent), drawn over a sky gradient. The container's own gradient
 bank is not decoded yet, so the sky colours are an approximation.
 
-Map objects: `gfx.barrel_bank` (oil drum, bank 118 in the tested install), `gfx.mine_bank` (idle mine, 46) and `gfx.mine_on_bank`
-(armed mine, 44) replace the engine's own drawings of barrels and mines.
+Map objects: `gfx.barrel_bank` (`oildrum1.spr`), `gfx.mine_bank` (`mineoff.spr`) and `gfx.mine_on_bank` (`mineon.spr`) replace
+the engine's own drawings of barrels and mines.
 
 `image.level_grass=DATA/Level/<theme>/Level.dir` reads the container's `grass.img` and tiles its top strip (64 x 8) along the exposed
 top of the terrain, in place of the engine's own thin edge line.
 
-`gfx.arrow_bank` is the first of six consecutive banks (one per team colour; 19 to 24 in the tested install) holding the bobbing arrow
-drawn over the active unit while it aims.
+`gfx.arrow_bank` is the first of six consecutive banks (one per team colour, `arrowdnr.spr` onwards) holding the bobbing arrow
+drawn over the active unit until it starts acting.
 
-`gfx.cloud_bank` is the first of three consecutive banks (small, medium, large clouds; 766 to 768 in the tested install). Seven clouds
+`gfx.cloud_bank` is the first of three consecutive banks (small, medium, large clouds, `clouds.spr` onwards). Seven clouds
 drift across the sky with the wind and are skipped where they would sit inside terrain.
 
 `image.flag1` to `image.flag6` are the team flags (the installed game keeps 20 x 17 bitmaps under `User/Flags`), drawn on each team's plate.

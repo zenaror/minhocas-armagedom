@@ -167,182 +167,124 @@ LzOut lz_stream(const Bytes& bytes, std::size_t pos, std::size_t limit) {
     return out;
 }
 
-struct Layer { unsigned x0, y0, width, height; std::size_t at; };
-
-bool assign_layers(const std::vector<std::vector<std::uint8_t>>& frames,
-                   const std::vector<std::array<unsigned, 4>>& entries, std::size_t skip,
-                   std::vector<std::vector<Layer>>& result) {
-    std::size_t k = skip;
-    result.clear();
-    for (const auto& frame : frames) {
-        std::vector<Layer> layers;
-        std::size_t at = 0;
-        while (at < frame.size()) {
-            if (k >= entries.size()) return false;
-            const auto& e = entries[k];
-            if (e[2] <= e[0] || e[3] <= e[1]) return false;
-            const std::size_t w = e[2] - e[0], h = e[3] - e[1];
-            if (at + w * h > frame.size()) return false;
-            layers.push_back({e[0], e[1], static_cast<unsigned>(w), static_cast<unsigned>(h), at});
-            at += w * h;
-            ++k;
-        }
-        result.push_back(std::move(layers));
+// Sprite banks (`.spr`) inside a `DIR` container, as laid out in the game's own files:
+//   "SPR\x1a", u32 size, u8 bit depth, u8 flags, u16 colours, then `colours` RGB entries;
+//   u16 blocks, padding to a multiple of four, then per block {u32 data offset, u32 unused, u32 decoded size};
+//   u16 unused, u16 rate, u16 loop flags, u16 width, u16 height, u16 frames, then per frame
+//   {u32 offset (block number in the top byte), u16 x0, y0, x1, y1}; the packed block streams follow.
+// Every frame is returned on the full width x height canvas, so the canvas centre is the object's position.
+std::vector<Image> decode_sprites_at(const Bytes& bytes, std::size_t start, std::size_t limit) {
+    const auto bad = [] { throw std::runtime_error("unrecognised sprite bank layout"); };
+    if (!(bytes.one(start + 9) & 0x40u)) bad();
+    const unsigned colors = bytes.little(start + 10, 2);
+    if (colors > 255) bad();
+    std::array<Pixel, 256> palette{};
+    for (unsigned i = 0; i < colors; ++i)
+        palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
+    std::size_t at = 12 + static_cast<std::size_t>(colors) * 3;  // relative to the bank
+    const unsigned blocks = bytes.little(start + at, 2);
+    if (!blocks || blocks > 64) bad();
+    at = (at + 2 + 3) & ~static_cast<std::size_t>(3);
+    const std::size_t block_table = start + at;
+    at += 12u * blocks;
+    const unsigned width = bytes.little(start + at + 6, 2), height = bytes.little(start + at + 8, 2),
+                   count = bytes.little(start + at + 10, 2);
+    if (!width || !height || width > 1024 || height > 1024 || !count || count > 1024) bad();
+    const std::size_t frame_table = start + at + 12;
+    const std::size_t data_start = frame_table + 12u * count;
+    if (data_start > limit) bad();
+    std::vector<std::uint8_t> data;
+    std::vector<std::size_t> block_start;
+    for (unsigned i = 0; i < blocks; ++i) {
+        const std::size_t offset = bytes.little(block_table + 12 * i, 4), size = bytes.little(block_table + 12 * i + 8, 4);
+        if (offset > limit - data_start) bad();
+        const auto stream = lz_stream(bytes, data_start + offset, limit);
+        if (!stream.ok || stream.data.size() < size || data.size() + size > (1u << 24)) bad();
+        block_start.push_back(data.size());
+        data.insert(data.end(), stream.data.begin(), stream.data.begin() + static_cast<std::ptrdiff_t>(size));
     }
-    return k + 1 >= entries.size();
+    std::vector<Image> frames;
+    std::size_t total = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const std::size_t record = frame_table + 12 * i;
+        const std::uint32_t packed = bytes.little(record, 4);
+        const unsigned x0 = bytes.little(record + 4, 2), y0 = bytes.little(record + 6, 2),
+                       x1 = bytes.little(record + 8, 2), y1 = bytes.little(record + 10, 2);
+        const unsigned block = packed >> 24;
+        if (block >= blocks || x1 < x0 || y1 < y0 || x0 > width || y0 > height) bad();
+        const std::size_t first = block_start[block] + (packed & 0xffffffu);
+        const std::size_t box = static_cast<std::size_t>(x1 - x0) * (y1 - y0);
+        total += static_cast<std::size_t>(width) * height;
+        if (first > data.size() || box > data.size() - first || total > (1u << 24)) bad();
+        Image image;
+        image.width = width;
+        image.height = height;
+        image.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
+        for (unsigned y = y0; y < std::min(y1, height); ++y)
+            for (unsigned x = x0; x < std::min(x1, width); ++x) {
+                const auto index = data[first + static_cast<std::size_t>(y - y0) * (x1 - x0) + (x - x0)];
+                if (index) image.pixels[static_cast<std::size_t>(y) * width + x] = palette[index];
+            }
+        frames.push_back(std::move(image));
+    }
+    return frames;
+}
+
+std::size_t sprite_table(const Bytes& bytes) {
+    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a sprite container");
+    const std::size_t table = bytes.little(8, 4);
+    if (table > bytes.size()) throw std::runtime_error("invalid sprite container");
+    return table;
+}
+
+// Banks in file order: the index used by numeric manifest entries.
+std::vector<std::size_t> sprite_starts(const Bytes& bytes, std::size_t table) {
+    std::vector<std::size_t> starts;
+    for (std::size_t pos = 12; pos + 4 <= table; ++pos)
+        if (bytes.equals(pos, "SPR\x1a")) starts.push_back(pos);
+    return starts;
+}
+
+// Looks `name` up in the container's hashed directory: u32 hash bits, one u32 chain head per bucket, then
+// records {u32 next, u32 offset, u32 size, name}; chain offsets are relative to the directory.
+std::size_t directory_offset(const Bytes& bytes, std::size_t table, const std::string& name) {
+    const unsigned bits = bytes.little(table, 4);
+    if (bits > 16) throw std::runtime_error("invalid sprite directory");
+    std::size_t visited = 0;
+    for (std::size_t bucket = 0; bucket < (std::size_t{1} << bits); ++bucket)
+        for (std::size_t record = bytes.little(table + 4 + 4 * bucket, 4); record;
+             record = bytes.little(table + record, 4)) {
+            if (++visited > 65536) throw std::runtime_error("invalid sprite directory");
+            if (bytes.equals(table + record + 12, name) && !bytes.one(table + record + 12 + name.size()))
+                return bytes.little(table + record + 4, 4);
+        }
+    throw std::runtime_error("sprite bank not found: " + name);
+}
+
+// `bank` is a file-order number or a directory name; `next` selects the banks that follow it.
+std::vector<Image> decode_sprites(const Bytes& bytes, const std::string& bank, unsigned next) {
+    const std::size_t table = sprite_table(bytes);
+    const auto starts = sprite_starts(bytes, table);
+    std::size_t index = 0;
+    if (!bank.empty() && bank.find_first_not_of("0123456789") == std::string::npos) {
+        index = std::stoul(bank);
+    } else {
+        const auto offset = directory_offset(bytes, table, bank);
+        index = static_cast<std::size_t>(std::lower_bound(starts.begin(), starts.end(), offset) - starts.begin());
+        if (index >= starts.size() || starts[index] != offset) throw std::runtime_error("not a sprite bank: " + bank);
+    }
+    index += next;
+    if (index >= starts.size()) throw std::runtime_error("sprite bank not found");
+    return decode_sprites_at(bytes, starts[index], index + 1 < starts.size() ? starts[index + 1] : table);
 }
 }
 
 std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank) {
-    Bytes bytes(input);
-    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a sprite container");
-    const std::size_t table = bytes.little(8, 4);
-    if (table > bytes.size()) throw std::runtime_error("invalid sprite container");
-    std::size_t start = 0, found = 0;
-    bool have = false;
-    for (std::size_t pos = 12; pos + 4 <= table; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) {
-            if (found++ == bank) { start = pos; have = true; break; }
-        }
-    if (!have) throw std::runtime_error("sprite bank not found");
-    std::size_t limit = table;
-    for (std::size_t pos = start + 4; pos + 4 <= table; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
-    const unsigned colors = bytes.little(start + 10, 2);
-    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
-    const unsigned frame_count = bytes.little(base, 2);
-    if (!frame_count || frame_count > 400) throw std::runtime_error("invalid sprite bank");
-    std::array<Pixel, 256> palette{};
-    for (unsigned i = 0; i < colors && i < 255; ++i)
-        palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
-    for (std::size_t record = base + 1; record < base + 5; ++record)
-        for (std::size_t field = 0; field < 9; ++field) {
-            std::vector<std::size_t> offsets;
-            bool good = true;
-            for (unsigned i = 0; i < frame_count && good; ++i) {
-                if (record + 12 * i + field + 4 > limit) { good = false; break; }
-                offsets.push_back(bytes.little(record + 12 * i + field, 4));
-                if (i && offsets[i] <= offsets[i - 1]) good = false;
-            }
-            if (!good || offsets[0] != 0) continue;
-            const std::size_t low = record + 12u * frame_count;
-            for (std::size_t first = low; first < std::min(limit, low + 16000); ++first) {
-                const auto probe = lz_stream(bytes, first, limit);
-                if (!probe.ok) continue;
-                if (frame_count > 1 ? first + offsets[1] != probe.end : limit - probe.end > 8) continue;
-                std::vector<std::vector<std::uint8_t>> frames;
-                bool decoded = true;
-                for (unsigned i = 0; i < frame_count && decoded; ++i) {
-                    auto one = lz_stream(bytes, first + offsets[i], limit);
-                    decoded = one.ok;
-                    if (decoded) frames.push_back(std::move(one.data));
-                }
-                if (!decoded) continue;
-                for (std::size_t lead = 0; lead < 40; ++lead) {
-                    if (first <= low + lead || (first - low - lead) % 12) continue;
-                    const std::size_t count = (first - low - lead) / 12;
-                    std::vector<std::array<unsigned, 4>> entries;
-                    for (std::size_t j = 0; j < count; ++j) {
-                        const std::size_t at = low + lead + 12 * j + 4;
-                        entries.push_back({bytes.little(at, 2), bytes.little(at + 2, 2), bytes.little(at + 4, 2), bytes.little(at + 6, 2)});
-                    }
-                    for (std::size_t skip = 0; skip < 4; ++skip) {
-                        std::vector<std::vector<Layer>> layers;
-                        if (!assign_layers(frames, entries, skip, layers)) continue;
-                        std::vector<Image> pictures;
-                        for (std::size_t f = 0; f < frames.size(); ++f) {
-                            unsigned width = 0, height = 0;
-                            for (const auto& l : layers[f]) { width = std::max(width, l.x0 + l.width); height = std::max(height, l.y0 + l.height); }
-                            if (!width || !height || width > 1024 || height > 1024) throw std::runtime_error("unsupported sprite size");
-                            Image image;
-                            image.width = width;
-                            image.height = height;
-                            image.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
-                            for (const auto& l : layers[f])
-                                for (unsigned y = 0; y < l.height; ++y)
-                                    for (unsigned x = 0; x < l.width; ++x) {
-                                        const auto index = frames[f][l.at + static_cast<std::size_t>(y) * l.width + x];
-                                        if (index) image.pixels[static_cast<std::size_t>(l.y0 + y) * width + l.x0 + x] = palette[index];
-                                    }
-                            pictures.push_back(std::move(image));
-                        }
-                        return pictures;
-                    }
-                }
-            }
-        }
-    throw std::runtime_error("unrecognised sprite bank layout");
+    return decode_sprites(Bytes(input), std::to_string(bank), 0);
 }
 
-// Smoke banks (`smklt*`, `smkdrk*`): their frame table is a list of boxes (x0, y0, x1, y1, running end offset
-// in the decoded stream), and from the middle of the animation the stream start sits a few pixels before the
-// recorded offset. Every frame is aligned so that the round puff comes out left-right symmetric.
-std::vector<Image> decode_smoke_bank(std::istream& input, unsigned bank) {
-    Bytes bytes(input);
-    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a sprite container");
-    const std::size_t table_end = bytes.little(8, 4);
-    if (table_end > bytes.size()) throw std::runtime_error("invalid sprite container");
-    std::size_t start = 0, found = 0;
-    bool have = false;
-    for (std::size_t pos = 12; pos + 4 <= table_end; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) {
-            if (found++ == bank) { start = pos; have = true; break; }
-        }
-    if (!have) throw std::runtime_error("sprite bank not found");
-    std::size_t limit = table_end;
-    for (std::size_t pos = start + 4; pos + 4 <= table_end; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
-    const unsigned colors = bytes.little(start + 10, 2);
-    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
-    std::array<Pixel, 256> palette{};
-    for (unsigned i = 0; i < colors && i < 255; ++i)
-        palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
-    for (std::size_t table = base + 8; table < base + 80; ++table) {
-        std::vector<std::array<unsigned, 5>> boxes;
-        std::size_t previous_end = 0;
-        for (std::size_t at = table; at + 12 <= limit; at += 12) {
-            const unsigned x0 = bytes.little(at, 2), y0 = bytes.little(at + 2, 2), x1 = bytes.little(at + 4, 2),
-                           y1 = bytes.little(at + 6, 2), end = bytes.little(at + 8, 4);
-            if (x1 <= x0 || y1 <= y0 || x1 > 256 || y1 > 256) break;
-            if (end - previous_end != (x1 - x0) * (y1 - y0) || end <= previous_end) break;
-            boxes.push_back({x0, y0, x1, y1, end});
-            previous_end = end;
-        }
-        if (boxes.size() < 4) continue;
-        const std::size_t after = table + 12 * boxes.size();
-        for (std::size_t gap = 0; gap <= 16; ++gap) {
-            const auto probe = lz_stream(bytes, after + gap, limit);
-            if (!probe.ok || probe.data.size() < previous_end || probe.data.size() > previous_end + 40 || limit - probe.end > 16)
-                continue;
-            std::vector<Image> frames;
-            std::size_t before = 0;
-            for (const auto& box : boxes) {
-                const unsigned width = box[2] - box[0], height = box[3] - box[1];
-                std::size_t best_start = before, best_score = ~std::size_t{0};
-                for (std::size_t back = 0; back <= std::min<std::size_t>(width, 8) && back <= before; ++back) {
-                    const std::size_t at = before - back;
-                    std::size_t score = 0;
-                    for (unsigned y = 0; y < height; ++y)
-                        for (unsigned x = 0; x < width / 2; ++x) {
-                            const auto left = at + y * width + x, right = at + y * width + width - 1 - x;
-                            const bool a = left < probe.data.size() && probe.data[left], b = right < probe.data.size() && probe.data[right];
-                            score += a != b;
-                        }
-                    if (score < best_score) { best_score = score; best_start = at; }
-                }
-                Image image;
-                image.width = width;
-                image.height = height;
-                image.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
-                for (std::size_t i = 0; i < image.pixels.size() && best_start + i < probe.data.size(); ++i)
-                    if (probe.data[best_start + i]) image.pixels[i] = palette[probe.data[best_start + i]];
-                frames.push_back(std::move(image));
-                before = box[4];
-            }
-            return frames;
-        }
-    }
-    throw std::runtime_error("unrecognised smoke bank layout");
+std::vector<Image> decode_sprite_bank(std::istream& input, const std::string& bank, unsigned next) {
+    return decode_sprites(Bytes(input), bank, next);
 }
 
 Image decode_picture(std::istream& input) {
@@ -504,14 +446,17 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         if (equal == std::string::npos) throw std::runtime_error("invalid resource entry at line " + std::to_string(line_number));
         const auto key = trim(std::string_view(text).substr(0, equal));
         const auto value = trim(std::string_view(text).substr(equal + 1));
+        const auto bank_value = [&] {   // a sprite bank: its number in file order or its name (`wbrth1.spr`)
+            return !value.empty() && value.size() <= 32 &&
+                   value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.-") == std::string::npos;
+        };
         if (key.rfind("gfx.shot.", 0) == 0 || key.rfind("gfx.hold.", 0) == 0) {
             auto& table = key[4] == 's' ? manifest.gfx_shots : manifest.gfx_holds;
             const auto name = key.substr(9);
             if (name.empty() || name.size() > 32 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
-                table.count(name) || value.empty() || value.size() > 4 ||
-                value.find_first_not_of("0123456789") != std::string::npos)
+                table.count(name) || !bank_value())
                 throw std::runtime_error("invalid or duplicate shot sprite entry");
-            table[name] = std::stoi(value);
+            table[name] = value;
             continue;
         }
         if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
@@ -534,17 +479,17 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             manifest.weapon_sounds[rest] = value;
             continue;
         }
-        if (key == "gfx.unit_bank" || key == "gfx.blast_bank" || key == "gfx.walk_bank" || key == "gfx.air_bank" ||
-            key == "gfx.smoke_bank" || key == "gfx.cloud_bank" || key == "gfx.arrow_bank" || key == "gfx.barrel_bank" || key == "gfx.mine_bank" || key == "gfx.mine_on_bank") {
-            int& bank = key == "gfx.unit_bank" ? manifest.gfx_unit_bank : key == "gfx.blast_bank" ? manifest.gfx_blast_bank :
-                        key == "gfx.cloud_bank" ? manifest.gfx_cloud_bank : key == "gfx.arrow_bank" ? manifest.gfx_arrow_bank : key == "gfx.barrel_bank" ? manifest.gfx_barrel_bank : key == "gfx.mine_bank" ? manifest.gfx_mine_bank :
-                        key == "gfx.mine_on_bank" ? manifest.gfx_mine_on_bank :
-                        key == "gfx.smoke_bank" ? manifest.gfx_smoke_bank :
-                        key == "gfx.walk_bank" ? manifest.gfx_walk_bank : manifest.gfx_air_bank;
-            if (bank >= 0 || value.empty() || value.size() > 4 ||
-                value.find_first_not_of("0123456789") != std::string::npos)
-                throw std::runtime_error("invalid or duplicate sprite bank");
-            bank = std::stoi(value);
+        const std::pair<std::string_view, std::string*> banks[] = {
+            {"gfx.unit_bank", &manifest.gfx_unit_bank}, {"gfx.walk_bank", &manifest.gfx_walk_bank},
+            {"gfx.jump_bank", &manifest.gfx_jump_bank}, {"gfx.fall_bank", &manifest.gfx_fall_bank},
+            {"gfx.blast_bank", &manifest.gfx_blast_bank}, {"gfx.smoke_bank", &manifest.gfx_smoke_bank},
+            {"gfx.cloud_bank", &manifest.gfx_cloud_bank}, {"gfx.arrow_bank", &manifest.gfx_arrow_bank},
+            {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank}, {"gfx.barrel_bank", &manifest.gfx_barrel_bank},
+            {"gfx.mine_bank", &manifest.gfx_mine_bank}, {"gfx.mine_on_bank", &manifest.gfx_mine_on_bank}};
+        const auto bank = std::find_if(std::begin(banks), std::end(banks), [&](const auto& entry) { return entry.first == key; });
+        if (bank != std::end(banks)) {
+            if (!bank->second->empty() || !bank_value()) throw std::runtime_error("invalid or duplicate sprite bank");
+            *bank->second = value;
             continue;
         }
         if (key == "image.background_mode") {
@@ -732,60 +677,29 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.sprites);
         pack.sprites = decode_bitmap(*file);
     }
-    if (!manifest.gfx_dir.empty() && manifest.gfx_unit_bank >= 0) {
+    if (!manifest.gfx_dir.empty()) {
         auto file = open(manifest.gfx_dir);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-        pack.unit_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_unit_bank));
-        try {   // the container lists each pose followed by its look-up and look-down variants
-            auto again = open(manifest.gfx_dir);
-            if (again && *again) pack.unit_up_frames = decode_sprite_bank(*again, static_cast<unsigned>(manifest.gfx_unit_bank) + 1);
-        } catch (const std::exception&) {}
-    }
-    for (auto [bank, frames] : {std::pair<int, std::vector<Image>*>{manifest.gfx_walk_bank, &pack.walk_frames},
-                                std::pair<int, std::vector<Image>*>{manifest.gfx_air_bank, &pack.air_frames},
-                                std::pair<int, std::vector<Image>*>{manifest.gfx_barrel_bank, &pack.barrel_frames},
-                                std::pair<int, std::vector<Image>*>{manifest.gfx_mine_bank, &pack.mine_frames},
-                                std::pair<int, std::vector<Image>*>{manifest.gfx_mine_on_bank, &pack.mine_on_frames}}) {
-        if (manifest.gfx_dir.empty() || bank < 0) continue;
-        auto file = open(manifest.gfx_dir);
-        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-        *frames = decode_sprite_bank(*file, static_cast<unsigned>(bank));
-    }
-    if (!manifest.gfx_dir.empty() && manifest.gfx_cloud_bank >= 0)
-        for (int size = 0; size < 3; ++size) {
-            auto file = open(manifest.gfx_dir);
-            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-            try { pack.cloud_frames[size] = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_cloud_bank + size)); }
-            catch (const std::exception&) {}
+        const Bytes gfx(*file);
+        const auto load = [&](const std::string& bank, std::vector<Image>& frames, unsigned next = 0) {
+            if (!bank.empty()) frames = decode_sprites(gfx, bank, next);
+        };
+        load(manifest.gfx_unit_bank, pack.unit_frames);
+        load(manifest.gfx_walk_bank, pack.walk_frames);
+        load(manifest.gfx_jump_bank, pack.jump_frames);
+        load(manifest.gfx_fall_bank, pack.fall_frames);
+        load(manifest.gfx_barrel_bank, pack.barrel_frames);
+        load(manifest.gfx_mine_bank, pack.mine_frames);
+        load(manifest.gfx_mine_on_bank, pack.mine_on_frames);
+        load(manifest.gfx_blast_bank, pack.blast_frames);
+        load(manifest.gfx_smoke_bank, pack.smoke_frames);
+        for (unsigned size = 0; size < 3; ++size) load(manifest.gfx_cloud_bank, pack.cloud_frames[size], size);
+        for (unsigned team = 0; team < 6; ++team) {   // team-colour sets are consecutive banks: red, blue, green, yellow, ...
+            load(manifest.gfx_arrow_bank, pack.arrow_frames[team], team);
+            load(manifest.gfx_crosshair_bank, pack.crosshair_frames[team], team);
         }
-    if (!manifest.gfx_dir.empty() && manifest.gfx_arrow_bank >= 0)
-        for (int team = 0; team < 6; ++team) {
-            auto file = open(manifest.gfx_dir);
-            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-            try { pack.arrow_frames[team] = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_arrow_bank + team)); }
-            catch (const std::exception&) {}
-        }
-    if (!manifest.gfx_dir.empty())
-        for (const auto& shot : manifest.gfx_shots) {
-            auto file = open(manifest.gfx_dir);
-            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-            pack.shot_frames[shot.first] = decode_sprite_bank(*file, static_cast<unsigned>(shot.second));
-        }
-    if (!manifest.gfx_dir.empty())
-        for (const auto& hold : manifest.gfx_holds) {
-            auto file = open(manifest.gfx_dir);
-            if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-            pack.hold_frames[hold.first] = decode_sprite_bank(*file, static_cast<unsigned>(hold.second));
-        }
-    if (!manifest.gfx_dir.empty() && manifest.gfx_blast_bank >= 0) {
-        auto file = open(manifest.gfx_dir);
-        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-        pack.blast_frames = decode_sprite_bank(*file, static_cast<unsigned>(manifest.gfx_blast_bank));
-    }
-    if (!manifest.gfx_dir.empty() && manifest.gfx_smoke_bank >= 0) {
-        auto file = open(manifest.gfx_dir);
-        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.gfx_dir);
-        pack.smoke_frames = decode_smoke_bank(*file, static_cast<unsigned>(manifest.gfx_smoke_bank));
+        for (const auto& [weapon, bank] : manifest.gfx_shots) load(bank, pack.shot_frames[weapon]);
+        for (const auto& [weapon, bank] : manifest.gfx_holds) load(bank, pack.hold_frames[weapon]);
     }
     if (!manifest.soil.empty()) {
         auto file = open(manifest.soil);

@@ -195,18 +195,20 @@ int main() {
             std::string bank = "SPR\x1a";
             le(bank, 0, 4); le(bank, 0xc008, 2); le(bank, 2, 2);  // size (unused), flags, colours
             bank += std::string("\x10\x20\x30\xc0\xb0\xa0", 6);
-            le(bank, 1, 2);                                   // frame count
-            le(bank, 0, 4); le(bank, 0, 4); le(bank, 4, 4);   // one record: offset 0
-            le(bank, 0, 4); le(bank, 0, 2); le(bank, 0, 2); le(bank, 2, 2); le(bank, 2, 2);  // entry: x0 y0 x1 y1
+            le(bank, 1, 2);                                   // one block; 20 bytes so far, already aligned
+            le(bank, 0, 4); le(bank, 0, 4); le(bank, 4, 4);   // block: data offset 0, 4 decoded bytes
+            le(bank, 0, 2); le(bank, 25, 2); le(bank, 1, 2); le(bank, 4, 2); le(bank, 3, 2); le(bank, 1, 2);  // 4x3, 1 frame
+            le(bank, 0, 4); le(bank, 1, 2); le(bank, 1, 2); le(bank, 3, 2); le(bank, 3, 2);  // offset 0, box (1,1)-(3,3)
             bank += std::string("\x02\x00\x02\x02\x80\x00", 6);  // literals 2,0,2,2 then end marker (index i uses colour i-1)
             std::string dir = "DIR\x1a";
             le(dir, 0, 4); le(dir, static_cast<std::uint32_t>(12 + bank.size()), 4);
             dir += bank;
             std::istringstream in(dir);
             const auto frames = decode_sprite_bank(in, 0);
-            check(frames.size() == 1 && frames[0].width == 2 && frames[0].height == 2, "sprite bank size");
-            check(frames[0].pixels[0].red == 0xc0 && frames[0].pixels[1].alpha == 0 && frames[0].pixels[2].blue == 0xa0 &&
-                  frames[0].pixels[3].green == 0xb0 && frames[0].pixels[3].alpha == 255, "sprite bank pixels");
+            check(frames.size() == 1 && frames[0].width == 4 && frames[0].height == 3, "sprite bank canvas");
+            check(frames[0].pixels[0].alpha == 0 && frames[0].pixels[5].red == 0xc0 && frames[0].pixels[6].alpha == 0 &&
+                  frames[0].pixels[9].blue == 0xa0 && frames[0].pixels[10].green == 0xb0 && frames[0].pixels[10].alpha == 255,
+                  "sprite bank pixels inside the frame box");
             std::istringstream again(dir);
             reject([&] { decode_sprite_bank(again, 1); }, "missing sprite bank rejected");
             std::istringstream broken("DIR\x1a");
@@ -214,39 +216,36 @@ int main() {
             ResourceManifest manifest;
             std::istringstream text("gfx.dir = pics/a.dir\ngfx.unit_bank = 7\n");
             manifest = read_resource_manifest(text);
-            check(manifest.gfx_dir == "pics/a.dir" && manifest.gfx_unit_bank == 7, "sprite container manifest keys");
+            check(manifest.gfx_dir == "pics/a.dir" && manifest.gfx_unit_bank == "7", "sprite container manifest keys");
             std::istringstream shots("gfx.shot.mortar = 52\ngfx.shot.cluster_bomb = 53\n");
             manifest = read_resource_manifest(shots);
-            check(manifest.gfx_shots.size() == 2 && manifest.gfx_shots.at("mortar") == 52, "shot sprite manifest keys");
+            check(manifest.gfx_shots.size() == 2 && manifest.gfx_shots.at("mortar") == "52", "shot sprite manifest keys");
             std::istringstream bad_shot("gfx.shot.Bad Name = 3\n");
             reject([&] { read_resource_manifest(bad_shot); }, "bad shot name rejected");
             std::istringstream hold("gfx.hold.shell = 672\n");
-            check(read_resource_manifest(hold).gfx_holds.at("shell") == 672, "weapon pose manifest key");
+            check(read_resource_manifest(hold).gfx_holds.at("shell") == "672", "weapon pose manifest key");
             std::istringstream soil("image.soil = DATA/Level/Art/SOIL.IMG\n");
             check(read_resource_manifest(soil).soil == "DATA/Level/Art/SOIL.IMG", "soil texture manifest key");
-            {   // smoke bank: a table of four 2x2 boxes with running end offsets, then one stream of 16 literals
-                std::string smoke = "SPR\x1a";
-                le(smoke, 0, 4); le(smoke, 0xc008, 2); le(smoke, 2, 2);
-                smoke += std::string("\x10\x20\x30\xc0\xb0\xa0", 6);
-                le(smoke, 1, 2);
-                smoke += std::string(6, '\0');
-                for (std::uint32_t end = 4; end <= 16; end += 4) {
-                    le(smoke, 0, 2); le(smoke, 0, 2); le(smoke, 2, 2); le(smoke, 2, 2); le(smoke, end, 4);
-                }
-                smoke += std::string("\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x01\x02\x80\x00", 18);
-                std::string container = "DIR\x1a";
-                le(container, 0, 4); le(container, static_cast<std::uint32_t>(12 + smoke.size()), 4);
-                container += smoke;
-                std::istringstream in(container);
-                const auto frames = decode_smoke_bank(in, 0);
-                check(frames.size() == 4 && frames[0].width == 2 && frames[3].height == 2, "smoke bank frame list");
-                std::istringstream not_smoke(container);
-                reject([&] { decode_smoke_bank(not_smoke, 1); }, "missing smoke bank rejected");
-                std::istringstream key("gfx.smoke_bank = 760\n");
-                check(read_resource_manifest(key).gfx_smoke_bank == 760, "smoke bank manifest key");
+            {   // banks are found by directory name; the ones after it are the other team colours
+                std::string named = "DIR\x1a";
+                le(named, 0, 4); le(named, static_cast<std::uint32_t>(12 + 2 * bank.size()), 4);
+                named += bank + bank;
+                le(named, 0, 4); le(named, 8, 4);  // directory: one bucket, its chain starts at byte 8
+                le(named, 0, 4); le(named, 12, 4); le(named, static_cast<std::uint32_t>(bank.size()), 4);
+                named += std::string("one.spr\0", 8);
+                std::istringstream in(named);
+                check(decode_sprite_bank(in, "one.spr").size() == 1, "sprite bank found by name");
+                std::istringstream following(named);
+                check(decode_sprite_bank(following, "one.spr", 1).size() == 1, "following sprite bank");
+                std::istringstream past(named);
+                reject([&] { decode_sprite_bank(past, "one.spr", 2); }, "sprite bank past the end rejected");
+                std::istringstream absent(named);
+                reject([&] { decode_sprite_bank(absent, "two.spr"); }, "unknown sprite name rejected");
+                std::istringstream key("gfx.smoke_bank = smklt50.spr\n");
+                check(read_resource_manifest(key).gfx_smoke_bank == "smklt50.spr", "named bank manifest key");
             }
-            std::istringstream bad("gfx.unit_bank = x\n");
-            reject([&] { read_resource_manifest(bad); }, "bad bank number rejected");
+            std::istringstream bad("gfx.unit_bank = a/b\n");
+            reject([&] { read_resource_manifest(bad); }, "bad bank value rejected");
         }
         std::cout << "BMP 1/4/8/24/32 bit, row order/palette, WAV PCM8/16 and manifest verified\n";
     } catch (const std::exception& error) {

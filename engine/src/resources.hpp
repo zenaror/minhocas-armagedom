@@ -29,12 +29,12 @@ struct Image {
 Image decode_bitmap(std::istream& input);
 Image decode_packed_picture(std::istream& input);  // optional local game pictures (.IMG)
 Image decode_picture(std::istream& input);         // by magic: packed picture or bitmap
-// Optional local sprite containers (.DIR holding .SPR banks): decodes bank `bank` (0-based, in file
-// order) into one composited picture per frame. Index 0 is transparent. Throws when the bank is
-// missing or its layout is not recognised.
+// Optional local sprite containers (.DIR holding .SPR banks): decodes one bank into one picture per frame, each on
+// the bank's full canvas (the canvas centre is the object's position). Index 0 is transparent. Throws when the
+// bank is missing or its layout is not recognised. A bank is named by its file-order number or directory name;
+// `next` selects the banks that follow it.
 std::vector<Image> decode_sprite_bank(std::istream& input, unsigned bank);
-// Smoke banks list their frames as boxes with running end offsets; frames come out as the box picture only.
-std::vector<Image> decode_smoke_bank(std::istream& input, unsigned bank);
+std::vector<Image> decode_sprite_bank(std::istream& input, const std::string& bank, unsigned next = 0);
 void write_bitmap(std::ostream& output, const Image& image);  // 24-bit BMP
 std::vector<std::int16_t> decode_wave_effect(std::istream& input);
 
@@ -56,17 +56,18 @@ struct ResourceManifest {
     std::string flags[6];     // `image.flag1` .. `image.flag6`: team flags (bitmaps)
     std::string level_grass;  // `image.level_grass`: level container whose edge picture gives the terrain's top strip
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
-    int gfx_unit_bank = -1;    // bank whose frames are the idle unit (`gfx.unit_bank`)
-    std::map<std::string, int> gfx_holds;  // `gfx.hold.<weapon>` = bank of the unit holding that weapon
-    std::map<std::string, int> gfx_shots;  // `gfx.shot.<weapon name, lower case, _>` = bank
-    int gfx_walk_bank = -1;    // walking cycle (`gfx.walk_bank`)
-    int gfx_air_bank = -1;     // jumping or falling (`gfx.air_bank`)
+    // Sprite banks inside it, by name or file-order number (`gfx.<name>_bank`, `gfx.hold.<weapon>`, `gfx.shot.<weapon>`).
+    std::string gfx_unit_bank;                     // idle unit
+    std::map<std::string, std::string> gfx_holds;  // unit aiming that weapon: frames from straight down to straight up
+    std::map<std::string, std::string> gfx_shots;  // weapon projectile (weapon name, lower case, _)
+    std::string gfx_walk_bank, gfx_jump_bank, gfx_fall_bank;
     std::string level_back;    // `image.level_back`: a level container whose first sprite bank is the play-field backdrop
-    int gfx_barrel_bank = -1, gfx_mine_bank = -1, gfx_mine_on_bank = -1;  // map objects (`gfx.barrel_bank`, `gfx.mine_bank`, `gfx.mine_on_bank`)
-    int gfx_arrow_bank = -1;   // first of six team-colour bobbing arrows over the active unit (`gfx.arrow_bank`)
-    int gfx_cloud_bank = -1;   // first of three cloud banks, small to large (`gfx.cloud_bank`)
-    int gfx_smoke_bank = -1;   // bank of smoke puff frames (`gfx.smoke_bank`)
-    int gfx_blast_bank = -1;   // bank whose frames are an explosion animation (`gfx.blast_bank`)
+    std::string gfx_barrel_bank, gfx_mine_bank, gfx_mine_on_bank;  // map objects
+    std::string gfx_arrow_bank;      // first of six team-colour bobbing arrows over the active unit
+    std::string gfx_crosshair_bank;  // first of six team-colour aiming sights
+    std::string gfx_cloud_bank;      // first of three cloud banks, small to large
+    std::string gfx_smoke_bank;      // smoke puff frames
+    std::string gfx_blast_bank;      // explosion animation
 };
 
 struct ResourcePack {
@@ -84,10 +85,9 @@ struct ResourcePack {
     std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
-    std::vector<Image> unit_up_frames;  // the 'u' bank that follows the idle bank (looking up)
-    std::vector<Image> walk_frames, air_frames;
+    std::vector<Image> walk_frames, jump_frames, fall_frames;
     std::vector<Image> barrel_frames, mine_frames, mine_on_frames;
-    std::vector<Image> arrow_frames[6];
+    std::vector<Image> arrow_frames[6], crosshair_frames[6];
     std::vector<Image> cloud_frames[3];
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank

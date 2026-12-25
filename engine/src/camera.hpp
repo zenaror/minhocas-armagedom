@@ -16,8 +16,10 @@ public:
     void follow(Vec2 target);          // enable tracking and aim at target
     void track(bool enabled) { tracking_ = enabled; }
     void set_target(Vec2 target) { target_ = target; }
+    void set_sky(int height) { sky_ = height; }  // how far above the map the view may look
     bool tracking() const { return tracking_; }
-    void update();                     // one frame of smoothing toward the target
+    // Smoothing toward the target over `seconds`: 20% of the distance every 20 ms, as measured on the reference.
+    void update(double seconds = tick_seconds);
     void snap();                       // jump to the target at once
     Vec2 origin() const { return {x_, y_}; }
     int view_width() const { return width_; }
@@ -27,7 +29,7 @@ public:
 
 private:
     void clamp();
-    int width_, height_;
+    int width_, height_, sky_ = 0;
     double x_ = 0, y_ = 0;
     Vec2 target_{world_width / 2.0, world_height / 2.0};
     bool tracking_ = true;
