@@ -416,6 +416,70 @@
    "speed": 420,
    "radius": 12,
    "damage": 50
+  },
+  {
+   "name": "Mad cow",
+   "note": "A herd of up to 5 walks, jumps drops and blows up against walls; number keys pick how many",
+   "family": "ballistic",
+   "radius": 75,
+   "damage": 75
+  },
+  {
+   "name": "Ming vase",
+   "note": "Set down, blows after 5 s and throws three pieces",
+   "family": "fused",
+   "radius": 75,
+   "damage": 75,
+   "fuse": 300,
+   "speed": 40
+  },
+  {
+   "name": "Carpet bomb",
+   "note": "Pick a point: five bouncing bombs, thrown the way you face",
+   "family": "strike",
+   "radius": 30,
+   "damage": 30,
+   "count": 5
+  },
+  {
+   "name": "Sheep strike",
+   "note": "Pick a point: five sheep from the air",
+   "family": "strike",
+   "radius": 50,
+   "damage": 50,
+   "count": 5
+  },
+  {
+   "name": "Mole squadron",
+   "note": "Pick a point: five moles that dig on landing",
+   "family": "strike",
+   "radius": 30,
+   "damage": 30,
+   "count": 5
+  },
+  {
+   "name": "MB bomb",
+   "note": "Pick a point: one big bomb floats down",
+   "family": "strike",
+   "radius": 100,
+   "damage": 100,
+   "count": 1
+  },
+  {
+   "name": "Girder pack",
+   "note": "Five girders in one turn",
+   "family": "terrain",
+   "speed": 60
+  },
+  {
+   "name": "Freeze",
+   "note": "Your units cannot be hurt until your next turn; ends the turn",
+   "family": "turn"
+  },
+  {
+   "name": "Damage x2",
+   "note": "Doubles the damage of this turn; fire again to take it back",
+   "family": "toggle"
   }
  ],
  "radius_overrides": [
@@ -593,5 +657,5 @@
    "base": 75,
    "note": "reference super sheep crater call r75 (custom game, Blast Zone scheme)"
   }
-]
+ ]
 }

@@ -63,6 +63,9 @@ constexpr Named weapon_names[] = {
     {"magicbullet", Weapon::magicbullet}, {"nucleartest", Weapon::nuclear}, {"selectworm", Weapon::selectworm},
     {"salvationarmy", Weapon::sanctuary}, {"donkey", Weapon::donkey}, {"suicidebomber", Weapon::suicidebomber},
     {"mailstrike", Weapon::mailstrike}, {"armageddon", Weapon::armageddon},
+    {"madcow", Weapon::madcow}, {"mingvase", Weapon::mingvase}, {"carpetbomb", Weapon::carpetbomb},
+    {"sheepstrike", Weapon::sheepstrike}, {"molesquadron", Weapon::molesquadron}, {"mbbomb", Weapon::mbbomb},
+    {"bridgekit", Weapon::girderpack}, {"freeze", Weapon::freeze}, {"damagex2", Weapon::doubledamage},
 };
 
 // A weapon crate's "Contents" number (also a computer unit's FixedWeapon) to the game's internal weapon id, as
@@ -84,12 +87,14 @@ int weapon_of_contents(int content) {
         w(Weapon::firepunch), w(Weapon::dragonball), w(Weapon::kamikaze), w(Weapon::suicidebomber), w(Weapon::prod),
         w(Weapon::dynamite), w(Weapon::mine), w(Weapon::sheep), w(Weapon::supersheep), w(Weapon::supersheep),
         w(Weapon::molebomb), w(Weapon::airstrike), w(Weapon::napalm), w(Weapon::mailstrike), w(Weapon::minestrike),
-        none, w(Weapon::blowtorch), w(Weapon::drill), w(Weapon::girder), w(Weapon::bat), none, w(Weapon::rope),
+        w(Weapon::molesquadron), w(Weapon::blowtorch), w(Weapon::drill), w(Weapon::girder), w(Weapon::bat),
+        w(Weapon::girderpack), w(Weapon::rope),
         w(Weapon::bungee), w(Weapon::parachute), w(Weapon::teleport), w(Weapon::scales), w(Weapon::superbanana),
-        w(Weapon::holy), w(Weapon::flamethrower), w(Weapon::sanctuary), none, w(Weapon::molotov),
-        w(Weapon::gascanister), none, none, none, none, w(Weapon::oldwoman), w(Weapon::donkey), w(Weapon::nuclear),
-        w(Weapon::armageddon), none, none, w(Weapon::selectworm), none, w(Weapon::magicbullet), w(Weapon::jetpack),
-        w(Weapon::lowgravity), w(Weapon::fastwalk), w(Weapon::laser), w(Weapon::invisible)};
+        w(Weapon::holy), w(Weapon::flamethrower), w(Weapon::sanctuary), w(Weapon::mbbomb), w(Weapon::molotov),
+        w(Weapon::gascanister), w(Weapon::mingvase), w(Weapon::sheepstrike), w(Weapon::carpetbomb), w(Weapon::madcow),
+        w(Weapon::oldwoman), w(Weapon::donkey), w(Weapon::nuclear), w(Weapon::armageddon), none, none,
+        w(Weapon::selectworm), w(Weapon::freeze), w(Weapon::magicbullet), w(Weapon::jetpack), w(Weapon::lowgravity),
+        w(Weapon::fastwalk), w(Weapon::laser), w(Weapon::invisible), w(Weapon::doubledamage)};
     if (content <= 0 || content >= static_cast<int>(std::size(crate_contents))) return none;
     const int id = crate_contents[content];
     return id < static_cast<int>(std::size(internal)) ? internal[id] : none;

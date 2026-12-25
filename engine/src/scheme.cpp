@@ -13,12 +13,12 @@ constexpr Weapon file_order[] = {
     Weapon::airstrike, Weapon::napalm, Weapon::mine, Weapon::firepunch, Weapon::dragonball, Weapon::kamikaze,
     Weapon::prod, Weapon::axe, Weapon::blowtorch, Weapon::drill, Weapon::girder, Weapon::rope, Weapon::parachute,
     Weapon::bungee, Weapon::teleport, Weapon::dynamite, Weapon::sheep, Weapon::bat, Weapon::flamethrower,
-    Weapon::pigeon, none /* mad cow */, Weapon::holy, Weapon::oldwoman, Weapon::sheeplauncher, Weapon::supersheep,
+    Weapon::pigeon, Weapon::madcow, Weapon::holy, Weapon::oldwoman, Weapon::sheeplauncher, Weapon::supersheep,
     Weapon::molebomb, Weapon::jetpack, Weapon::lowgravity, Weapon::laser, Weapon::fastwalk, Weapon::invisible,
-    none /* double damage */, none /* freeze */, Weapon::superbanana, Weapon::minestrike, none /* girder pack */,
-    Weapon::earthquake, Weapon::scales, none /* ming vase */, none /* carpet bomb */, Weapon::magicbullet,
-    Weapon::nuclear, Weapon::selectworm, Weapon::sanctuary, none /* mole squadron */, none /* MB bomb */,
-    Weapon::donkey, Weapon::suicidebomber, none /* sheep strike */, Weapon::mailstrike, Weapon::armageddon};
+    Weapon::doubledamage, Weapon::freeze, Weapon::superbanana, Weapon::minestrike, Weapon::girderpack,
+    Weapon::earthquake, Weapon::scales, Weapon::mingvase, Weapon::carpetbomb, Weapon::magicbullet,
+    Weapon::nuclear, Weapon::selectworm, Weapon::sanctuary, Weapon::molesquadron, Weapon::mbbomb,
+    Weapon::donkey, Weapon::suicidebomber, Weapon::sheepstrike, Weapon::mailstrike, Weapon::armageddon};
 constexpr std::size_t header = 41, listed = sizeof(file_order) / sizeof(file_order[0]);
 static_assert(listed == 64, "the reference lists 64 weapons");
 
@@ -52,6 +52,10 @@ Scheme standard_scheme() {
     give(Weapon::kamikaze, 1); give(Weapon::axe, 2); give(Weapon::blowtorch, 3); give(Weapon::drill, 3);
     give(Weapon::girder, 3); give(Weapon::rope, 5); give(Weapon::parachute, 2); give(Weapon::bungee, 2);
     give(Weapon::teleport, 2); give(Weapon::selectworm, 2);
+    // Only from crates, as in most of the game's schemes.
+    for (const auto weapon : {Weapon::madcow, Weapon::mingvase, Weapon::carpetbomb, Weapon::sheepstrike,
+                              Weapon::molesquadron, Weapon::girderpack, Weapon::freeze})
+        give(weapon, 0);
     // Only from crates.
     for (const auto weapon : {Weapon::banana, Weapon::holy, Weapon::pigeon, Weapon::supersheep, Weapon::flamethrower,
                               Weapon::sheeplauncher, Weapon::jetpack, Weapon::lowgravity, Weapon::laser})

@@ -71,6 +71,7 @@ struct Unit {
     int facing = 1;
     bool grounded = false;
     bool buried = false;  // rules 55: a fallen unit has gone off and left its grave
+    bool frozen = false;  // rules 56: nothing hurts it until its team's next turn
     // Rules 51: rope (weapon id 37). The rope fields are inert below rules 51.
     bool rope_extending = false;   // the tip flies along rope_dir from the worm
     bool rope_hooked = false;      // the tip is fixed in terrain and the worm swings
@@ -98,9 +99,13 @@ enum class Weapon {
     lowgravity, fastwalk, laser, invisible,
     flame,
     // Rules 21: appended after the internal flame so earlier ids keep their values.
-    suicidebomber, molebomb, flamethrower, gascanister, magicbullet
+    suicidebomber, molebomb, flamethrower, gascanister, magicbullet,
+    // Rules 56: the rest of the reference's weapons.
+    madcow, mingvase, carpetbomb, sheepstrike, molesquadron, mbbomb, girderpack, freeze, doubledamage
 };
-constexpr int weapon_count = static_cast<int>(Weapon::magicbullet) + 1;
+constexpr int weapon_count = static_cast<int>(Weapon::doubledamage) + 1;
+// How many weapon entries a match of these rules keeps and records.
+constexpr int weapon_slots(std::uint16_t rules) { return rules >= 56 ? weapon_count : static_cast<int>(Weapon::magicbullet) + 1; }
 constexpr std::uint8_t unlimited_ammo = 10;  // the reference's value for "no limit"
 using WeaponTable = std::array<std::uint8_t, weapon_count>;
 constexpr WeaponTable weapon_table(std::uint8_t value) {
@@ -246,6 +251,8 @@ struct Shot {
     bool airborne = false;  // rules 50: the super sheep took off after the second fire press
     double heading = 0.0;   // rules 50: flight heading in radians, 0 = straight up
     int walk_dir = 0;       // rules 52: walking direction of a dropped super sheep (-1, +1); 0 = follow velocity
+    int part = 0;           // rules 56: the stage a shot is in (jumping, digging, shard)
+    int bounces = 0;        // rules 56: contacts left, or ticks of digging left
 };
 
 // Rules 31: explosive barrels stand on the terrain in skirmish matches; any blast that reaches one sets it off.
@@ -403,6 +410,8 @@ public:
     double girder_length() const;
     bool girder_fits(int x, int y) const;
     bool parachuting() const { return chute_; }
+    bool doubled() const { return double_damage_; }  // rules 56: the active team's Damage x2
+    int herd_left() const { return cows_left_; }
     bool on_bungee() const { return bungee_; }
     Vec2 bungee_anchor() const { return bungee_anchor_; }
     bool digging() const { return dig_left_ > 0; }
@@ -535,7 +544,14 @@ private:
     int hang_move_ = 0, hang_aim_ = 0;  // this tick's arrows while hanging
     Vec2 bungee_anchor_{};
     double bungee_rest_ = 0.0;
-    void burst_at(Vec2 centre, int damage, double crater, Weapon weapon);
+    void burst_at(Vec2 centre, int damage, Weapon weapon);
+    bool use_extended(const Input& input);       // the weapons only rules 56 has
+    bool own_flight(Weapon weapon) const;
+    void fly_extended(Shot shot, std::vector<Shot>& next);
+    void release_herd();
+    int damage_factor() const { return double_damage_ ? 2 : 1; }
+    int cows_left_ = 0, cow_wait_ = 0, girders_laid_ = 0;
+    bool double_damage_ = false;
     void drop_object(Vec2& position, double& fall, double below);
     void hang(Unit& unit);
     void catch_on_bungee(Vec2 ledge);

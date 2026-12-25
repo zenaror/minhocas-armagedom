@@ -214,24 +214,26 @@ O painel F1-F12 mostra o que a equipe tem, com a contagem, ou "+N" turnos de esp
 esquema inteiro. Os nomes das minhocas vêm de `User/Teams/WG.WGT`: as equipes "1-UP" em diante para os
 jogadores e "CPU 1" em diante para o computador. Treino, desafios e campanha continuam com as regras abertas.
 
-Ainda não existem no motor: Mad Cow, Damage x2, Freeze, Girder pack, Ming Vase, Carpet Bomb, Mole Squadron,
-MB Bomb e Sheep Strike (entradas do esquema ignoradas), nem a potência por arma, a sequência manual de
-minhocas e o posicionamento manual.
+Ainda não existem no motor: a potência por arma, a sequência manual de minhocas e o posicionamento manual.
 
 ## Missões e treinamentos do jogo
 
-Com a instalação presente, o menu ganha **Missions** (33, na ordem da campanha, liberadas uma a uma) e
-**Training** (os nove exercícios básicos e os cinco eventos). O motor lê `DATA/Mission/*.wam`, a imagem de
-terreno que o jogo usa para cada uma e os nomes e instruções do `English.txt`; nada disso vai para o
-repositório. `--mission N` e `--training N` abrem um deles direto, e `--unlock-missions` libera a lista.
+Com a instalação presente, o menu ganha **Missions** (33) e **Training** (os nove exercícios básicos e os cinco
+eventos). O motor lê `DATA/Mission/*.wam`, a imagem de terreno que o jogo usa para cada uma e os nomes e
+instruções do `English.txt`; nada disso vai para o repositório. `--mission N` e `--training N` abrem um deles
+direto, e `--unlock-missions` libera a lista.
 
-Reproduzido: posições, energia e munição por equipe, atrasos, alianças, perícia da IA, unidades paradas, minas,
-tambores, caixas, objetivos (eliminar, coletar ou destruir a caixa, proteger uma unidade), terremoto, teste
-nuclear, armagedom e subida da água nos turnos previstos; nos treinos, alvos em sequência, relógio corrido,
-tempo extra por item e recorde.
+A progressão é por equipe humana do `WG.WGT`, escolhida na própria lista, e segue o jogo: as missões abrem uma a
+uma, limitadas pela medalha do Basic Training (nenhuma: fechadas; bronze: até a 12; prata: até a 23; ouro:
+todas); vencer sem derrota antes dá ouro, com uma a três dá prata, com mais dá bronze. Depois de derrotas entram
+as dicas e reforços que o arquivo da missão reserva. Fica em `progress.txt`, na pasta das sessões.
 
-Ainda não reproduzido: mensagens de história durante a partida, tipos de evento 9, 11, 17 e 18, repetição de
-dicas após derrotas, armas fixas e raio de ação da IA. A queda dos alvos no ar é uma aproximação.
+Reproduzido: posições, energia e munição por equipe, atrasos, alianças, perícia da IA, arma fixa e raio de ação
+das unidades da CPU, unidades paradas, minas, tambores, caixas, objetivos (eliminar, coletar ou destruir a caixa,
+recolher todas, proteger uma unidade), mensagens, terremoto, teste nuclear, armagedom e subida da água nos turnos
+previstos; nos treinos, alvos em sequência, relógio corrido, tempo extra por item e recorde.
+
+A queda dos alvos no ar é uma aproximação.
 
 ## Controles no PC
 
@@ -243,17 +245,30 @@ dicas após derrotas, armas fixas e raio de ação da IA. A queda dos alvos no a
 | Botão direito ou A | painel de armas; F1 a F12 percorrem as linhas, W troca de arma |
 | 1 a 5 | pavio de granada, cacho e banana |
 | Clique | marcar o alvo de ataques aéreos, teleporte e viga |
+| Esquerda/direita com a viga | girar a viga (curta ou longa, de 22,5° em 22,5°) |
 | Shift + setas, ou arrastar com o mouse | mover a câmera |
 | Tab | trocar de unidade, quando a partida permite |
 | R | recomeçar a partida |
 | Esc | salvar e voltar ao menu |
 
-## Ferramentas (regras 55)
+## Ferramentas, mobilidade e armas (regras 56)
 
-O jetpack voa enquanto há combustível (cima empurra para cima, esquerda e direita para os lados; disparo desliga e
-religa). O maçarico abre um túnel reto ou inclinado conforme a mira e a britadeira desce; os dois duram alguns
-segundos, param com um novo disparo e dão o tempo de retirada. Quem se machuca no próprio turno perde o resto
-dele. Velocidades, combustível e dano são valores do motor, ainda não medidos no jogo.
+- Jetpack: cima empurra para cima, esquerda e direita para os lados; cada direção gasta o próprio combustível.
+  Disparo desliga e religa.
+- Maçarico e britadeira: duram cinco segundos, param com um novo disparo e encerram o turno sem retirada.
+- Viga e kit de vigas: a prévia fica verde onde cabe e vermelha onde encostaria em terreno, minhoca ou objeto.
+  A viga encerra o turno; o kit dá cinco seguidas.
+- Paraquedas: abre sozinho numa queda rápida com ele na mão (ou com o disparo, já caindo); as setas derivam.
+- Bungee: com ele na mão, andar para fora de um barranco alto prende o elástico; setas balançam e encurtam,
+  disparo solta.
+- Ataques de tapete, ovelhas e toupeiras: clique no alvo; o avião segue o lado para o qual a minhoca olha.
+- Vaca louca: 1 a 5 escolhem quantas (três por padrão). Damage x2 pode ser desfeito antes do tiro. Freeze
+  protege as minhocas da equipe até o próximo turno dela e encerra o turno.
+- Mapas de caverna: nada que venha do céu pode ser usado, e só a faixa do teto é indestrutível.
+
+Quem se machuca no próprio turno perde o resto dele. Os valores vêm da análise do executável do jogo; o que ela
+não determinou (vento no paraquedas, raio do túnel das toupeiras, proteção do Freeze contra armas de fogo) é
+escolha do motor.
 
 ## Desafios iniciais
 

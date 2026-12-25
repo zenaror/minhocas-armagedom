@@ -47,7 +47,7 @@ Outcome use_weapon(int slot) {
     fire.target_x = static_cast<int>(enemy.x);
     fire.target_y = static_cast<int>(enemy.y);
     const Weapon held = match.weapon();
-    if (held == Weapon::girder) fire.target_y -= 80;  // it only goes where nothing is
+    if (held == Weapon::girder || held == Weapon::girderpack) fire.target_y -= 80;  // it only goes where nothing is
     Outcome out{0, false, 0, 0};
     match.step(fire);
     for (const auto& e : match.events()) out.launched = out.launched || e.kind == EventKind::launch;

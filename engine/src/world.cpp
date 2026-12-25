@@ -169,7 +169,14 @@ WeaponInfo weapon_info(Weapon weapon) {
     return {weapon_name(weapon), spec.speed, spec.radius, spec.damage, note};
 }
 
-int selectable_weapons(std::uint16_t rules_version) { return rules_version == 1 ? 2 : (rules_version < 4 ? 4 : (rules_version < 6 ? 5 : (rules_version < 8 ? 6 : (rules_version < 18 ? 7 : static_cast<int>(Weapon::flame) - 1 + (rules_version >= 21 ? 5 : 0))))); }
+int selectable_weapons(std::uint16_t rules_version) {
+    if (rules_version == 1) return 2;
+    if (rules_version < 4) return 4;
+    if (rules_version < 6) return 5;
+    if (rules_version < 8) return 6;
+    if (rules_version < 18) return 7;
+    return static_cast<int>(Weapon::flame) - 1 + (rules_version >= 21 ? 5 : 0) + (rules_version >= 56 ? 9 : 0);
+}
 Weapon selectable_weapon(std::uint16_t, int slot) {
     return slot == 4 ? Weapon::dynamite : slot == 5 ? Weapon::airstrike : slot == 6 ? Weapon::missile : slot >= static_cast<int>(Weapon::flame) - 1 ? static_cast<Weapon>(slot + 2)  // rules 21: past the internal flame
          : slot >= 7 ? static_cast<Weapon>(slot + 1) : static_cast<Weapon>(slot);
@@ -567,6 +574,9 @@ void Match::start_turn(int team) {
     low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = false;
     chute_ = bungee_ = false;
     girder_held_ = 0;
+    double_damage_ = false;
+    cows_left_ = cow_wait_ = girders_laid_ = 0;
+    for (std::size_t i = first; i < last; ++i) units_[i].frozen = false;
     jet_ = false;
     jet_fuel_ = dig_left_ = 0;
     turn_unit_ = active_;
@@ -590,8 +600,14 @@ bool Match::available(Weapon weapon) const {
     // Rules 56: a roof keeps out everything that comes from the sky, as in the reference.
     if (extended() && config_.arena == Arena::cavern &&
         (weapon == Weapon::airstrike || weapon == Weapon::napalm || weapon == Weapon::mailstrike ||
-         weapon == Weapon::minestrike || weapon == Weapon::donkey || weapon == Weapon::armageddon))
+         weapon == Weapon::minestrike || weapon == Weapon::donkey || weapon == Weapon::armageddon ||
+         weapon == Weapon::carpetbomb || weapon == Weapon::sheepstrike || weapon == Weapon::molesquadron ||
+         weapon == Weapon::mbbomb))
         return false;
+    // A girder pack already opened, or a doubling to take back, stay in hand with nothing left in stock.
+    if (extended() && ((weapon == Weapon::girderpack && girders_laid_ > 0) ||
+                       (weapon == Weapon::doubledamage && double_damage_)))
+        return true;
     const auto team = static_cast<std::size_t>(active_team_);
     const auto index = static_cast<std::size_t>(weapon);
     return stock_[team][index] > 0 && team_turns_[team] > delay_[team][index];
@@ -914,13 +930,16 @@ void Match::dig(const Input& input) {
 
 // Rules 56: the explosion of the things that blow up (a fallen worm, a crate, a barrel), as the reference has it:
 // the damage falls off evenly to (damage + 2) cells away and throws outwards; the crater is its own size.
-void Match::burst_at(Vec2 centre, int damage, double crater, Weapon weapon) {
-    const double reach = damage + 2.0;
+void Match::burst_at(Vec2 centre, int damage, Weapon weapon) {
+    // The reference's crater: a fixed table step for each 100/15 of damage.
+    const int strength = damage * damage_factor();
+    const double crater = ((strength * 15 / 100) * 94 / 15 + 6) / 2.0;
+    const double reach = strength + 2.0;
     terrain_.carve(centre, crater);
     emit(EventKind::explosion, centre, weapon, static_cast<int>(crater));
     blasts_.push_back({centre, crater, 18});
     for (auto& unit : units_) {
-        if (!unit.health) continue;
+        if (!unit.health || unit.frozen) continue;
         const double d = distance(centre, unit.position);
         const int hurt = d < reach ? static_cast<int>(damage * (reach - d) / reach) : 0;
         if (hurt <= 0) continue;
@@ -975,7 +994,7 @@ void Match::bury_fallen() {
                 const std::size_t standing = static_cast<std::size_t>(std::count_if(units_.begin(), units_.end(), [](const Unit& u) { return u.health > 0; }));
                 int before = 0, after = 0;
                 for (const auto& unit : units_) before += unit.health;
-                burst_at({at.x, at.y + 5.0}, 30, 15.5, Weapon::mine);
+                burst_at({at.x, at.y + 5.0}, 30, Weapon::mine);
                 for (const auto& unit : units_) after += unit.health;
                 again = again || after < before || standing == 0;
                 while (fallen.position.y < world_height - unit_radius &&
@@ -1226,6 +1245,7 @@ void Match::update_units() {
                     int hurt = 0;
                     if (config_.rules_version >= 48) { if (v >= 206.0) hurt = static_cast<int>((v - 206.0) / 9.0) + 1; }
                     else if (v > 260.0) hurt = std::min(25, static_cast<int>((v - 260.0) / 12.0) + 1);
+                    hurt = unit.frozen ? 0 : hurt * damage_factor();
                     if (hurt > 0) {
                         const int actual = std::min(hurt, unit.health);
                         unit.health -= actual;
@@ -1337,15 +1357,16 @@ void Match::detonate(Vec2 position, Weapon weapon) {
     const auto spec = weapon_spec(weapon);
     // Rules 19: the blast uses shot_radius, so the per-weapon overrides of rules 15-17 reach the real crater
     // (rules 15-18 applied them only to the AI's scoring, a defect kept frozen for the old tapes).
-    const double radius = config_.rules_version >= 19 ? shot_radius(weapon, config_.rules_version)
-                                                      : radius_for(config_.rules_version, spec.radius);
+    const double radius = (config_.rules_version >= 19 ? shot_radius(weapon, config_.rules_version)
+                                                       : radius_for(config_.rules_version, spec.radius)) * damage_factor();
     terrain_.carve(position, radius);
     emit(EventKind::explosion, position, weapon, static_cast<int>(radius));
     for (auto& unit : units_) {
-        if (!unit.health) continue;
+        if (!unit.health || unit.frozen) continue;
         const double d = distance(position, unit.position);
         if (d < radius + unit_radius) {
-            const int damage = static_cast<int>(damage_for(config_.rules_version, spec.damage) * (1.0 - d / (radius + unit_radius)));
+            const int damage = static_cast<int>(damage_for(config_.rules_version, spec.damage) * damage_factor() *
+                                                (1.0 - d / (radius + unit_radius)));
             const int actual_damage = std::min(unit.health, damage);
             unit.health = std::max(0, unit.health - damage);
             if (actual_damage) emit(EventKind::damage, unit.position, weapon, actual_damage, unit.team);
@@ -1404,7 +1425,7 @@ void Match::detonate_barrels(Vec2 position, double radius) {
         }
     }
     for (const Vec2& place : hit) {
-        if (extended()) burst_at(place, 50, 24.5, Weapon::charge);
+        if (extended()) burst_at(place, 50, Weapon::charge);
         else detonate(place, Weapon::charge);
     }
 }
@@ -1425,11 +1446,11 @@ void Match::drop_crate() {
     if (roll < s.weapon_crates) {
         crate.kind = CrateKind::weapon;
         unsigned total = 0;
-        for (int i = 0; i < weapon_count; ++i)
+        for (int i = 0; i < weapon_slots(config_.rules_version); ++i)
             if (!is_utility(static_cast<Weapon>(i))) total += s.crate_weight[static_cast<std::size_t>(i)];
         if (!total) return;
         unsigned pick = random_word(crate_state_) % total;
-        for (int i = 0; i < weapon_count; ++i) {
+        for (int i = 0; i < weapon_slots(config_.rules_version); ++i) {
             if (is_utility(static_cast<Weapon>(i))) continue;
             const unsigned weight = s.crate_weight[static_cast<std::size_t>(i)];
             if (pick < weight) { crate.content = static_cast<Weapon>(i); break; }
@@ -1507,7 +1528,7 @@ void Match::detonate_crates(Vec2 position, double radius) {
         }
     }
     for (const Vec2& place : hit) {
-        if (extended()) burst_at(place, 50, 24.5, Weapon::charge);
+        if (extended()) burst_at(place, 50, Weapon::charge);
         else detonate(place, Weapon::charge);
     }
 }
@@ -1539,6 +1560,10 @@ void Match::update_projectiles() {
     next_projectiles_.clear();
     for (auto shot : projectiles_) {
         const Vec2 old = shot.position;
+        if (own_flight(shot.weapon)) {
+            fly_extended(shot, next_projectiles_);
+            continue;
+        }
         if (weapon_steered(shot.weapon)) {  // steered flight: constant speed, turn rate limited, no gravity
             if (guide_valid_) {
                 const double want = std::atan2(guide_y_ - shot.position.y, guide_x_ - shot.position.x);
@@ -1663,7 +1688,7 @@ void Match::update_projectiles() {
         }
     }
     projectiles_.swap(next_projectiles_);
-    if (projectiles_.empty()) {
+    if (projectiles_.empty() && !cows_left_) {
         phase_ = Phase::settling;
         settle_ticks_ = settle_duration;
     }
@@ -2132,6 +2157,7 @@ void Match::step(const Input& input) {
             }
         }
         steer_ = input.move;
+        if (cows_left_ > 0) release_herd();
         update_projectiles();
         return;
     }
@@ -2185,7 +2211,8 @@ void Match::step(const Input& input) {
     }
     auto& u = units_[active_];
     // Rules 56: with the girder in hand left and right turn it instead of walking.
-    const bool turning_girder = extended() && weapon_ == Weapon::girder && available(weapon_) && u.grounded;
+    const bool turning_girder = extended() && (weapon_ == Weapon::girder || weapon_ == Weapon::girderpack) &&
+                                available(weapon_) && u.grounded;
     if (turning_girder) {
         const int key = std::clamp(input.move, -1, 1);
         if (key && key != girder_held_) girder_index_ = (girder_index_ + key + 16) % 16;
@@ -2212,7 +2239,8 @@ void Match::step(const Input& input) {
     if (input.release && !let_go && !chute_ && !bungee_ && available(weapon_) &&
         !(schemed() && weapon_ == Weapon::jetpack && jet_fuel_ > 0)) {
         const auto kind = weapon_def(weapon_).kind;
-        if (config_.rules_version >= 18 && kind != Behaviour::ballistic && kind != Behaviour::fused &&
+        if (extended() && use_extended(input)) {
+        } else if (config_.rules_version >= 18 && kind != Behaviour::ballistic && kind != Behaviour::fused &&
             kind != Behaviour::steered) {
             use_arsenal(input);
         } else if (weapon_ == Weapon::airstrike) {
@@ -2331,7 +2359,7 @@ std::uint64_t Match::state_hash() const {
     if (config_.rules_version >= 55) {
         for (int team = 0; team < config_.teams; ++team) {
             const auto t = static_cast<std::size_t>(team);
-            for (const auto left : stock_[t]) hash_word(hash, left);
+            for (int i = 0; i < weapon_slots(config_.rules_version); ++i) hash_word(hash, stock_[t][static_cast<std::size_t>(i)]);
             hash_word(hash, static_cast<std::uint64_t>(team_turns_[t]));
             hash_word(hash, static_cast<int>(kept_weapon_[t]));
         }
@@ -2343,6 +2371,10 @@ std::uint64_t Match::state_hash() const {
             for (const auto& crate : crates_) { hash_double(hash, crate.fall); hash_word(hash, crate.settled); }
             for (const auto& barrel : barrels_) hash_double(hash, barrel.fall);
             for (const auto& mine : map_mines_) hash_double(hash, mine.fall);
+            hash_word(hash, static_cast<std::uint64_t>(cows_left_ * 64 + cow_wait_));
+            hash_word(hash, static_cast<std::uint64_t>(girders_laid_ * 2 + (double_damage_ ? 1 : 0)));
+            for (std::size_t i = 0; i < units_.size(); ++i) if (units_[i].frozen) hash_word(hash, i + 1);
+            for (const auto& shot : projectiles_) hash_word(hash, static_cast<std::uint64_t>(shot.part * 4096 + shot.bounces));
         }
         if (jet_fuel_ || dig_left_) {
             hash_word(hash, jet_);

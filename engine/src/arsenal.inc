@@ -10,7 +10,7 @@ constexpr Weapon none_child = Weapon::shell;
 #include "arsenal_table.inc"
 constexpr int arsenal_count = static_cast<int>(sizeof arsenal_table / sizeof arsenal_table[0]);
 constexpr int arsenal_first = static_cast<int>(Weapon::banana);
-static_assert(arsenal_first + arsenal_count - 1 == static_cast<int>(Weapon::magicbullet), "arsenal table must match the enum");
+static_assert(arsenal_first + arsenal_count - 1 == static_cast<int>(Weapon::doubledamage), "arsenal table must match the enum");
 const WeaponDef cluster_def = {"Cluster bomb", "Bounces, splits into 5 fragments after 2.5 s", Behaviour::fused,
                                250, 40, 65, 150, 5, 0, Weapon::fragment, false, false, false, false};
 const WeaponDef base_def = {"", "", Behaviour::ballistic, 0, 0, 0, 0, 0, 0, Weapon::shell, false, false, false, false};
@@ -26,7 +26,8 @@ const WeaponDef& weapon_def(Weapon weapon) {
 bool weapon_needs_target(Weapon weapon) {
     if (weapon == Weapon::airstrike) return true;
     const auto& def = weapon_def(weapon);
-    return def.kind == Behaviour::strike || weapon == Weapon::teleport || weapon == Weapon::girder;
+    return def.kind == Behaviour::strike || weapon == Weapon::teleport || weapon == Weapon::girder ||
+           weapon == Weapon::girderpack;
 }
 
 bool weapon_steered(Weapon weapon) {
@@ -69,6 +70,8 @@ void Match::scatter(const Shot& carrier, std::vector<Shot>& next, Weapon child, 
 }
 
 void Match::damage_unit(Unit& unit, Weapon weapon, int amount, double push) {
+    if (unit.frozen) return;
+    amount *= damage_factor();
     const int actual = std::min(unit.health, amount);
     unit.health -= actual;
     if (actual) emit(EventKind::damage, unit.position, weapon, actual, unit.team);
@@ -108,7 +111,7 @@ void Match::update_volley() {
 
 void Match::shoot_pellets(const WeaponDef& def, Weapon weapon, int pellets) {
     const auto& shooter = units_[active_];
-    const double pellet_radius = arsenal_radius(weapon, def);
+    const double pellet_radius = arsenal_radius(weapon, def) * damage_factor();
     for (int i = 0; i < pellets; ++i) {
         const double jitter = def.spread * ((random() % 2001) / 1000.0 - 1.0);
         const double angle = shooter.angle * pi / 180.0 + jitter;
@@ -153,7 +156,8 @@ void Match::use_arsenal(const Input& input) {
     bool ends_turn = true;
     const Weapon used = weapon_;
     if (extended()) {
-        if (used == Weapon::girder && (!input.has_target || !girder_fits(input.target_x, input.target_y))) return;
+        if ((used == Weapon::girder || used == Weapon::girderpack) &&
+            (!input.has_target || !girder_fits(input.target_x, input.target_y))) return;
         if (used == Weapon::parachute) {  // opened by hand in a fall; standing, it waits
             if (!u.grounded && u.vertical_velocity > 0.0) {
                 chute_ = true;
@@ -166,7 +170,7 @@ void Match::use_arsenal(const Input& input) {
     }
     if (schemed()) {
         if (weapon_needs_target(used) && !input.has_target) return;  // nothing is spent without a target
-        consume(used);
+        if (used != Weapon::girderpack || !girders_laid_) consume(used);  // the pack is one item for five girders
     }
     emit(EventKind::launch, u.position, weapon_, 0, active_team_);
     switch (def.kind) {
@@ -228,7 +232,7 @@ void Match::use_arsenal(const Input& input) {
         begin_retreat();
         return;
     case Behaviour::terrain:
-        if (schemed() && weapon_ != Weapon::girder) {  // the torch and the drill take their time
+        if (schemed() && weapon_ != Weapon::girder && weapon_ != Weapon::girderpack) {  // the torch and the drill take their time
             dig_weapon_ = weapon_;
             dig_left_ = weapon_ == Weapon::drill && !extended() ? 240 : 300;  // rules 56: both last 5 s
             const double step = extended() ? pi / 8.0 : pi / 6.0;
@@ -239,7 +243,7 @@ void Match::use_arsenal(const Input& input) {
             charge_ = 0;
             return;
         }
-        if (weapon_ == Weapon::girder && extended()) {
+        if ((weapon_ == Weapon::girder || weapon_ == Weapon::girderpack) && extended()) {
             const Vec2 along{std::cos(girder_angle()), std::sin(girder_angle())};
             const double half = girder_length() / 2.0, side = girder_thickness / 2.0;
             const int reach = static_cast<int>(half + side) + 1;
@@ -249,6 +253,7 @@ void Match::use_arsenal(const Input& input) {
                     if (std::abs(dx * along.x + dy * along.y) <= half && std::abs(dy * along.x - dx * along.y) <= side)
                         terrain_.fill_rect(i, j, i, j);
                 }
+            if (weapon_ == Weapon::girderpack) ends_turn = ++girders_laid_ >= 5;
         } else if (weapon_ == Weapon::girder) {
             if (!input.has_target) return;
             const int half = static_cast<int>(def.speed / 2);
@@ -367,4 +372,302 @@ void Match::use_arsenal(const Input& input) {
     } else if (schemed() && !jet_ && !available(weapon_)) {
         hold_available_weapon(Weapon::shell);
     }
+}
+
+// Rules 56: the weapons the earlier versions did not have. Numbers are the reference's, in this world's units:
+// half its pixels, and 25 of these units a second for each of its pixels a tick.
+namespace {
+constexpr double sky_start = -104.0;   // where the strike planes fly
+constexpr double strike_drift = 100.0; // the bombs keep the plane's speed sideways
+}
+
+bool Match::own_flight(Weapon weapon) const {
+    return extended() && (weapon == Weapon::madcow || weapon == Weapon::mingvase || weapon == Weapon::carpetbomb ||
+                          weapon == Weapon::sheepstrike || weapon == Weapon::molesquadron || weapon == Weapon::mbbomb);
+}
+
+bool Match::use_extended(const Input& input) {
+    auto& u = units_[active_];
+    const Weapon used = weapon_;
+    const auto retreat_at_least = [&](int seconds) {
+        begin_retreat();
+        if (retreat_left_ > 0) retreat_left_ = std::max(retreat_left_, seconds * 60);
+    };
+    switch (used) {
+    case Weapon::carpetbomb:
+    case Weapon::sheepstrike:
+    case Weapon::molesquadron:
+    case Weapon::mbbomb: {
+        if (!input.has_target) return true;
+        consume(used);
+        emit(EventKind::launch, {static_cast<double>(input.target_x), 0.0}, used, 0, active_team_);
+        if (used == Weapon::mbbomb) {
+            projectiles_.push_back({{static_cast<double>(input.target_x), sky_start}, {0.0, 0.0}, used});
+        } else {
+            // The plane comes from behind the thrower and lets go early enough for the fall to carry to the point.
+            const double spacing = used == Weapon::molesquadron ? 25.0 : 16.0;
+            const double fall = std::sqrt(2.0 * std::max(0.0, input.target_y - sky_start) / gravity_for(config_.rules_version));
+            for (int k = 0; k < 5; ++k) {
+                Shot shot{{input.target_x - u.facing * strike_drift * fall + (k - 2) * spacing, sky_start},
+                          {u.facing * strike_drift, 0.0}, used};
+                shot.bounces = used == Weapon::carpetbomb ? 5 : used == Weapon::sheepstrike ? 2 : 0;
+                projectiles_.push_back(shot);
+            }
+        }
+        begin_retreat();
+        break;
+    }
+    case Weapon::madcow: {
+        // Three cows unless the number keys say otherwise, one every half second, each one of the stock.
+        const int stock = stock_[static_cast<std::size_t>(active_team_)][static_cast<std::size_t>(used)];
+        const int herd = std::min(fuse_setting_ ? fuse_setting_ : 3, config_.weapon_lock || stock >= unlimited_ammo ? 5 : stock);
+        cows_left_ = std::max(1, herd);
+        cow_wait_ = 0;
+        emit(EventKind::launch, u.position, used, 0, active_team_);
+        release_herd();
+        retreat_at_least(3);
+        break;
+    }
+    case Weapon::mingvase: {
+        consume(used);
+        Shot shot{{u.position.x + u.facing * 8.0, u.position.y - 4.0}, {u.facing * 24.0, -30.0}, used};
+        shot.fuse = 300;
+        projectiles_.push_back(shot);
+        emit(EventKind::launch, shot.position, used, 0, active_team_);
+        retreat_at_least(5);
+        break;
+    }
+    case Weapon::freeze: {
+        consume(used);
+        emit(EventKind::launch, u.position, used, 0, active_team_);
+        for (auto& unit : units_)
+            if (unit.health && unit.team == active_team_) unit.frozen = true;
+        charge_ = 0;
+        phase_ = Phase::settling;
+        settle_ticks_ = settle_duration;
+        return true;
+    }
+    case Weapon::doubledamage: {
+        double_damage_ = !double_damage_;
+        auto& left = stock_[static_cast<std::size_t>(active_team_)][static_cast<std::size_t>(used)];
+        if (double_damage_) consume(used);
+        else if (!config_.weapon_lock && left < unlimited_ammo - 1) ++left;  // taken back
+        emit(EventKind::launch, u.position, used, 0, active_team_);
+        charge_ = 0;
+        if (!available(weapon_)) hold_available_weapon(Weapon::shell);
+        return true;
+    }
+    default:
+        return false;
+    }
+    charge_ = 0;
+    phase_ = Phase::projectile;
+    return true;
+}
+
+void Match::release_herd() {
+    if (cow_wait_ > 0) {
+        --cow_wait_;
+        return;
+    }
+    const auto& u = units_[active_];
+    if (!u.health || !available(Weapon::madcow)) {
+        cows_left_ = 0;
+        return;
+    }
+    consume(Weapon::madcow);
+    Shot cow{{u.position.x + u.facing * 6.0, u.position.y}, {0.0, 0.0}, Weapon::madcow};
+    cow.walk_dir = u.facing;
+    cow.part = 1;  // it starts by dropping to the ground
+    projectiles_.push_back(cow);
+    --cows_left_;
+    cow_wait_ = cows_left_ ? 29 : 0;
+}
+
+void Match::fly_extended(Shot shot, std::vector<Shot>& next) {
+    const Weapon weapon = shot.weapon;
+    const double g = gravity_for(config_.rules_version);
+    ++shot.age;
+    if (shot.position.y >= std::min<double>(water_level_, world_height) ||
+        (shot.position.y > 0 && (shot.position.x < 0 || shot.position.x >= world_width)) || shot.age > 3600)
+        return;  // gone into the sea or off the side
+    // Whoever stands where the shot passes.
+    const auto unit_at = [&](Vec2 p) {
+        for (std::size_t i = 0; i < units_.size(); ++i)
+            if (units_[i].health && !(i == active_ && shot.age < 20) && distance(p, units_[i].position) < unit_radius) return true;
+        for (const auto& target : targets_)
+            if (distance(p, target.position) < target_radius) return true;
+        return false;
+    };
+    // Moves along the velocity one cell at a time; returns where it met land or a unit.
+    const auto advance_to = [&](bool units, bool& land, bool& body) {
+        const Vec2 from = shot.position,
+                   to{from.x + shot.velocity.x * tick_seconds, from.y + shot.velocity.y * tick_seconds};
+        const int steps = std::max(1, static_cast<int>(std::ceil(distance(from, to))));
+        Vec2 previous = from;
+        land = body = false;
+        for (int i = 1; i <= steps; ++i) {
+            const Vec2 p{from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps};
+            body = units && unit_at(p);
+            land = !body && terrain_.solid(p);
+            if (body || land) {
+                shot.position = previous;
+                return p;
+            }
+            previous = p;
+        }
+        shot.position = to;
+        return to;
+    };
+    bool land = false, body = false;
+    switch (weapon) {
+    case Weapon::carpetbomb:
+    case Weapon::sheepstrike: {
+        const bool carpet = weapon == Weapon::carpetbomb;
+        const int damage = carpet ? 30 : 50;
+        shot.velocity.y += g * tick_seconds;
+        const Vec2 hit = advance_to(true, land, body);
+        if (body || (land && shot.bounces <= 1)) {
+            burst_at(hit, damage, weapon);
+            return;
+        }
+        if (land) {
+            // Each contact but the last goes off and the bomb bounces on, sometimes back the way it came.
+            --shot.bounces;
+            const bool wall = terrain_.solid({hit.x, shot.position.y});
+            burst_at(hit, damage, weapon);
+            const double keep = carpet ? 0.7 : 0.5;
+            if (wall) shot.velocity.x = -shot.velocity.x;
+            else shot.velocity.y = -std::abs(shot.velocity.y);
+            shot.velocity.x *= keep;
+            shot.velocity.y *= keep;
+            if (random() % 2) {
+                const double back = shot.velocity.x > 0 ? -1.0 : 1.0;
+                shot.velocity.x = back * (std::abs(shot.velocity.x) + std::abs(shot.velocity.y));
+            }
+        }
+        break;
+    }
+    case Weapon::molesquadron: {
+        if (shot.part == 1) {
+            // Under ground it follows the same arc at a tenth of the pace, cutting as it goes.
+            const Vec2 step{shot.velocity.x * tick_seconds * 0.1, shot.velocity.y * tick_seconds * 0.1};
+            shot.velocity.y += g * tick_seconds * 0.1;
+            const double speed = std::max(1.0, std::hypot(shot.velocity.x, shot.velocity.y));
+            shot.position.x += step.x;
+            shot.position.y += step.y;
+            const Vec2 ahead{shot.position.x + shot.velocity.x / speed * 5.0, shot.position.y + shot.velocity.y / speed * 5.0};
+            const bool in_land = terrain_.solid(ahead) || terrain_.solid({shot.position.x, shot.position.y + 5.0});
+            terrain_.carve(shot.position, 4.0);
+            if (unit_at(shot.position)) {
+                burst_at(shot.position, 30, weapon);
+                return;
+            }
+            if (in_land) shot.bounces = 12;
+            else if (--shot.bounces <= 0) shot.part = 2;
+            break;
+        }
+        shot.velocity.y += g * tick_seconds;
+        const Vec2 hit = advance_to(true, land, body);
+        if (body || (land && shot.part == 2)) {
+            burst_at(hit, 30, weapon);
+            return;
+        }
+        if (land) {
+            shot.part = 1;
+            shot.bounces = 12;
+        }
+        break;
+    }
+    case Weapon::mbbomb: {
+        // It floats down: a tenth of its speed is lost each reference tick, and the wind has most of its pull.
+        shot.velocity.x += wind_ * wind_scale_for(config_.rules_version) * 0.7 * tick_seconds;
+        shot.velocity.y += g * tick_seconds;
+        shot.velocity.x *= 0.916;
+        shot.velocity.y *= 0.916;
+        const Vec2 hit = advance_to(true, land, body);
+        if (body || land) {
+            burst_at(hit, 100, weapon);
+            return;
+        }
+        break;
+    }
+    case Weapon::mingvase: {
+        shot.velocity.y += g * tick_seconds;
+        const bool shard = shot.part == 1;
+        if (!shard && shot.age >= shot.fuse) {
+            const Vec2 at = shot.position;
+            burst_at(at, 75, weapon);
+            for (int i = -1; i <= 1; ++i) {
+                // Three pieces fly up and apart, each as strong as the vase.
+                const double angle = i * 12.5 * pi / 180.0;
+                const double speed = 240.0 * (0.85 + (random() % 301) / 1000.0);
+                Shot piece{{at.x, at.y - 6.0}, {std::sin(angle) * speed, -std::cos(angle) * speed}, weapon};
+                piece.part = 1;
+                next.push_back(piece);
+            }
+            return;
+        }
+        const Vec2 hit = advance_to(shard, land, body);
+        if (shard && (land || body || shot.age >= 540)) {
+            burst_at(hit, 75, weapon);
+            return;
+        }
+        if (land) {  // the vase itself only bounces, losing most of its speed
+            if (terrain_.solid({hit.x, shot.position.y})) shot.velocity.x = -shot.velocity.x;
+            else shot.velocity.y = -shot.velocity.y;
+            shot.velocity.x *= 0.3;
+            shot.velocity.y *= 0.3;
+        }
+        break;
+    }
+    case Weapon::madcow: {
+        const auto clear = [&](Vec2 p) {
+            return !terrain_.solid(p) && !terrain_.solid({p.x - 4.0, p.y}) && !terrain_.solid({p.x + 4.0, p.y}) &&
+                   !terrain_.solid({p.x, p.y - 4.0}) && !terrain_.solid({p.x, p.y + 4.0});
+        };
+        if (shot.age >= 600) {  // ten seconds
+            burst_at(shot.position, 75, weapon);
+            return;
+        }
+        if (shot.part == 1) {  // in the air
+            shot.velocity.y += g * tick_seconds;
+            const Vec2 to{shot.position.x + shot.velocity.x * tick_seconds, shot.position.y + shot.velocity.y * tick_seconds};
+            if (clear(to)) shot.position = to;
+            else if (shot.velocity.y > 0.0 && clear({shot.position.x, to.y})) shot.position.y = to.y, shot.velocity.x = 0.0;
+            else if (shot.velocity.y > 0.0) {
+                while (clear({shot.position.x, shot.position.y + 0.5})) shot.position.y += 0.5;
+                shot.part = 0;
+                shot.velocity = {0.0, 0.0};
+            } else {
+                shot.velocity.y = 0.0;
+            }
+            break;
+        }
+        // Walking: 50 units a second, up steps of two units, a jump at a drop, and it goes off against a wall.
+        const bool ground = !clear({shot.position.x, shot.position.y + 1.0});
+        if (!ground) {
+            const double speed = (2.5 + (random() % 101) / 100.0) * 0.5 * 25.0 * 0.707;
+            shot.part = 1;
+            shot.velocity = {shot.walk_dir * speed, -speed};
+            break;
+        }
+        bool moved = false;
+        for (int lift = 0; lift <= 2 && !moved; ++lift) {
+            const Vec2 to{shot.position.x + shot.walk_dir * (50.0 * tick_seconds), shot.position.y - lift};
+            if (clear(to)) shot.position = to, moved = true;
+        }
+        if (!moved) {
+            burst_at(shot.position, 75, weapon);
+            return;
+        }
+        for (int drop = 0; drop < 2 && clear({shot.position.x, shot.position.y + 1.0}) &&
+                           !clear({shot.position.x, shot.position.y + 3.0}); ++drop)
+            shot.position.y += 1.0;  // follows a gentle slope down
+        break;
+    }
+    default:
+        return;
+    }
+    next.push_back(shot);
 }

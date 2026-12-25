@@ -91,7 +91,7 @@ public:
             static const char* const events[] = {"launch", "bounce", "split", "explosion", "damage"};
             int kind = -1;
             for (int e = 0; e < 5; ++e) if (event == events[e]) kind = e;   // matches the first five EventKind values
-            for (int w = 0; w <= static_cast<int>(Weapon::magicbullet) && kind >= 0; ++w) {
+            for (int w = 0; w < weapon_count && kind >= 0; ++w) {
                 std::string weapon_key = weapon_name(static_cast<Weapon>(w));
                 for (auto& c : weapon_key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 if (weapon_key != name) continue;
@@ -182,6 +182,13 @@ public:
         if (!full_water_.empty()) water_fill_ = packed_pixel(resources.water_fill);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
+        // Pictures of the later weapons that are not one per weapon: walkers and worms face both ways.
+        for (const auto& [key, frames] : resources.shot_frames) {
+            const bool both = key == "mad_cow" || key == "cow_jump" || key == "frozen";
+            if (!both && key != "ming_shard" && key != "mole_dig") continue;
+            for (int facing = 0; facing < (both ? 2 : 1); ++facing)
+                for (const auto& frame : frames) full_extra_[key].push_back(make_full(frame, 1.0, facing == 1));
+        }
         prepare_icons(resources.icons);
         for (const auto& [role, font] : resources.fonts) {
             Face& f = faces_[role];
@@ -548,7 +555,7 @@ private:
 
     void prepare_shot_sprites(const std::map<std::string, std::vector<Image>>& shots, std::vector<FullSprite> (&out)[80],
                               bool mirrored = false) {
-        for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
+        for (int w = 0; w < weapon_count; ++w) {
             std::string key = weapon_name(static_cast<Weapon>(w));
             for (auto& c : key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             const auto found = shots.find(key);
@@ -561,7 +568,7 @@ private:
     }
 
     void prepare_icons(const std::map<std::string, Image>& icons) {
-        for (int w = 0; w <= static_cast<int>(Weapon::magicbullet); ++w) {
+        for (int w = 0; w < weapon_count; ++w) {
             std::string key = weapon_name(static_cast<Weapon>(w));
             for (auto& c : key) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             const auto found = icons.find(key);
@@ -1050,7 +1057,8 @@ private:
             switch (event.kind) {
             case EventKind::launch:
                 if (event.weapon == Weapon::airstrike || event.weapon == Weapon::napalm || event.weapon == Weapon::mailstrike ||
-                    event.weapon == Weapon::minestrike)
+                    event.weapon == Weapon::minestrike || event.weapon == Weapon::carpetbomb ||
+                    event.weapon == Weapon::sheepstrike || event.weapon == Weapon::molesquadron || event.weapon == Weapon::mbbomb)
                     say(match.active_team(), 2, {"INCOMING", "TAKECOVER"}, x);
                 else if (event.weapon == Weapon::charge || event.weapon == Weapon::cluster || event.weapon == Weapon::banana ||
                          event.weapon == Weapon::holy)
@@ -1148,7 +1156,10 @@ private:
             {Weapon::lowgravity, "LOWGRAVITY"}, {Weapon::fastwalk, "FASTWALK"}, {Weapon::laser, "LASERSIGHT"},
             {Weapon::invisible, "INVISIBILITY"}, {Weapon::suicidebomber, "SUICIDE_BOMBER"},
             {Weapon::molebomb, "MOLE_BOMB"}, {Weapon::flamethrower, "FLAME_THROWER"}, {Weapon::gascanister, "SKUNK"},
-            {Weapon::magicbullet, "MAGIC_BULLET"}};
+            {Weapon::magicbullet, "MAGIC_BULLET"}, {Weapon::madcow, "MAD_COW"}, {Weapon::mingvase, "MING_VASE"},
+            {Weapon::carpetbomb, "CARPET_BOMB"}, {Weapon::sheepstrike, "SHEEP_STRIKE"},
+            {Weapon::molesquadron, "MOLE_SQUADRON"}, {Weapon::mbbomb, "MB_BOMB"}, {Weapon::girderpack, "BRIDGEKIT"},
+            {Weapon::freeze, "FREEZE"}, {Weapon::doubledamage, "DAMAGEX2"}};
         for (const auto& [which, key] : keys)
             if (which == weapon) {
                 const auto found = strings_.find(std::string("GAME_LONG_") + key);
@@ -1344,7 +1355,12 @@ private:
                         draw_full(flame->second[static_cast<std::size_t>(tick / 3) % flame->second.size()], x - u.facing * px(5),
                                   centre + px(6), art);
                 }
+                if (const auto ice = full_extra_.find("frozen"); u.frozen && ice != full_extra_.end()) {
+                    const std::size_t count = ice->second.size() / 2;
+                    if (count) picture = &ice->second[static_cast<std::size_t>(facing) * count];
+                }
                 draw_full(*picture, x, centre, art);
+                if (u.frozen && !full_extra_.count("frozen")) label("white", white_, x, centre - px(30), "frozen", true);
             } else {
                 sprite(sprites_.unit_sprite(u.facing, (match.tick() / 9 + static_cast<int>(i) * 5) % 64 == 0), x, centre,
                        team_color, shades_[u.team], z);
@@ -1432,6 +1448,19 @@ private:
         }
         for (const auto& shot : match.projectiles()) {
             const auto& own = full_shot_[static_cast<int>(shot.weapon)];
+            const char* extra = shot.weapon == Weapon::madcow ? (shot.part == 1 ? "cow_jump" : "mad_cow")
+                              : shot.weapon == Weapon::mingvase && shot.part == 1 ? "ming_shard"
+                              : shot.weapon == Weapon::molesquadron && shot.part == 1 ? "mole_dig" : nullptr;
+            if (const auto found = extra ? full_extra_.find(extra) : full_extra_.end(); found != full_extra_.end()) {
+                const bool walker = shot.weapon == Weapon::madcow;
+                const std::size_t count = found->second.size() / (walker ? 2 : 1);
+                if (count) {
+                    const std::size_t first = walker && shot.walk_dir > 0 ? count : 0;
+                    draw_full(found->second[first + static_cast<std::size_t>(shot.age / 3) % count], wx(shot.position.x),
+                              wy(shot.position.y) - (walker ? px(8) : 0), art);
+                    continue;
+                }
+            }
             if (!own.empty()) {
                 std::size_t frame = static_cast<std::size_t>(shot.age / 2) % own.size();
                 if (shot.weapon == Weapon::shell || shot.weapon == Weapon::mortar || shot.weapon == Weapon::missile) {
@@ -1594,6 +1623,9 @@ private:
             const Weapon current = match.weapon();
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
                 name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
+            if (current == Weapon::madcow)
+                name += "  herd of " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3);
+            if (match.doubled()) name += "  damage x2";
             if (current == Weapon::jetpack && match.jet_fuel() > 0)
                 name += "  fuel " + std::to_string(match.jet_tank() == 600 ? (match.jet_fuel() + 11) / 12 : (match.jet_fuel() + 9) / 10);
             label("white", palette_.text, 74, screen_height - 26, name);
@@ -2215,7 +2247,7 @@ private:
 
     // The weapon panel follows the reference: rows F1 to F12 plus an unlabelled row of utilities, five weapons a row,
     // packed to the left, in the bottom right corner. Entries are slots of the selection order, which is unchanged.
-    static constexpr int panel_cell = 29, panel_columns = 5, panel_utility = 13;
+    static constexpr int panel_cell = 29, panel_columns = 6, panel_utility = 13;
     static std::vector<std::pair<int, std::vector<int>>> panel_rows(const Match& match) {
         const auto rules = match.config().rules_version;
         using W = Weapon;
@@ -2225,15 +2257,15 @@ private:
             {W::shotgun, 3}, {W::handgun, 3}, {W::uzi, 3}, {W::minigun, 3}, {W::longbow, 3},
             {W::firepunch, 4}, {W::dragonball, 4}, {W::kamikaze, 4}, {W::suicidebomber, 4}, {W::prod, 4},
             {W::dynamite, 5}, {W::mine, 5}, {W::sheep, 5}, {W::supersheep, 5}, {W::molebomb, 5},
-            {W::airstrike, 6}, {W::napalm, 6}, {W::mailstrike, 6}, {W::minestrike, 6},
-            {W::blowtorch, 7}, {W::drill, 7}, {W::girder, 7}, {W::bat, 7},
+            {W::airstrike, 6}, {W::napalm, 6}, {W::mailstrike, 6}, {W::minestrike, 6}, {W::molesquadron, 6},
+            {W::blowtorch, 7}, {W::drill, 7}, {W::girder, 7}, {W::bat, 7}, {W::girderpack, 7},
             {W::rope, 8}, {W::bungee, 8}, {W::parachute, 8}, {W::teleport, 8}, {W::scales, 8},
-            {W::superbanana, 9}, {W::holy, 9}, {W::flamethrower, 9}, {W::sanctuary, 9}, {W::magicbullet, 9},
-            {W::molotov, 10}, {W::gascanister, 10},
-            {W::oldwoman, 11}, {W::donkey, 11}, {W::nuclear, 11}, {W::armageddon, 11},
-            {W::skip, 12}, {W::surrender, 12}, {W::selectworm, 12}, {W::burst, 12},
+            {W::superbanana, 9}, {W::holy, 9}, {W::flamethrower, 9}, {W::sanctuary, 9}, {W::mbbomb, 9},
+            {W::molotov, 10}, {W::gascanister, 10}, {W::mingvase, 10}, {W::sheepstrike, 10}, {W::carpetbomb, 10},
+            {W::madcow, 11}, {W::oldwoman, 11}, {W::donkey, 11}, {W::nuclear, 11}, {W::armageddon, 11},
+            {W::skip, 12}, {W::surrender, 12}, {W::selectworm, 12}, {W::freeze, 12}, {W::magicbullet, 12}, {W::burst, 12},
             {W::jetpack, panel_utility}, {W::lowgravity, panel_utility}, {W::fastwalk, panel_utility},
-            {W::laser, panel_utility}, {W::invisible, panel_utility}};
+            {W::laser, panel_utility}, {W::invisible, panel_utility}, {W::doubledamage, panel_utility}};
         std::vector<std::pair<int, std::vector<int>>> rows;
         const int count = selectable_weapons(rules);
         for (const auto& [weapon, row] : order) {
@@ -2502,6 +2534,7 @@ private:
     std::map<std::string, std::vector<FullSprite>> full_pose_[2];
     std::vector<int> last_health_, thrown_;  // by unit: what it had last frame, and the tick a blow threw it
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
+    std::map<std::string, std::vector<FullSprite>> full_extra_;
     std::vector<FullSprite> full_shot_[80], full_crosshair_[6], full_icon_[80];
     std::array<std::vector<FullSprite>, 3> full_crate_, full_crate_fall_;
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];

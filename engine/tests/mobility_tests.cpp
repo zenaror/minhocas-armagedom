@@ -41,6 +41,69 @@ void walk_off(Match& match) {
     right.move = 1;
     for (int t = 0; t < 600 && match.units()[0].position.x < 135 && !match.on_bungee(); ++t) match.step(right);
 }
+
+// A flat floor and two teams of one, with plenty of the weapons named.
+Match field(std::initializer_list<Weapon> stocked) {
+    std::vector<std::uint8_t> cells(static_cast<std::size_t>(world_width) * world_height, 0);
+    for (int y = 400; y < world_height; ++y)
+        for (int x = 0; x < world_width; ++x) cells[static_cast<std::size_t>(y) * world_width + x] = 1;
+    Config config;
+    config.units_per_team = 1;
+    config.ai_opponents = false;
+    config.scheme.energy = 250;
+    for (const Weapon weapon : stocked) {
+        config.scheme.ammo[static_cast<std::size_t>(weapon)] = 5;
+        config.scheme.delay[static_cast<std::size_t>(weapon)] = 0;
+    }
+    Match match(config, cells);
+    for (int t = 0; t < 60; ++t) match.step({});
+    return match;
+}
+
+void hold(Match& match, Weapon weapon) {
+    Input change;
+    change.change_weapon = true;
+    for (int t = 0; t < 200 && match.weapon() != weapon; ++t) match.step(change);
+    check(match.weapon() == weapon, "weapon in hand");
+}
+
+Input at(Vec2 point) {
+    Input input;
+    input.release = input.has_target = true;
+    input.target_x = static_cast<int>(point.x);
+    input.target_y = static_cast<int>(point.y);
+    return input;
+}
+
+void next_turn(Match& match) {
+    const int turn = match.turns_taken();
+    for (int t = 0; t < 6000 && match.phase() != Phase::finished &&
+                    (match.turns_taken() == turn || match.phase() != Phase::aiming); ++t) match.step({});
+}
+
+// What a sheep strike by the second team takes from the first, after the first did `before`.
+int struck(Weapon before, bool doubled) {
+    Match match = field({Weapon::freeze, Weapon::skip, Weapon::sheepstrike, Weapon::doubledamage});
+    hold(match, before);
+    Input fire;
+    fire.release = true;
+    match.step(fire);
+    next_turn(match);
+    check(match.active_team() == 1, "the other team's turn");
+    hold(match, Weapon::sheepstrike);
+    if (doubled) {
+        hold(match, Weapon::doubledamage);
+        match.step(fire);
+        check(match.doubled() && match.ammo(Weapon::doubledamage) == 4, "doubling spends one");
+        match.step(fire);
+        check(!match.doubled() && match.ammo(Weapon::doubledamage) == 5, "and can be taken back");
+        match.step(fire);
+        hold(match, Weapon::sheepstrike);
+    }
+    match.step(at(match.units()[0].position));
+    next_turn(match);
+    return 250 - match.units()[0].health;
+}
 }  // namespace
 
 int main() {
@@ -107,7 +170,47 @@ int main() {
             terrain.carve({100.0, 2.0}, 20.0);
             check(terrain.solid(100, 3) && !terrain.solid(100, 10), "only the strip of the roof stays");
         }
-        std::cout << "parachute, bungee, girder and cavern roof verified\n";
+        {
+            const int plain = struck(Weapon::skip, false), shielded = struck(Weapon::freeze, false);
+            const int twice = struck(Weapon::skip, true);
+            std::cout << "strike " << plain << " frozen " << shielded << " doubled " << twice << '\n';
+            check(plain > 0 && shielded == 0, "a frozen worm is not hurt");
+            check(twice > plain, "damage x2 hurts more");
+        }
+        {
+            Match match = field({Weapon::madcow});
+            hold(match, Weapon::madcow);
+            Input fire;
+            fire.release = true;
+            match.step(fire);
+            std::size_t most = 0;
+            for (int t = 0; t < 120; ++t) {
+                match.step({});
+                most = std::max(most, match.projectiles().size());
+            }
+            check(match.ammo(Weapon::madcow) == 2 && most >= 2 && match.herd_left() == 0, "three cows, one after another");
+            next_turn(match);
+            check(match.turns_taken() == 1 && match.projectiles().empty(), "the herd goes off and the turn ends");
+        }
+        {
+            Match match = field({Weapon::girderpack});
+            hold(match, Weapon::girderpack);
+            for (int k = 0; k < 5; ++k) {
+                check(match.phase() == Phase::aiming && match.weapon() == Weapon::girderpack, "another girder");
+                match.step(at({100.0 + 160.0 * k, 150.0}));
+                check(match.terrain().solid(100 + 160 * k, 150), "laid");
+            }
+            check(match.ammo(Weapon::girderpack) == 4 && match.phase() != Phase::aiming, "five for one item, then the turn ends");
+        }
+        for (const Weapon weapon : {Weapon::carpetbomb, Weapon::molesquadron, Weapon::mbbomb, Weapon::mingvase}) {
+            Match match = field({weapon});
+            hold(match, weapon);
+            const auto ground = match.terrain().revision();
+            match.step(at({480.0, 400.0}));
+            next_turn(match);
+            check(match.terrain().revision() > ground && match.turns_taken() == 1, "it lands, goes off and ends the turn");
+        }
+        std::cout << "parachute, bungee, girder, cavern roof and new weapons verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

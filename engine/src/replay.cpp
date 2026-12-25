@@ -163,8 +163,9 @@ void Replay::write(std::ostream& output, const Match& end) const {
                                 s.weapon_crates, s.health_crates, s.utility_crates, s.crate_health, s.mine_delay,
                                 static_cast<int>(s.fall_damage)})
             writer.put(static_cast<unsigned>(value), 1);
+        const auto slots = static_cast<std::size_t>(weapon_slots(config_.rules_version));
         for (const auto* table : {&s.ammo, &s.delay, &s.crate_weight})
-            for (const auto value : *table) writer.put(value, 1);
+            for (std::size_t i = 0; i < slots; ++i) writer.put((*table)[i], 1);
         writer.put(config_.scenario ? 1 : 0, 1);
         if (const Scenario* scenario = config_.scenario.get()) {
             writer.put(static_cast<unsigned>(scenario->goal), 1);
@@ -190,8 +191,8 @@ void Replay::write(std::ostream& output, const Match& end) const {
                         writer.put(static_cast<std::uint16_t>(unit.radius), 2);
                     }
                 }
-                for (const auto value : team.ammo) writer.put(value, 1);
-                for (const auto value : team.delay) writer.put(value, 1);
+                for (std::size_t i = 0; i < slots; ++i) writer.put(team.ammo[i], 1);
+                for (std::size_t i = 0; i < slots; ++i) writer.put(team.delay[i], 1);
             }
             writer.put(static_cast<unsigned>(scenario->time_limit), 2);
             writer.put((scenario->scored ? 1u : 0u) | (scenario->repeats ? 2u : 0u) |
@@ -275,8 +276,9 @@ Replay Replay::read(std::istream& input) {
                            &s.weapon_crates, &s.health_crates, &s.utility_crates, &s.crate_health, &s.mine_delay})
             *value = static_cast<int>(reader.get(1));
         s.fall_damage = reader.get(1) != 0;
+        const auto slots = static_cast<std::size_t>(weapon_slots(config.rules_version));
         for (auto* table : {&s.ammo, &s.delay, &s.crate_weight})
-            for (auto& value : *table) value = static_cast<std::uint8_t>(reader.get(1));
+            for (std::size_t i = 0; i < slots; ++i) (*table)[i] = static_cast<std::uint8_t>(reader.get(1));
         if (reader.get(1)) {
             auto scenario = std::make_shared<Scenario>();
             const auto number = [&](int bytes) { return static_cast<int>(reader.get(bytes)); };
@@ -314,8 +316,8 @@ Replay Replay::read(std::istream& input) {
                     }
                     team.units.push_back(unit);
                 }
-                for (auto& value : team.ammo) value = static_cast<std::uint8_t>(number(1));
-                for (auto& value : team.delay) value = static_cast<std::uint8_t>(number(1));
+                for (std::size_t i = 0; i < slots; ++i) team.ammo[i] = static_cast<std::uint8_t>(number(1));
+                for (std::size_t i = 0; i < slots; ++i) team.delay[i] = static_cast<std::uint8_t>(number(1));
                 scenario->teams.push_back(std::move(team));
             }
             scenario->time_limit = number(2);
