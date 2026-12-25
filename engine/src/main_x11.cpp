@@ -36,6 +36,9 @@
 using namespace artillery;
 
 namespace {
+// Worm pictures are drawn at GOG's pixel size: the idle sprite is 22x27 opaque px there (frame 42x43), and
+// its label is about 36 px wide, so the worm reads at about 0.6 of the label. The old 0.62 shrink made it 14x17.
+constexpr double unit_picture_scale = 1.0;
 constexpr int screen_width = world_width;
 constexpr int screen_height = world_height;   // no text strip above the map: the picture is the playfield, like the reference
 constexpr int offset_y = 0;
@@ -146,7 +149,7 @@ public:
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         for (int facing = 0; facing < 2; ++facing)
-            for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, 0.62, facing > 0));
+            for (const auto& frame : resources.unit_up_frames) full_unit_up_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
         XMapWindow(display_, window_);
     }
 
@@ -369,13 +372,13 @@ private:
             for (int facing = 0; facing < 2; ++facing)
                 for (int blink = 0; blink < 2; ++blink)
                     full_unit_[facing][blink] =
-                        make_full(units[std::min<std::size_t>(static_cast<std::size_t>(blink), units.size() - 1)], 0.62, facing > 0);
+                        make_full(units[std::min<std::size_t>(static_cast<std::size_t>(blink), units.size() - 1)], unit_picture_scale, facing > 0);
             full_unit_ready_ = true;
         }
         for (const auto& frame : blasts) full_blast_.push_back(make_full(frame, 1.0, false));
         for (int facing = 0; facing < 2; ++facing) {
-            for (const auto& frame : walk) full_walk_[facing].push_back(make_full(frame, 0.62, facing > 0));
-            for (const auto& frame : air) full_air_[facing].push_back(make_full(frame, 0.62, facing > 0));
+            for (const auto& frame : walk) full_walk_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
+            for (const auto& frame : air) full_air_[facing].push_back(make_full(frame, unit_picture_scale, facing > 0));
         }
         if (!units.empty() || !blasts.empty()) external_sprites_ = true;
     }
