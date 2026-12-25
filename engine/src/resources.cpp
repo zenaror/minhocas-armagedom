@@ -546,7 +546,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         }
         if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
             const auto name = key.substr(10);
-            if ((name != "step" && name != "tick" && name != "select") || manifest.cue_sounds.count(name) ||
+            if ((name != "step" && name != "tick" && name != "select" && name != "splash") || manifest.cue_sounds.count(name) ||
                 !relative_resource_path(value))
                 throw std::runtime_error("invalid or duplicate sound cue entry");
             manifest.cue_sounds[name] = value;

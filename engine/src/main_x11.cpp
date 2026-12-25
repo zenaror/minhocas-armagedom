@@ -68,7 +68,7 @@ public:
         }
         for (auto& [name, samples] : resources.cue_sounds) {
             const int id = audio_.add_cue(std::move(samples));
-            (name == "step" ? cue_step_ : name == "tick" ? cue_tick_ : cue_select_) = id;
+            (name == "step" ? cue_step_ : name == "tick" ? cue_tick_ : name == "select" ? cue_select_ : cue_splash_) = id;
             ++external_sounds_;
         }
         for (auto& [key, samples] : resources.weapon_sounds) {   // `<event>.<weapon>`: sounds that belong to one weapon
@@ -881,6 +881,9 @@ private:
             cue_last_second_ = 99;
             if (cue_select_ >= 0) audio_.play_cue(cue_select_, static_cast<int>(units[active].position.x));
         }
+        for (const auto& event : match.events())   // a unit lost at the bottom of the map went into the water
+            if (cue_splash_ >= 0 && event.kind == EventKind::lost_unit && event.position.y >= world_height - 8)
+                audio_.play_cue(cue_splash_, static_cast<int>(event.position.x));
         const double x = units[active].position.x;
         if (cue_step_ >= 0 && units[active].grounded && std::fabs(x - cue_last_x_) > 0.05 && match.tick() - cue_step_tick_ >= 14) {
             audio_.play_cue(cue_step_, static_cast<int>(x));
@@ -1842,7 +1845,7 @@ private:
     unsigned long black_ = 0, white_ = 0, red_ = 0, grey_ = 0;
     std::array<unsigned long, 6> team_colors_{};
     long message_key_ = -1;
-    int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
+    int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_splash_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
     std::size_t cue_unit_ = static_cast<std::size_t>(-1);
     int cue_team_ = -1;
     double cue_last_x_ = 0;
