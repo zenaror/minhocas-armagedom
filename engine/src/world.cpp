@@ -1617,7 +1617,9 @@ void Match::update_ai_sliced() {
         for (const auto& u : units_) {
             if (!u.health) continue;
             const double d = distance(impact, u.position);
-            const double reach = std::max(0.0, radius_for(config_.rules_version, spec.radius) + unit_radius - d);
+            // Rules 56: score with the radius the blast will really have, overrides included.
+            const double reach = std::max(0.0, (extended() ? shot_radius(weapon, config_.rules_version)
+                                                           : radius_for(config_.rules_version, spec.radius)) + unit_radius - d);
             if (!friendly(u.team, active_team_)) {
                 nearest = std::min(nearest, d);
                 score += reach * spec.damage / 120.0;

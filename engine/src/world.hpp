@@ -12,7 +12,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 55;
+constexpr std::uint16_t current_rules_version = 56;
 
 struct Vec2 {
     double x = 0.0;
@@ -476,6 +476,8 @@ private:
     std::array<Weapon, 6> kept_weapon_{};    // the weapon each team last held
     int retreat_left_ = 0, retreat_health_ = 0;  // being hurt ends the retreat
     bool schemed() const { return config_.rules_version >= 55; }
+    // Rules 56: the rest of the reference arsenal and the behaviour measured after version 55 was delivered.
+    bool extended() const { return config_.rules_version >= 56; }
     int round_left_ = -1;
     bool sudden_ = false;
     double water_level_ = world_height;
