@@ -791,7 +791,7 @@ private:
             const int facing = u.facing > 0 ? 1 : 0;
             const bool moved = last_unit_x_[i] > -1e8 && std::fabs(u.position.x - last_unit_x_[i]) > 0.01;
             const bool still = u.grounded && !moved;
-            if (active && !still) acted_turn_ = match.turns_taken();  // the arrow goes once the player starts moving
+            if (active && moved) acted_turn_ = match.turns_taken();  // the arrow goes once the player walks or jumps
             int centre = wy(u.position.y);  // the middle of the unit's picture
             if (!full_idle_[0].empty()) {
                 centre = wy(u.position.y + ground_depth) - px(7);  // measured: 7 reference pixels above the ground
