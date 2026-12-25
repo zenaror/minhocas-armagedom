@@ -29,6 +29,9 @@ turnos. Há três estilos de arena procedural: Rolling, Basin e Ridges.
 
 O menu usa setas, Enter, Esc e clique. O modelo de navegação é independente
 do X11 e poderá receber os comandos de pad e toque do Vita.
+Na tela inicial as setas andam pela posição dos itens; nas listas longas, roda do
+mouse, PageUp/PageDown, Home e End percorrem sem dar a volta. As opções de som
+ficam gravadas com o progresso.
 
 O executável também aceita `--seed N`, `--teams 2..6` e `--units 1..4` para
 iniciar diretamente uma partida. Use `--hotseat` para equipes humanas no
@@ -65,7 +68,7 @@ seleção (`W`) não muda.
 - `src/controls.*` e `src/camera.*`: mapeamento portátil de controles e câmera;
   `bench/core_bench.cpp` mede o custo do núcleo por fase (`artillery_bench`).
 - Regras 7: fusível ajustável (1-5 s, tecla do ciclo no pad: L2) para Carga temporizada e Dinamite. Regras 6: arma Air strike com cursor de alvo (clique do mouse, ou Shift+setas e Espaço no teclado (Quadrado+direcional e X no pad), escolhe o ponto e chama o ataque; cinco bombas caem em escalonamento). O ponto entra no `Input` e no replay formato 3.
-- Biblioteca de replays: com `--session-dir`, o menu inicial tem Replays (as 8 gravações mais recentes, com equipes, arena, duração e regras); Enter reproduz verificando os checkpoints e Esc volta à lista.
+- Biblioteca de replays: o item Replays lista as 30 gravações mais recentes pelo nome da partida e diz se cada uma vai ser assistida (terminada) ou continuada; Enter faz uma coisa ou outra e Esc volta à lista.
 - `tools/portability_check.sh WORKDIR`: compila e testa o núcleo com clang e o compila para o CPU do Vita (VitaSDK, só compilação, sem dispositivo). Não substitui medição em ARM real.
 - Atlas de arte: `artillery_replay atlas saida.bmp` exporta os sprites embutidos (192x48, células 24x24, cores por papel em `atlas_role_color`); repinte e carregue com `image.sprites=arquivo.bmp` no manifesto.
 - `src/sprites.*`: arte em pixels própria (soldado com direção e piscada, projéteis por arma, quadros de explosão) como papéis de paleta, pintada pelo adaptador com a cor da equipe; sem assets externos.
@@ -76,6 +79,7 @@ seleção (`W`) não muda.
 - `src/audio.hpp` e `src/audio.cpp`: eventos de simulação, banco procedural ou externo pré-carregado, vozes e mistura PCM estéreo.
 - `src/resources.hpp` e `src/resources.cpp`: decodificadores portáteis BMP/WAV e manifesto de recursos externos; o adaptador de arquivos PC fica em `resources_pc.cpp`.
 - `src/menu.hpp` e `src/menu.cpp`: modelo portátil de seleção de modos e configuração de partidas.
+- `src/menu_layout.hpp` e `src/menu_layout.cpp`: onde fica cada item na tela; o desenho e o clique usam os mesmos retângulos. `src/menu_x11.inc` desenha as telas.
 - `src/main_x11.cpp`: adaptador PC temporário de janela, input e apresentação.
   O fundo do cenário é reconstruído quando o terreno muda.
 - `tests/world_tests.cpp`: verificação de terreno, controles, disparo,
