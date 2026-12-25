@@ -65,12 +65,35 @@ constexpr Named weapon_names[] = {
     {"mailstrike", Weapon::mailstrike}, {"armageddon", Weapon::armageddon},
 };
 
-// A weapon crate's "Contents" number to the game's weapon number (1 = bazooka, in scheme file order), as read by
-// the reference's mission loader.
+// A weapon crate's "Contents" number (also a computer unit's FixedWeapon) to the game's internal weapon id, as
+// the table of the reference's mission loader has it.
 constexpr int crate_contents[] = {
     0,  1,  2,  3,  4,  5,  6,  7,  8,  26, 11, 12, 13, 14, 15, 16, 17, 18, 20, 9,  21, 22, 23,
     24, 25, 10, 27, 28, 29, 30, 56, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 45, 46, 44,
     47, 48, 49, 50, 51, 52, 53, 31, 54, 55, 59, 60, 61, 64, 65, 67, 66, 63, 68, 19, 62, 69, 70};
+
+// Internal ids (the order the reference's loader reads ammunition in), which is not the scheme files' order.
+// Weapons this engine does not have are -1.
+int weapon_of_contents(int content) {
+    constexpr int none = -1;
+    const auto w = [](Weapon weapon) { return static_cast<int>(weapon); };
+    static const int internal[] = {
+        none, w(Weapon::shell), w(Weapon::missile), w(Weapon::mortar), w(Weapon::pigeon), w(Weapon::sheeplauncher),
+        w(Weapon::charge), w(Weapon::cluster), w(Weapon::banana), w(Weapon::axe), w(Weapon::earthquake),
+        w(Weapon::shotgun), w(Weapon::handgun), w(Weapon::uzi), w(Weapon::minigun), w(Weapon::longbow),
+        w(Weapon::firepunch), w(Weapon::dragonball), w(Weapon::kamikaze), w(Weapon::suicidebomber), w(Weapon::prod),
+        w(Weapon::dynamite), w(Weapon::mine), w(Weapon::sheep), w(Weapon::supersheep), w(Weapon::supersheep),
+        w(Weapon::molebomb), w(Weapon::airstrike), w(Weapon::napalm), w(Weapon::mailstrike), w(Weapon::minestrike),
+        none, w(Weapon::blowtorch), w(Weapon::drill), w(Weapon::girder), w(Weapon::bat), none, w(Weapon::rope),
+        w(Weapon::bungee), w(Weapon::parachute), w(Weapon::teleport), w(Weapon::scales), w(Weapon::superbanana),
+        w(Weapon::holy), w(Weapon::flamethrower), w(Weapon::sanctuary), none, w(Weapon::molotov),
+        w(Weapon::gascanister), none, none, none, none, w(Weapon::oldwoman), w(Weapon::donkey), w(Weapon::nuclear),
+        w(Weapon::armageddon), none, none, w(Weapon::selectworm), none, w(Weapon::magicbullet), w(Weapon::jetpack),
+        w(Weapon::lowgravity), w(Weapon::fastwalk), w(Weapon::laser), w(Weapon::invisible)};
+    if (content <= 0 || content >= static_cast<int>(std::size(crate_contents))) return none;
+    const int id = crate_contents[content];
+    return id < static_cast<int>(std::size(internal)) ? internal[id] : none;
+}
 
 void read_ammo(const Section& section, ScenarioTeam& team) {
     team.ammo = weapon_table(0);
@@ -114,6 +137,10 @@ ScenarioTeam read_team(const Section& section, bool cpu) {
         unit.vital = vital_team || number(section, prefix + "vital") != 0;
         unit.stationary = number(section, prefix + "artilerymode") != 0;
         unit.name = std::clamp(number(section, prefix + "namenumber"), 0, 255);
+        if (cpu) {
+            unit.weapon = weapon_of_contents(number(section, prefix + "fixedweapon"));
+            unit.radius = std::clamp(number(section, prefix + "actionradius"), 0, 4000) / 2;
+        }
         team.units.push_back(unit);
     }
     return team;
@@ -131,7 +158,7 @@ std::string mission_land_path(int title) {
     return "Mission/mission" + std::to_string(title) + ".img";
 }
 
-Mission parse_mission(std::string_view text) {
+Mission parse_mission(std::string_view text, int attempts) {
     std::vector<std::pair<std::string, Section>> sections;
     while (!text.empty()) {
         const auto end = text.find('\n');
@@ -203,12 +230,25 @@ Mission parse_mission(std::string_view text) {
         scenario->scored = number(options, "score") != 0;
     }
 
-    int step = 0;
+    int step = 0, latest = 0;
+    bool waits_for_crates = false;
     for (const auto& [name, event] : sections) {
-        const bool listed = drill && name.rfind("sequence", 0) == 0;
-        if ((!listed && (name.rfind("event", 0) != 0 || name == "events")) || number(event, "retries") > 0) continue;
+        const bool sequence = name.rfind("sequence", 0) == 0;
+        const bool listed = drill && sequence;
+        if (!sequence && (name.rfind("event", 0) != 0 || name == "events")) continue;
+        // A training loads everything.
+        if (!drill && number(event, "retries") > attempts) continue;
         const int type = number(event, "typeofevent");
         if (type == 0) continue;  // the closing entry of a list
+        if (sequence && !drill) {  // a mission's step list: "wait until the crates are gone, then success"
+            if (type == 8) waits_for_crates = true;
+            continue;
+        }
+        if (!drill) {  // the reference walks the events in order: one for an earlier turn than a previous one is lost
+            const int turn = number(event, "turn");
+            if (turn < latest) continue;
+            latest = turn;
+        }
         const auto place = [&](const char* kind, ScenarioKind what) {
             const std::string prefix = std::string("place") + kind + "_";
             if (!event.count(prefix + "xposition") || scenario->events.size() >= 512) return;
@@ -222,10 +262,8 @@ Mission parse_mission(std::string_view text) {
             added.bonus = std::clamp(number(event, prefix + "bonus_turnextension"), 0, 255);
             added.fall = std::clamp(number(event, prefix + "fallspeed"), 0, 255);
             if (what == ScenarioKind::weapon_crate) {
-                const int content = number(event, prefix + "contents", 1);
-                const int weapon = content > 0 && content < static_cast<int>(std::size(crate_contents))
-                                       ? crate_contents[content] : 1;
-                added.weapon = static_cast<int>(scheme_weapon(weapon));
+                const int weapon = weapon_of_contents(number(event, prefix + "contents", 1));
+                added.weapon = weapon < 0 ? static_cast<int>(Weapon::shell) : weapon;
                 added.amount = std::clamp(number(event, prefix + "ammo", 1), 1, 200);
             } else if (what == ScenarioKind::health_crate) {
                 added.amount = std::clamp(number(event, prefix + "health", 15), 1, 999);
@@ -266,6 +304,9 @@ Mission parse_mission(std::string_view text) {
         case 10:
             if (result.story.size() < 128) result.story.emplace_back(number(event, "turn"), number(event, "text_string_index"));
             break;
+        // The reference itself drops these as timed events (8, 9, 15 and 16 only mean something in a step list,
+        // 11 nowhere), and 17 and 18 only pause the list that waits for the crates.
+        case 8: case 9: case 11: case 15: case 16: case 17: case 18: break;
         default: result.ignored_events.push_back(type); break;
         }
     }
@@ -277,6 +318,7 @@ Mission parse_mission(std::string_view text) {
     });
     if ((scenario->goal == Goal::destroy_crate || scenario->goal == Goal::collect_crate) && !has_vital_crate)
         scenario->goal = Goal::eliminate;
+    scenario->all_crates = !drill && waits_for_crates && scenario->goal == Goal::collect_crate;
     if (drill && scenario->sequence.empty()) throw std::runtime_error("training without anything to do");
     result.scenario = std::move(scenario);
     return result;

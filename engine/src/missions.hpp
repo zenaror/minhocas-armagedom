@@ -26,8 +26,10 @@ struct Mission {
     std::vector<std::pair<int, int>> story;  // messages of the story: turn and index of the game's EVENTTEXT string
 };
 
-// Throws std::runtime_error when the text is not a playable mission.
-Mission parse_mission(std::string_view text);
+// The game shows some entries (hints, easier supplies) only after that many failures of the mission.
+constexpr int all_attempts = 999999;
+// Throws std::runtime_error when the text is not a playable mission. `attempts` is how often it has been lost.
+Mission parse_mission(std::string_view text, int attempts = 0);
 
 // Where the reference takes a mission's land from: a picture of its Image folder for most titles, else
 // Mission/mission<title>.img (the names are compared without case).

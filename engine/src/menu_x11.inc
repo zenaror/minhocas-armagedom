@@ -235,7 +235,7 @@
             if (!entry) return;
             int y = p.y + 10;
             if (page == MenuPage::missions &&
-                picture("thumb" + std::to_string(entry->mission.number), p.x + 8, y, p.w - 16, 122)) y += 132;
+                picture("thumb" + std::to_string(entry->mission.title), p.x + 8, y, p.w - 16, 122)) y += 132;
             else if (picture("training", p.x + p.w / 2 - 96, y, 192, 120)) y += 130;
             y = menu_paragraphs(entry->name, x, y, width, bottom, "team4") + 4;
             const auto& detail = entries[focus].detail;
@@ -270,7 +270,7 @@
         if (!entry) return;
         const int left = p.x + 12, right = p.x + 448, bottom = p.y + p.h - 10;
         int y = p.y + 10;
-        if (!entry->training && picture("thumb" + std::to_string(entry->mission.number), left, y, 420, 152)) y += 164;
+        if (!entry->training && picture("thumb" + std::to_string(entry->mission.title), left, y, 420, 152)) y += 164;
         else if (picture("training", left + 90, y, 240, 150)) y += 162;
         if (entry->mission.scenario) {
             const auto& scenario = *entry->mission.scenario;

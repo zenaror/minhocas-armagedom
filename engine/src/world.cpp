@@ -789,7 +789,18 @@ bool Match::finish_scenario() {
                 !units_[team * static_cast<std::size_t>(config_.units_per_team) + n].health)
                 (friendly(static_cast<int>(team), 0) ? lost : won) = true;
     if (s.goal == Goal::collect_crate) {
-        if (vital_crate_taken_ >= 0) (friendly(vital_crate_taken_, 0) ? won : lost) = true;
+        if (vital_crate_taken_ >= 0) {
+            // Rules 56: "wait until the crates are gone, then success" means all of them, and those still to come.
+            bool more = false;
+            if (extended() && s.all_crates) {
+                for (const auto& crate : crates_) more = more || crate.kind != CrateKind::utility;
+                for (const auto& event : s.events)
+                    more = more || (event.turn > turns_taken_ && (event.kind == ScenarioKind::weapon_crate ||
+                                                                  event.kind == ScenarioKind::health_crate));
+            }
+            if (!friendly(vital_crate_taken_, 0)) lost = true;
+            else if (!more) won = true;
+        }
         lost = lost || vital_crate_lost_;
     } else if (s.goal == Goal::destroy_crate) {
         won = won || vital_crate_lost_;
@@ -1523,14 +1534,85 @@ Vec2 Match::predicted_rest(const Unit& unit, double angle, int facing, double po
 }
 
 // Rules 55: a gun at an enemy in sight, or a blow at one within arm's reach, when that beats the best arc.
+int Match::forced_weapon() const {
+    if (!config_.scenario) return -1;
+    const auto per_team = static_cast<std::size_t>(config_.units_per_team);
+    const auto& members = config_.scenario->teams[active_ / per_team].units;
+    return active_ % per_team < members.size() ? members[active_ % per_team].weapon : -1;
+}
+
+bool Match::within_radius(Vec2 target) const {
+    if (!config_.scenario) return true;
+    const auto per_team = static_cast<std::size_t>(config_.units_per_team);
+    const auto& members = config_.scenario->teams[active_ / per_team].units;
+    const int radius = active_ % per_team < members.size() ? members[active_ % per_team].radius : 0;
+    const Vec2 from = units_[active_].position;
+    return !radius || std::fabs(target.x - from.x) + std::fabs(target.y - from.y) <= radius;
+}
+
+bool Match::clear_shot(const Unit& from, const Unit& target) const {
+    const double dx = target.position.x - from.position.x, dy = target.position.y - from.position.y;
+    const double range = std::hypot(dx, dy);
+    for (double s = unit_radius + 1.0; s < range - unit_radius; s += 2.0) {
+        const Vec2 p{from.position.x + dx * s / range, from.position.y + dy * s / range};
+        if (terrain_.solid(p)) return false;
+        for (const auto& other : units_)
+            if (&other != &units_[active_] && other.health && friendly(other.team, active_team_) &&
+                distance(p, other.position) < unit_radius) return false;
+    }
+    return true;
+}
+
+// Rules 56: a gunner without a line looks for one along the ground it can walk to, as the reference's does, and
+// goes there; the shot is chosen again on arrival.
+bool Match::ai_walk_to_shot() {
+    if (ai_walks_ > 3 || ai_best_hits_ || stationary(config_, active_) || turn_age_ > 1500) return false;
+    const int forced = forced_weapon();
+    bool gun = false;
+    for (const Weapon weapon : {Weapon::shotgun, Weapon::minigun, Weapon::uzi, Weapon::handgun})
+        gun = gun || (available(weapon) && (forced < 0 || static_cast<int>(weapon) == forced));
+    if (!gun) return false;
+    int best_steps = 0, best_direction = 0;
+    for (const int direction : {-1, 1}) {
+        Unit copy = units_[active_];
+        for (int step = 1; step <= 900; ++step) {  // about 300 cells of ground
+            if (!walk_step(copy, direction)) break;
+            // Drops are fine as long as landing would not hurt (the fall damage of update_units starts at 206 px/s).
+            const double harmless = 200.0 * 200.0 / (2.0 * gravity_for(config_.rules_version));
+            double fall = 0;
+            while (fall <= harmless && body_clear({copy.position.x, copy.position.y + 1.0})) copy.position.y += 1.0, fall += 1.0;
+            if (fall > harmless || copy.position.y >= water_level_ - 8.0 || outside(copy.position)) break;
+            if (step % 12) continue;
+            bool sight = false;
+            const auto per_team = static_cast<std::size_t>(config_.units_per_team);
+            const auto& members = config_.scenario ? config_.scenario->teams[active_ / per_team].units
+                                                   : std::vector<ScenarioUnit>{};
+            const int radius = active_ % per_team < members.size() ? members[active_ % per_team].radius : 0;
+            for (const auto& u : units_) {
+                if (!u.health || friendly(u.team, active_team_)) continue;
+                if (radius && std::fabs(u.position.x - copy.position.x) + std::fabs(u.position.y - copy.position.y) > radius) continue;
+                sight = sight || clear_shot(copy, u);
+            }
+            if (sight && (!best_steps || step < best_steps)) { best_steps = step; best_direction = direction; }
+            if (sight) break;
+        }
+    }
+    if (!best_steps) return false;
+    ++ai_walks_;
+    ai_walk_dir_ = best_direction;
+    ai_walk_ = best_steps;
+    return true;
+}
+
 bool Match::ai_direct_attack() {
     auto& me = units_[active_];
     double best = ai_best_hits_ ? ai_best_score_ : 0.0;
     const Unit* target = nullptr;
     Weapon chosen = Weapon::skip;
+    const int forced = extended() ? forced_weapon() : -1;
     const auto first_available = [&](std::initializer_list<Weapon> list) {
         for (const auto weapon : list)
-            if (available(weapon)) return weapon;
+            if (available(weapon) && (forced < 0 || static_cast<int>(weapon) == forced)) return weapon;
         return Weapon::skip;
     };
     for (const auto& u : units_) {
@@ -1542,6 +1624,14 @@ bool Match::ai_direct_attack() {
         }
         const double range = std::hypot(dx, dy);
         const double score = 14.0 - range / 60.0;
+        if (extended()) {  // rules 56: guns carry across the map; the radius says who is worth it
+            if (!within_radius(u.position) || !clear_shot(me, u)) continue;
+            const double value = std::max(1.0, 14.0 - range / 60.0);
+            if (value <= best) continue;
+            const Weapon gun = first_available({Weapon::shotgun, Weapon::minigun, Weapon::uzi, Weapon::handgun});
+            if (gun != Weapon::skip) { best = value; target = &u; chosen = gun; }
+            continue;
+        }
         if (range > 450.0 || score <= best) continue;
         bool sight = true;
         for (double s = unit_radius + 1.0; sight && s < range - unit_radius; s += 2.0) {
@@ -1606,8 +1696,9 @@ void Match::update_ai_sliced() {
         const double power = (r % 9 + 2) / 10.0;
         const Weapon weapon = candidates[w];
         if (!available(weapon)) continue;
+        if (extended() && forced_weapon() >= 0 && static_cast<int>(weapon) != forced_weapon()) continue;
         // Rules 55: measured over whole matches, these three almost never landed where the search expected.
-        if (schemed() && (weapon == Weapon::longbow || weapon == Weapon::burst || weapon == Weapon::molotov)) continue;
+        if (schemed() && !(extended() && forced_weapon() >= 0) && (weapon == Weapon::longbow || weapon == Weapon::burst || weapon == Weapon::molotov)) continue;
         const auto spec = weapon_spec(weapon);
         const Vec2 impact = weapon == Weapon::charge || weapon == Weapon::cluster
                                 ? predicted_rest(unit, angle, facing, power, weapon)
@@ -1620,7 +1711,9 @@ void Match::update_ai_sliced() {
             // Rules 56: score with the radius the blast will really have, overrides included.
             const double reach = std::max(0.0, (extended() ? shot_radius(weapon, config_.rules_version)
                                                            : radius_for(config_.rules_version, spec.radius)) + unit_radius - d);
-            if (!friendly(u.team, active_team_)) {
+            if (!friendly(u.team, active_team_) && extended() && !within_radius(u.position)) {
+                score -= 5.0 * reach * spec.damage / 120.0;  // rules 56: out of its radius counts against
+            } else if (!friendly(u.team, active_team_)) {
                 nearest = std::min(nearest, d);
                 score += reach * spec.damage / 120.0;
                 hits |= reach > 0;
@@ -1640,6 +1733,7 @@ void Match::update_ai_sliced() {
     }
     if (ai_cursor_ < total) return;
     if (schemed() && ai_direct_attack()) return;
+    if (extended() && ai_walk_to_shot()) return;
     if (!ai_best_hits_ && ai_walks_ < 3 && turn_age_ < 700) {
         double best = std::numeric_limits<double>::infinity();
         for (const auto& u : units_) {
@@ -1674,7 +1768,16 @@ void Match::update_ai_sliced() {
         }
     }
     auto& me = units_[active_];
-    if (!available(candidates[ai_best_weapon_])) {  // nothing the CPU knows how to aim is left
+    if (extended() && forced_weapon() == static_cast<int>(Weapon::airstrike) && available(Weapon::airstrike)) {
+        for (const auto& u : units_) {
+            if (!u.health || friendly(u.team, active_team_) || !within_radius(u.position)) continue;
+            weapon_ = Weapon::airstrike;
+            call_airstrike(static_cast<int>(u.position.x));
+            return;
+        }
+    }
+    if (!available(candidates[ai_best_weapon_]) ||
+        (extended() && forced_weapon() >= 0 && static_cast<int>(candidates[ai_best_weapon_]) != forced_weapon())) {  // nothing the CPU knows how to aim is left
         weapon_ = Weapon::skip;
         phase_ = Phase::settling;
         settle_ticks_ = 1;
@@ -1739,15 +1842,21 @@ void Match::walk_active(int direction) {
     auto& u = units_[active_];
     switched_allowed_ = false;
     u.facing = direction < 0 ? -1 : 1;
-    // Rules 39: the reference worm walks 1.1 to 2.3 % of the map per second (measured two ways, see CALIBRATION.md), against 7.2 % before.
-    const double dx = u.facing * (fast_walk_ ? 2.3 : 1.15) * (config_.rules_version >= 39 ? 0.3 : 1.0);
+    walk_step(u, u.facing);
+}
+
+// Rules 39: the reference worm walks 1.1 to 2.3 % of the map per second (measured two ways, see CALIBRATION.md),
+// against 7.2 % before.
+bool Match::walk_step(Unit& u, int direction) const {
+    const double dx = direction * (fast_walk_ ? 2.3 : 1.15) * (config_.rules_version >= 39 ? 0.3 : 1.0);
     for (int lift = 0; lift <= (u.grounded ? 4 : 0); ++lift) {
         Vec2 p{u.position.x + dx, u.position.y - lift};
         if (body_clear(p)) {
             u.position = p;
-            break;
+            return true;
         }
     }
+    return false;
 }
 
 void Match::step(const Input& input) {

@@ -185,12 +185,17 @@ void Replay::write(std::ostream& output, const Match& end) const {
                     writer.put(static_cast<unsigned>(unit.energy), 2);
                     writer.put((unit.vital ? 1u : 0u) | (unit.stationary ? 2u : 0u), 1);
                     writer.put(static_cast<unsigned>(unit.name), 1);
+                    if (config_.rules_version >= 56) {
+                        writer.put(static_cast<unsigned>(unit.weapon + 1), 1);
+                        writer.put(static_cast<std::uint16_t>(unit.radius), 2);
+                    }
                 }
                 for (const auto value : team.ammo) writer.put(value, 1);
                 for (const auto value : team.delay) writer.put(value, 1);
             }
             writer.put(static_cast<unsigned>(scenario->time_limit), 2);
-            writer.put((scenario->scored ? 1u : 0u) | (scenario->repeats ? 2u : 0u), 1);
+            writer.put((scenario->scored ? 1u : 0u) | (scenario->repeats ? 2u : 0u) |
+                       (config_.rules_version >= 56 && scenario->all_crates ? 4u : 0u), 1);
             writer.put(scenario->events.size(), 2);
             writer.put(scenario->sequence.size(), 2);
             const auto put_event = [&](const ScenarioEvent& event) {
@@ -302,6 +307,11 @@ Replay Replay::read(std::istream& input) {
                     unit.vital = (flags & 1) != 0;
                     unit.stationary = (flags & 2) != 0;
                     unit.name = number(1);
+                    if (config.rules_version >= 56) {
+                        unit.weapon = number(1) - 1;
+                        unit.radius = number(2);
+                        if (unit.weapon >= weapon_count) throw std::runtime_error("invalid replay scenario");
+                    }
                     team.units.push_back(unit);
                 }
                 for (auto& value : team.ammo) value = static_cast<std::uint8_t>(number(1));
@@ -312,6 +322,7 @@ Replay Replay::read(std::istream& input) {
             const int drill = number(1);
             scenario->scored = (drill & 1) != 0;
             scenario->repeats = (drill & 2) != 0;
+            scenario->all_crates = (drill & 4) != 0;
             const int events = number(2), steps = number(2);
             if (events > 512 || steps > 512) throw std::runtime_error("invalid replay scenario");
             for (int n = 0; n < events + steps; ++n) {

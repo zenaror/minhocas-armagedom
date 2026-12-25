@@ -138,6 +138,10 @@ struct ScenarioUnit {
     bool vital = false;       // the mission depends on this unit
     bool stationary = false;  // may not walk or jump (the reference's artillery mode)
     int name = 0;             // for interfaces
+    // Rules 56, computer units: the only weapon it may use (-1 = any), and how far (world cells, across plus down,
+    // from where it fires) hurting an enemy still counts for it (0 = anywhere).
+    int weapon = -1;
+    int radius = 0;
 };
 struct ScenarioTeam {
     bool cpu = false;
@@ -175,10 +179,11 @@ struct Scenario {
     bool scored = false;   // goes on until the time is out and counts what was taken
     bool repeats = false;  // the steps start over after the last one
     std::vector<ScenarioEvent> sequence;
+    bool all_crates = false;  // rules 56: the crate goal is met only when no crate is left or still to come
 };
 inline bool operator==(const ScenarioUnit& a, const ScenarioUnit& b) {
     return a.x == b.x && a.y == b.y && a.energy == b.energy && a.vital == b.vital && a.stationary == b.stationary &&
-           a.name == b.name;
+           a.name == b.name && a.weapon == b.weapon && a.radius == b.radius;
 }
 inline bool operator==(const ScenarioTeam& a, const ScenarioTeam& b) {
     return a.cpu == b.cpu && a.alliance == b.alliance && a.skill == b.skill && a.name == b.name && a.units == b.units &&
@@ -189,7 +194,7 @@ inline bool operator==(const ScenarioEvent& a, const ScenarioEvent& b) {
            a.amount == b.amount && a.on_ground == b.on_ground && a.vital == b.vital && a.bonus == b.bonus && a.fall == b.fall;
 }
 inline bool operator==(const Scenario& a, const Scenario& b) {
-    return a.goal == b.goal && a.indestructible_land == b.indestructible_land && a.wind_percent == b.wind_percent &&
+    return a.all_crates == b.all_crates && a.goal == b.goal && a.indestructible_land == b.indestructible_land && a.wind_percent == b.wind_percent &&
            a.fixed_wind == b.fixed_wind && a.wind == b.wind && a.teams == b.teams && a.events == b.events &&
            a.time_limit == b.time_limit && a.scored == b.scored && a.repeats == b.repeats && a.sequence == b.sequence;
 }
@@ -501,6 +506,12 @@ private:
     void bury_fallen();
     bool finish_scenario();
     bool ai_direct_attack();
+    // Rules 56.
+    int forced_weapon() const;
+    bool within_radius(Vec2 target) const;
+    bool clear_shot(const Unit& from, const Unit& target) const;
+    bool ai_walk_to_shot();
+    bool walk_step(Unit& unit, int direction) const;
     Vec2 predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
     void drop_crate();
     void update_crates();
