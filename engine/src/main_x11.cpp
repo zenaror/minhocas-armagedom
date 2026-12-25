@@ -1085,7 +1085,7 @@ private:
             default: break;
             }
         }
-        if (tick && match.last_pickup().tick == static_cast<std::uint64_t>(tick)) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
+        if (tick && static_cast<std::uint64_t>(match.last_pickup().tick) == tick) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
     }
 
     // What an explosion leaves behind for a second or two, from the game's own pictures and only for show: a shock ring,
