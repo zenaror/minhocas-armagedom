@@ -203,6 +203,7 @@ const char* arena_name(Arena arena) {
     case Arena::islands: return "Islands";
     case Arena::caverns: return "Caverns";
     case Arena::custom: return "Custom";
+    case Arena::cavern: return "Cavern";
     }
     return "Unknown";
 }
@@ -348,7 +349,7 @@ void validate_match_config(const Config& config) {
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
     if (config.rules_version < 1 || config.rules_version > current_rules_version)
         throw std::invalid_argument("unsupported simulation rules");
-    if (config.arena < Arena::rolling || config.arena > Arena::custom ||
+    if (config.arena < Arena::rolling || config.arena > (config.rules_version >= 54 ? Arena::cavern : Arena::custom) ||
         config.mode < MatchMode::skirmish || config.mode > MatchMode::challenge)
         throw std::invalid_argument("invalid arena or match mode");
     if (config.mode != MatchMode::skirmish &&
@@ -368,7 +369,7 @@ void validate_match_config(const Config& config) {
 }
 
 Match::Match(Config config, std::vector<std::uint8_t> map_mask)
-    : Match([&] { config.arena = Arena::custom; return config; }(), Terrain(std::move(map_mask))) {}
+    : Match([&] { if (config.arena != Arena::cavern) config.arena = Arena::custom; return config; }(), Terrain(std::move(map_mask))) {}
 
 Match::Match(Config config) : Match(config, Terrain(config.seed, config.arena)) {}
 
@@ -420,7 +421,7 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
             map_mines_.push_back({{static_cast<double>(x), terrain_.surface(x) - 3.0}, -1});
         }
     }
-    if (config.rules_version >= 54 && config.arena == Arena::custom) spawn_on_land();
+    if (config.rules_version >= 54 && given_map(config.arena)) spawn_on_land();
     start_turn(0);
 }
 
@@ -1182,7 +1183,8 @@ void Match::step(const Input& input) {
             kind != Behaviour::steered) {
             use_arsenal(input);
         } else if (weapon_ == Weapon::airstrike) {
-            if (input.has_target) call_airstrike(std::clamp(input.target_x, 0, world_width - 1));
+            if (input.has_target && config_.arena != Arena::cavern)
+                call_airstrike(std::clamp(input.target_x, 0, world_width - 1));
         } else {
             fire(std::max(0.17, charge_));
         }

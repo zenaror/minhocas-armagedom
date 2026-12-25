@@ -157,7 +157,7 @@ void Replay::write(std::ostream& output, const Match& end) const {
     }
     if (config_.rules_version >= 22) writer.put(static_cast<unsigned>(config_.weapon_lock), 1);
     if (config_.rules_version >= 23) writer.put(static_cast<unsigned>(config_.objective), 1);
-    if (config_.arena == Arena::custom) {
+    if (given_map(config_.arena)) {
         std::vector<std::uint32_t> lengths;  // alternating empty/solid runs, starting with empty
         bool solid = false;
         std::uint32_t length = 0;
@@ -214,7 +214,7 @@ Replay Replay::read(std::istream& input) {
     if (config.rules_version >= 22) config.weapon_lock = static_cast<int>(reader.get(1));
     if (config.rules_version >= 23) config.objective = static_cast<int>(reader.get(1));
     std::vector<std::uint8_t> map;
-    if (config.arena == Arena::custom) {
+    if (given_map(config.arena)) {
         const auto total = static_cast<std::size_t>(world_width) * world_height;
         const auto count = reader.get(4);
         if (count == 0 || count > total + 1) throw std::runtime_error("invalid replay map");

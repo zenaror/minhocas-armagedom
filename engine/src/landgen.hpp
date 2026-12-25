@@ -64,8 +64,8 @@ struct Land {
 Land generate_land(const LandSettings& settings, const LandTheme& theme);
 
 // The same land as simulation cells (world_width x world_height, two reference pixels per cell), standing so that
-// its lower border meets the water.
-std::vector<std::uint8_t> land_cells(const Land& land);
+// its lower border meets the water. A cave is also solid from the top of the world down to the land.
+std::vector<std::uint8_t> land_cells(const Land& land, bool cavern = false);
 int land_top_row();  // world row that holds the first row of the land
 
 }

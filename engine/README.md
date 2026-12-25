@@ -192,10 +192,12 @@ todos contra todos usam o gerador aleatório do jogo de referência, reimplement
 semente do terreno. `--arena game` força esse tipo de mapa; `--arena rolling|basin|ridges|islands|caverns` usa
 as arenas próprias, que também valem quando não há temas. Desafios e campanha usam sempre as arenas próprias.
 
+"Game cavern" (`--arena cave`) é a caverna gerada: fechada em cima e sem ataque aéreo. O teto ainda pode ser
+escavado, como o resto do terreno.
+
 O replay guarda as células do mapa, então pode ser verificado sem os arquivos do jogo. Nas regras 54,
 minhocas, barris e minas começam em lugares firmes sorteados, e a CPU pede até dois ataques aéreos por
-equipe quando nenhum arco alcança um inimigo. Cavernas já são geradas pelo núcleo, mas ainda não há opção no
-menu (falta o teto indestrutível).
+equipe quando nenhum arco alcança um inimigo.
 
 ## Desafios iniciais
 

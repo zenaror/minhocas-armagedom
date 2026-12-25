@@ -86,6 +86,24 @@ int main() {
             check(before.str() == repeat.str(), "starting places are deterministic");
         }
 
+        // A cave is closed overhead, its units stand inside it, and no air strike reaches into it.
+        {
+            Config config;
+            config.seed = 5;
+            config.arena = Arena::cavern;
+            config.ai_opponents = false;
+            const auto cells = land_cells(generate_land(land_settings(game_land_seed(5), true), theme), true);
+            Match match(config, cells);
+            check(match.config().arena == Arena::cavern && match.terrain().solid(100, 0), "cave ceiling");
+            for (const auto& unit : match.units()) check(unit.position.y > land_top_row(), "units inside the cave");
+            std::ostringstream saved;
+            Replay replay(config);
+            replay.set_map(cells);
+            replay.write(saved, match);
+            std::istringstream stored(saved.str());
+            check(Replay::read(stored).config().arena == Arena::cavern, "a cave survives the replay");
+        }
+
         Menu menu(123);
         menu.set_game_maps(true);
         const auto quick = menu.press(MenuKey::confirm);
@@ -93,6 +111,8 @@ int main() {
         menu.press(MenuKey::down);
         menu.press(MenuKey::confirm);
         check(menu.entries().at(3).detail == "Game map", "custom match offers the game map");
+        menu.activate(3, 1);
+        check(menu.entries().at(3).detail == "Game cavern", "custom match offers the game cavern");
         menu.activate(3, 1);
         const auto own = menu.activate(5);
         check(own.start && own.start->arena == Arena::rolling, "own arenas stay selectable");

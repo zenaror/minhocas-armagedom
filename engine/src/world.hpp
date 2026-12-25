@@ -19,7 +19,10 @@ struct Vec2 {
     double y = 0.0;
 };
 
-enum class Arena { rolling, basin, ridges, islands, caverns, custom };
+// custom and cavern are maps given as cells (a picture, or one drawn the reference's way); cavern (rules 54) is a
+// drawn cave: closed overhead and without air strikes.
+enum class Arena { rolling, basin, ridges, islands, caverns, custom, cavern };
+inline bool given_map(Arena arena) { return arena == Arena::custom || arena == Arena::cavern; }
 enum class MatchMode { skirmish, practice, challenge };
 const char* arena_name(Arena arena);
 const char* mode_name(MatchMode mode);

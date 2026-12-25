@@ -147,7 +147,7 @@ void Menu::rebuild() {
         entries_ = {{"Teams", std::to_string(custom_.teams), true},
                     {"Units per team", std::to_string(custom_.units_per_team), true},
                     {"Opponents", custom_.ai_opponents ? "CPU" : "Local players", true},
-                    {"Arena", custom_.arena == Arena::custom ? "Game map" : arena_name(custom_.arena), true},
+                    {"Arena", custom_.arena == Arena::custom ? "Game map" : custom_.arena == Arena::cavern ? "Game cavern" : arena_name(custom_.arena), true},
                     {"Terrain seed", std::to_string(custom_.seed), true},
                     {"Start match", "Deploy"},
                     {"Back", "Return to game selection"}};
@@ -197,7 +197,7 @@ void Menu::adjust(int direction) {
     case 0: custom_.teams = cycle(custom_.teams, 2, 6, direction); break;
     case 1: custom_.units_per_team = cycle(custom_.units_per_team, 1, 4, direction); break;
     case 2: custom_.ai_opponents = !custom_.ai_opponents; break;
-    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::custom) : 4, direction)); break;
+    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::cavern) : 4, direction)); break;
     case 4: custom_.seed = next_seed(); break;
     default: break;
     }

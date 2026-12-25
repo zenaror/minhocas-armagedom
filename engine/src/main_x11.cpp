@@ -574,9 +574,10 @@ private:
 
         // A map drawn the game's way is rebuilt at the game's resolution (a replay carries only its cells).
         std::optional<Land> drawn;
-        if (match.config().arena == Arena::custom && game_maps()) {
-            drawn = draw_land(match.config().seed);
-            if (land_cells(*drawn) != *scenery_key_) drawn.reset();
+        const bool cave = match.config().arena == Arena::cavern;
+        if (given_map(match.config().arena) && game_maps()) {
+            drawn = draw_land(match.config());
+            if (land_cells(*drawn, cave) != *scenery_key_) drawn.reset();
         }
         exact_land_ = drawn.has_value();
         // Index into the drawn land for a picture pixel, or -1 outside it.
@@ -610,7 +611,8 @@ private:
             const auto ground = [&](int y) {
                 if (!drawn) return initial_fine_[at(y)] != 0;
                 const long i = land_at(x, y);
-                return i >= 0 && drawn->filled[static_cast<std::size_t>(i)] != 0;
+                if (i < 0) return cave && y * 2 / z < 2 * land_top_row();  // the rock above a cave
+                return drawn->filled[static_cast<std::size_t>(i)] != 0;
             };
             for (int y = height - 1; y >= 0; --y) {
                 if (!ground(y)) continue;
@@ -653,7 +655,8 @@ private:
             for (int y = 0; y < height; ++y)
                 for (int x = 0; x < width; ++x) {
                     const long i = land_at(x, y);
-                    land_opaque_[static_cast<std::size_t>(y) * width + x] = i >= 0 && drawn->mask[static_cast<std::size_t>(i)];
+                    land_opaque_[static_cast<std::size_t>(y) * width + x] =
+                        i >= 0 ? drawn->mask[static_cast<std::size_t>(i)] != 0 : cave && y * 2 / z < 2 * land_top_row();
                 }
         }
         added_ = land;  // girders laid during the match show the plain texture
@@ -1645,6 +1648,8 @@ private:
         camera_ns_ = ctx.now_ns;
         if (!in_menu_) camera_.pan(out.camera_dx, out.camera_dy);
         if (in_menu_) return;
+        // The view stops at the rock above a cave instead of showing it.
+        if (zoom_ > 1) camera_.set_sky(match.config().arena == Arena::cavern ? 24 - land_top_row() : sky_above);
         if (camera_serial_ != match_serial_) {
             camera_serial_ = match_serial_;
             camera_.track(true);
@@ -1844,13 +1849,14 @@ private:
     std::vector<std::uint8_t> match_map_;   // the map of the current match when it is not an own arena
     bool game_maps() const { return !themes_.empty() && !themes_.front().shapes.objects.empty(); }
     const Theme& theme_for(std::uint32_t seed) const { return themes_[seed % themes_.size()]; }
-    Land draw_land(std::uint32_t seed) const {
-        return generate_land(land_settings(game_land_seed(seed)), theme_for(seed).shapes);
+    Land draw_land(const Config& config) const {
+        return generate_land(land_settings(game_land_seed(config.seed), config.arena == Arena::cavern),
+                             theme_for(config.seed).shapes);
     }
     Match make_match() {
         match_map_ = custom_map_;
-        if (match_map_.empty() && config_.arena == Arena::custom) {
-            if (game_maps()) match_map_ = land_cells(draw_land(config_.seed));
+        if (match_map_.empty() && given_map(config_.arena)) {
+            if (game_maps()) match_map_ = land_cells(draw_land(config_), config_.arena == Arena::cavern);
             else config_.arena = Arena::rolling;
         }
         return match_map_.empty() ? Match(config_) : Match(config_, match_map_);
@@ -1972,7 +1978,7 @@ int main(int argc, char** argv) {
             else if (arg == "--manifest" && i + 1 < argc) manifest_path = argv[++i];
             else if (arg == "--map" && i + 1 < argc) { map_path = argv[++i]; custom_config = true; }
             else if (arg == "--arena" && i + 1 < argc) {
-                static const char* const names[] = {"rolling", "basin", "ridges", "islands", "caverns", "game"};
+                static const char* const names[] = {"rolling", "basin", "ridges", "islands", "caverns", "game", "cave"};
                 const std::string name = argv[++i];
                 const auto found = std::find(std::begin(names), std::end(names), name);
                 if (found == std::end(names)) throw std::invalid_argument("unknown arena: " + name);
@@ -1993,7 +1999,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game|cave] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }

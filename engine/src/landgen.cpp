@@ -506,7 +506,7 @@ Land generate_land(const LandSettings& settings, const LandTheme& theme) {
 
 int land_top_row() { return world_height - 12 - land_height / 2; }
 
-std::vector<std::uint8_t> land_cells(const Land& land) {
+std::vector<std::uint8_t> land_cells(const Land& land, bool cavern) {
     static_assert(land_width == 2 * world_width, "two reference pixels per cell");
     std::vector<std::uint8_t> cells(static_cast<std::size_t>(world_width) * world_height, 0);
     const int top = land_top_row();
@@ -514,6 +514,8 @@ std::vector<std::uint8_t> land_cells(const Land& land) {
         for (int x = 0; x < land_width; ++x)
             if (land.mask[static_cast<std::size_t>(y) * land_width + x])
                 cells[static_cast<std::size_t>(top + y / 2) * world_width + x / 2] = 1;
+    if (cavern)
+        std::fill_n(cells.begin(), static_cast<std::size_t>(land_top_row()) * world_width, std::uint8_t{1});
     return cells;
 }
 
