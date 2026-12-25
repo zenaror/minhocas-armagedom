@@ -967,7 +967,7 @@ private:
         };
         title(menu_left, 47, "ARTILLERY LAB", true);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : (menu_.page() == MenuPage::missions ? "Missions of the game" : (menu_.page() == MenuPage::trainings ? "Training" : (menu_.page() == MenuPage::briefing ? "Briefing" : "Choose a challenge")))))));
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a finished match, or continue one you left" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : (menu_.page() == MenuPage::missions ? "Missions of the game" : (menu_.page() == MenuPage::trainings ? "Training" : (menu_.page() == MenuPage::briefing ? "Briefing" : "Choose a challenge")))))));
         title(menu_left, 80, section, false);
         const auto& entries = menu_.entries();
         const std::size_t first = menu_first_row();
