@@ -16,6 +16,12 @@ gfx.jump_bank=wjump.spr
 gfx.fall_bank=wfall.spr
 gfx.blast_bank=circle50.spr
 gfx.smoke_bank=smklt75.spr
+gfx.ring_bank=elipse50.spr
+gfx.flame_bank=flame1.spr
+gfx.word1_bank=exbiff.spr
+gfx.word2_bank=exfoom.spr
+gfx.word3_bank=expoot.spr
+gfx.word4_bank=expow.spr
 # Aiming poses (32 frames, straight down to straight up).
 gfx.hold.shell=wbaz.spr
 gfx.hold.guided_missile=wbaz2.spr

@@ -147,6 +147,10 @@ public:
             prepare_full_sprites(resources);
         for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 50, 31));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.ring_frames) full_ring_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.flame_frames) full_flame_.push_back(make_full(frame, 1.0, false));
+        for (std::size_t i = 0; i < 4; ++i)
+            for (const auto& frame : resources.word_frames[i]) full_word_[i].push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.target_frames) full_target_.push_back(make_full(frame, 1.0, false));
         for (std::size_t kind = 0; kind < 3; ++kind) {
@@ -205,6 +209,8 @@ public:
     }
 
     bool ready() const { return display_ != nullptr; }
+    // The game's own text, for the names it shows.
+    void set_strings(std::map<std::string, std::string> strings) { strings_ = std::move(strings); }
     // Where the installation keeps its speech banks (its DATA folder).
     void set_speech_root(std::string root) { speech_root_ = std::move(root); }
     // The installation's missions, and whether all of them may be chosen from the start.
@@ -1116,6 +1122,75 @@ private:
         if (match.last_pickup().tick == tick && tick) say(match.last_pickup().team, 3, {"COLLECT"}, match.last_pickup().position.x);
     }
 
+    // What an explosion leaves behind for a second or two, from the game's own pictures and only for show: a shock ring,
+    // sparks falling, a shouted word and lingering smoke. Ages count drawn frames.
+    template <typename X, typename Y> void draw_effects(const X& wx, const Y& wy, double art) {
+        const auto frame_at = [](const std::vector<FullSprite>& frames, double along) -> const FullSprite& {
+            return frames[std::min(frames.size() - 1, static_cast<std::size_t>(std::max(0.0, along) * frames.size()))];
+        };
+        for (auto& effect : effects_) {
+            const double x = effect[0], y = effect[1], radius = effect[2], age = effect[3];
+            const double size = std::clamp(radius / 25.0, 0.4, 2.0);
+            if (!full_smoke_.empty())
+                for (int k = 0; k < 14; ++k) {
+                    const double progress = std::min(1.0, age / 95.0);
+                    const double angle = k * 0.8976 + std::fmod(x * 0.013, 6.283);
+                    const double reach = radius * (0.15 + 0.6 * std::min(1.0, progress * 2.0)) * (0.4 + 0.07 * k);
+                    if (age < 6) break;  // the flash comes first
+                    draw_full(frame_at(full_smoke_, progress * (0.7 + 0.05 * k)), wx(x + std::cos(angle) * reach * 1.1),
+                              wy(y + std::sin(angle) * reach * 0.8 - radius * (0.35 + 0.9 * progress)), art * std::max(1.0, size));
+                }
+            if (!full_ring_.empty() && age < 20) draw_full(frame_at(full_ring_, age / 20.0), wx(x), wy(y), art * size);
+            if (!full_flame_.empty() && age < 36)
+                for (int k = 0; k < 7; ++k) {
+                    const double angle = -3.14159 * (0.08 + 0.84 * ((k * 3) % 7) / 6.0);
+                    const double speed = radius * (0.05 + 0.008 * (k % 4));
+                    const double fx = x + std::cos(angle) * speed * age;
+                    const double fy = y + std::sin(angle) * speed * age + radius * 0.0022 * age * age;
+                    draw_full(full_flame_[(static_cast<std::size_t>(age) + static_cast<std::size_t>(k) * 5) % full_flame_.size()],
+                              wx(fx), wy(fy), art * std::min(1.0, size));
+                }
+            const auto& word = full_word_[(static_cast<unsigned>(x) * 7u + static_cast<unsigned>(y) * 13u) % 4u];
+            if (radius >= 14.0 && !word.empty() && age < 36)
+                draw_full(frame_at(word, age / 36.0), wx(x), wy(y - radius * 0.3), art * std::clamp(size, 0.8, 1.4));
+            effect[3] += 1.0;
+        }
+        effects_.erase(std::remove_if(effects_.begin(), effects_.end(),
+                                      [](const std::array<double, 5>& e) { return e[3] >= 100.0; }),
+                       effects_.end());
+    }
+
+    // A weapon as the game calls it, or by the engine's own name without its text file.
+    std::string shown_name(Weapon weapon) const {
+        static constexpr std::pair<Weapon, const char*> keys[] = {
+            {Weapon::shell, "BAZOOKA"}, {Weapon::mortar, "MORTAR"}, {Weapon::charge, "GRENADE"},
+            {Weapon::dynamite, "DYNAMITE"}, {Weapon::airstrike, "AIR_STRIKE"}, {Weapon::missile, "HOMING_MISSILE"},
+            {Weapon::cluster, "CLUSTER_BOMB"}, {Weapon::banana, "BANANA_BOMB"}, {Weapon::holy, "HOLY_GRENADE"},
+            {Weapon::superbanana, "SUPER_BANANA"}, {Weapon::mine, "MINE"}, {Weapon::sheep, "SHEEP"},
+            {Weapon::supersheep, "SUPER_SHEEP"}, {Weapon::molotov, "PETROL_BOMB"}, {Weapon::oldwoman, "OLD_WOMAN"},
+            {Weapon::donkey, "DONKEY"}, {Weapon::longbow, "LONGBOW"}, {Weapon::pigeon, "HOMING_PIGEON"},
+            {Weapon::sheeplauncher, "SHEEP_LAUNCHER"}, {Weapon::shotgun, "SHOTGUN"}, {Weapon::handgun, "HANDGUN"},
+            {Weapon::uzi, "UZI"}, {Weapon::minigun, "MINIGUN"}, {Weapon::firepunch, "FIRE_PUNCH"},
+            {Weapon::dragonball, "DRAGON_BALL"}, {Weapon::kamikaze, "KAMIKAZE"}, {Weapon::prod, "PROD"},
+            {Weapon::bat, "BASEBALL_BAT"}, {Weapon::axe, "AXE"}, {Weapon::napalm, "NAPALM_STRIKE"},
+            {Weapon::mailstrike, "POSTAL_STRIKE"}, {Weapon::minestrike, "MINE_STRIKE"}, {Weapon::girder, "GIRDER"},
+            {Weapon::blowtorch, "BLOW_TORCH"}, {Weapon::drill, "PNEUMATIC_DRILL"}, {Weapon::teleport, "TELEPORT"},
+            {Weapon::jetpack, "JET_PACK"}, {Weapon::rope, "NINJA_ROPE"}, {Weapon::bungee, "BUNGEE"},
+            {Weapon::parachute, "PARACHUTE"}, {Weapon::earthquake, "EARTH_QUAKE"}, {Weapon::armageddon, "ARMAGEDDON"},
+            {Weapon::nuclear, "NUCLEAR_BOMB"}, {Weapon::scales, "SCALES"}, {Weapon::sanctuary, "SALLY_ARMY"},
+            {Weapon::skip, "SKIP_GO"}, {Weapon::surrender, "SURRENDER"}, {Weapon::selectworm, "SELECT_WORM"},
+            {Weapon::lowgravity, "LOWGRAVITY"}, {Weapon::fastwalk, "FASTWALK"}, {Weapon::laser, "LASERSIGHT"},
+            {Weapon::invisible, "INVISIBILITY"}, {Weapon::suicidebomber, "SUICIDE_BOMBER"},
+            {Weapon::molebomb, "MOLE_BOMB"}, {Weapon::flamethrower, "FLAME_THROWER"}, {Weapon::gascanister, "SKUNK"},
+            {Weapon::magicbullet, "MAGIC_BULLET"}};
+        for (const auto& [which, key] : keys)
+            if (which == weapon) {
+                const auto found = strings_.find(std::string("GAME_LONG_") + key);
+                if (found != strings_.end() && !found->second.empty()) return found->second;
+            }
+        return weapon_name(weapon);
+    }
+
     // With the game's team file, players are its "N-UP" teams and the computer its "CPU N" ones.
     std::string unit_name(const Match& match, std::size_t i) const {
         const auto& units = match.units();
@@ -1329,7 +1404,7 @@ private:
         }
         if (const Pickup& taken = match.last_pickup(); taken.tick >= 0 && match.tick() - taken.tick < 90) {
             const std::string what = taken.kind == CrateKind::health
-                ? "+" + std::to_string(match.config().scheme.crate_health) : std::string(weapon_name(taken.content));
+                ? "+" + std::to_string(match.config().scheme.crate_health) : shown_name(taken.content);
             label("team" + std::to_string(taken.team % 6 + 1), team_colors_[taken.team % 6], wx(taken.position.x),
                   wy(taken.position.y) - px(24) - (match.tick() - taken.tick) / 3, what, true);
         }
@@ -1374,60 +1449,29 @@ private:
                    palette_.muted, z);
         }
         for (const auto& blast : match.blasts()) {
+            if (!full_blast_.empty()) {
+                // The flash and its orange rim; the stored disc is drawn for a 50 px crater.
+                if (blast.ticks >= 18 && (effects_.empty() || effects_.back()[4] != static_cast<double>(match.tick())))
+                    effects_.push_back({blast.position.x, blast.position.y, blast.radius, 0.0, static_cast<double>(match.tick())});
+                const auto& frame = full_blast_[std::min<std::size_t>(full_blast_.size() - 1,
+                                                  static_cast<std::size_t>(std::max(0, 19 - blast.ticks)) * full_blast_.size() / 19)];
+                draw_full(frame, wx(blast.position.x), wy(blast.position.y), std::max(0.2, blast.radius * z / 50.0));
+                continue;
+            }
             const int radius = static_cast<int>(blast.radius * z * (19 - blast.ticks) / 18);
             circle(palette_.accent, wx(blast.position.x), wy(blast.position.y), std::max(1, radius));
-            // Own smoke effect (render only): pale puffs drift outward from the blast centre and shrink away.
             const double progress = (19 - blast.ticks) / 18.0;
             const int puff = std::max(2, static_cast<int>(blast.radius * z * 0.34 * (1.1 - 0.6 * progress)));
-            if (!full_smoke_.empty()) {
-                // Local smoke pictures: a dense cloud of white puffs rises from the blast, each one a little further
-                // along the animation, plus orange sparks thrown out and falling (render only).
-                if (blast.ticks == 18) smoke_clouds_.push_back({blast.position.x, blast.position.y, blast.radius, 0.0});
-                for (int k = 0; k < 12; ++k) {
-                    const double angle = -3.14159 * (0.1 + 0.8 * ((k * 7) % 12) / 11.0);
-                    const double speed = blast.radius * (0.9 + 0.12 * (k % 5));
-                    const double t = (19 - blast.ticks) / 18.0;
-                    const double sx = blast.position.x + std::cos(angle) * speed * t;
-                    const double sy = blast.position.y + std::sin(angle) * speed * t + blast.radius * 1.6 * t * t;
-                    rect(frame_, k % 3 ? palette_.accent : palette_.text, wx(sx), wy(sy), z, z);
-                }
-            } else
             for (int k = 0; k < 14; ++k) {
                 const double angle = k * 0.4488 + std::fmod(blast.position.x * 0.013, 6.283);
                 const double reach = blast.radius * (0.2 + 0.75 * progress) * (0.45 + 0.11 * (k % 5));
                 circle(palette_.text, wx(blast.position.x + std::cos(angle) * reach),
                        wy(blast.position.y + std::sin(angle) * reach - blast.radius * 0.5 * progress), puff);
             }
-            const int phase = std::min(3, (19 - blast.ticks) / 5);
-            if (!full_blast_.empty()) {  // the stored ring is drawn for a 50 px crater
-                const auto& frame = full_blast_[std::min<std::size_t>(full_blast_.size() - 1,
-                                                  static_cast<std::size_t>((19 - blast.ticks) * full_blast_.size() / 19))];
-                draw_full(frame, wx(blast.position.x), wy(blast.position.y), std::max(0.2, blast.radius * z / 50.0));
-                continue;
-            }
-            sprite(sprites_.blast_sprite(phase), wx(blast.position.x), wy(blast.position.y), palette_.accent, palette_.muted,
-                   std::max(1, static_cast<int>(blast.radius * z / 7)));
+            sprite(sprites_.blast_sprite(std::min(3, (19 - blast.ticks) / 5)), wx(blast.position.x), wy(blast.position.y),
+                   palette_.accent, palette_.muted, std::max(1, static_cast<int>(blast.radius * z / 7)));
         }
-        if (!full_smoke_.empty()) {
-            // Render-only lingering smoke (the blast itself lasts 0.3 s; the reference smoke hangs for over a second).
-            for (auto& cloud : smoke_clouds_) {
-                const double progress = std::min(1.0, cloud[3] / 95.0);
-                for (int k = 0; k < 14; ++k) {
-                    const double along = std::min(1.0, progress * (0.7 + 0.05 * k));
-                    const auto& puff_frame = full_smoke_[std::min(full_smoke_.size() - 1,
-                                                                  static_cast<std::size_t>(along * full_smoke_.size()))];
-                    const double angle = k * 0.8976 + std::fmod(cloud[0] * 0.013, 6.283);
-                    const double reach = cloud[2] * (0.15 + 0.6 * std::min(1.0, progress * 2.0)) * (0.4 + 0.07 * k);
-                    draw_full(puff_frame, wx(cloud[0] + std::cos(angle) * reach * 1.1),
-                              wy(cloud[1] + std::sin(angle) * reach * 0.8 - cloud[2] * (0.35 + 0.9 * progress)),
-                              art * std::max(1.0, cloud[2] / 25.0));
-                }
-                cloud[3] += 1.0;
-            }
-            smoke_clouds_.erase(std::remove_if(smoke_clouds_.begin(), smoke_clouds_.end(),
-                                               [](const std::array<double, 4>& c) { return c[3] >= 100.0; }),
-                                smoke_clouds_.end());
-        }
+        draw_effects(wx, wy, art);
         if (!player_ && !match.is_ai_turn() &&
             ((match.phase() == Phase::aiming && weapon_needs_target(match.weapon())) ||
              (match.phase() == Phase::projectile && weapon_steered(match.weapon())))) {
@@ -1503,7 +1547,7 @@ private:
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         if (debug_hud) text(palette_.muted, 16, 45, commands);
         if (!finished && !debug_hud) {   // weapon name, beside the turn clock
-            std::string name = weapon_name(match.weapon());
+            std::string name = shown_name(match.weapon());
             const Weapon current = match.weapon();
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
                 name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
@@ -2105,7 +2149,7 @@ private:
                 const auto weapon = selectable_weapon(match.config().rules_version, slot);
                 const auto& icon = full_icon_[static_cast<int>(weapon)];
                 if (!icon.empty()) draw_full(icon.front(), x + panel_cell / 2, y + panel_cell / 2, 1.0);
-                else text(white_, x + 3, y + 18, std::string(weapon_name(weapon)).substr(0, 3));
+                else text(white_, x + 3, y + 18, shown_name(weapon).substr(0, 3));
                 // Turns still to wait, or how many are left.
                 if (const int wait = match.delay_left(weapon)) label("small", palette_.accent, x + 2, y + 14, "+" + std::to_string(wait));
                 else if (match.ammo(weapon) < unlimited_ammo)
@@ -2125,7 +2169,7 @@ private:
                 }
         const int y = top + static_cast<int>(rows.size()) * panel_cell;
         rect(frame_, black_, left, y, width - 1, panel_cell - 1);
-        const std::string name = weapon_name(selectable_weapon(match.config().rules_version, arsenal_sel_));
+        const std::string name = shown_name(selectable_weapon(match.config().rules_version, arsenal_sel_));
         label("small", white_, left + width / 2, y + 9, name, true);
     }
 
@@ -2231,6 +2275,7 @@ private:
     bool library_playback_ = false;
     std::optional<std::size_t> campaign_mission_;
     std::vector<MissionEntry> missions_;
+    std::map<std::string, std::string> strings_;
     std::string speech_root_;
     std::map<std::string, std::map<std::string, std::pair<int, int>>> voices_;  // bank, line: cue and ticks
     std::vector<std::string> bank_of_;  // by team
@@ -2290,7 +2335,8 @@ private:
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2];
     std::vector<FullSprite> full_target_;
-    std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
+    std::vector<std::array<double, 5>> effects_;  // explosions on show: x, y, radius, age in drawn frames, tick
+    std::vector<FullSprite> full_ring_, full_flame_, full_word_[4];
     std::vector<double> last_unit_x_;
     std::vector<int> air_since_;
     int acted_turn_ = -1;  // turn in which the active unit already moved
@@ -2492,6 +2538,7 @@ int main(int argc, char** argv) {
             std::filesystem::path data(resource_root);
             if (std::filesystem::is_directory(data / "DATA")) data /= "DATA";
             desktop.set_speech_root(data.string());
+            desktop.set_strings(load_pc_strings(data.string()));
             desktop.set_missions(load_pc_missions(data.string()), unlock_missions);
         }
         if (mission_number || training_number) {

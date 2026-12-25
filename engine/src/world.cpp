@@ -826,7 +826,7 @@ void Match::bury_fallen() {
             if (at.x < 0 || at.x >= world_width || at.y >= std::min<double>(water_level_ - 6, world_height)) continue;  // the sea took it
             terrain_.carve(at, blast);
             emit(EventKind::explosion, at, Weapon::mine, static_cast<int>(blast), fallen.team);
-            blasts_.push_back({at, blast, 14});
+            blasts_.push_back({at, blast, 18});
             for (auto& unit : units_) {
                 if (!unit.health) continue;
                 const double d = distance(at, unit.position);

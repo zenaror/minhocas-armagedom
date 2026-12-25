@@ -93,14 +93,20 @@ Image load_pc_picture(const std::string& file) {
     return decode_picture(in);
 }
 
+std::map<std::string, std::string> load_pc_strings(const std::string& data_root) {
+    namespace fs = std::filesystem;
+    std::error_code ignored;
+    fs::path languages = find_file(find_file(fs::path(data_root), "User"), "Languages"), newest;
+    for (fs::directory_iterator it(languages, ignored), end; !ignored && it != end; it.increment(ignored))
+        if (it->is_directory(ignored) && (newest.empty() || it->path().filename() > newest.filename())) newest = it->path();
+    return parse_strings(read_text(find_file(newest, "English.txt"), 4u << 20));
+}
+
 std::vector<MissionEntry> load_pc_missions(const std::string& root) {
     namespace fs = std::filesystem;
     const fs::path data(root);
     std::error_code ignored;
-    fs::path languages = find_file(find_file(data, "User"), "Languages"), newest;
-    for (fs::directory_iterator it(languages, ignored), end; !ignored && it != end; it.increment(ignored))
-        if (it->is_directory(ignored) && (newest.empty() || it->path().filename() > newest.filename())) newest = it->path();
-    const auto strings = parse_strings(read_text(find_file(newest, "English.txt"), 4u << 20));
+    const auto strings = load_pc_strings(root);
     const auto text = [&](const std::string& key, std::string missing) {
         const auto found = strings.find(key);
         return found == strings.end() ? missing : found->second;
