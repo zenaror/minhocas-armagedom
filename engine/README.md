@@ -211,6 +211,7 @@ redistribui nada. Chaves (todas opcionais, caminhos relativos à raiz informada 
   arquivo: `gfx.unit_bank` (repouso), `gfx.walk_bank`, `gfx.jump_bank`, `gfx.fall_bank`, `gfx.blast_bank`,
   `gfx.smoke_bank` (bolas de fumaça sobre as explosões);
 - `gfx.crosshair_bank` — primeira das seis miras coloridas, uma por equipe;
+- `gfx.grave_bank` (primeira de seis lápides, uma por equipe) e `gfx.charge_bank` (bolhas da força do tiro);
 - `gfx.icon.<arma>` — figura da arma no painel (`lo\bazooka.img`); `gfx.icon.wind_left`/`wind_right`, as setas do vento;
 - `gfx.font.<papel>` — fontes do jogo para o HUD (`team1`..`team6`, `message1`..`message6`, `white`, `grey`, `small`,
   `small_grey`, `timer`, `timer_low`);

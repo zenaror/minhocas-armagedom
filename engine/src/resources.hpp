@@ -67,6 +67,8 @@ struct ResourceManifest {
     std::string gfx_cloud_bank;      // first of three cloud banks, small to large
     std::string gfx_smoke_bank;      // smoke puff frames
     std::string gfx_blast_bank;      // explosion animation
+    std::string gfx_grave_bank;      // first of six team gravestone banks
+    std::string gfx_charge_bank;     // the growing blobs of the shot strength
     std::vector<std::string> level_themes;  // `level.theme`, repeatable: `Level.dir` containers; a match picks one by seed
     std::string level_water;                // `level.water`: a `Water.dir` container
     std::map<std::string, std::string> gfx_fonts;  // `gfx.font.<role>`: font name in the sprite container
@@ -105,7 +107,8 @@ struct ResourcePack {
     std::map<std::string, Image> icons;                     // by weapon key
     std::vector<Image> walk_frames, jump_frames, fall_frames;
     std::vector<Image> barrel_frames, mine_frames, mine_on_frames;
-    std::vector<Image> arrow_frames[6], crosshair_frames[6];
+    std::vector<Image> arrow_frames[6], crosshair_frames[6], grave_frames[6];
+    std::vector<Image> charge_frames;
     std::vector<Image> cloud_frames[3];
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank

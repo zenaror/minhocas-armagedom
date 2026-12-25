@@ -106,6 +106,8 @@ gfx.barrel_bank=oildrum1.spr
 gfx.mine_bank=mineoff.spr
 gfx.mine_on_bank=mineon.spr
 gfx.arrow_bank=arrowdnr.spr
+gfx.grave_bank=grave1.spr
+gfx.charge_bank=blob.spr
 gfx.crosshair_bank=crshairr.spr
 gfx.cloud_bank=clouds.spr
 # HUD fonts and the wind arrows.

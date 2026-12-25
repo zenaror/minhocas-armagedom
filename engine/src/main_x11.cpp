@@ -146,7 +146,9 @@ public:
         for (int t = 0; t < 6; ++t) {
             for (const auto& frame : resources.arrow_frames[t]) full_arrow_[t].push_back(make_full(frame, 1.0, false));
             for (const auto& frame : resources.crosshair_frames[t]) full_crosshair_[t].push_back(make_full(frame, 1.0, false));
+            for (const auto& frame : resources.grave_frames[t]) full_grave_[t].push_back(make_full(frame, 1.0, false));
         }
+        for (const auto& frame : resources.charge_frames) full_charge_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) soil_ = texture(*resources.soil);
@@ -233,6 +235,7 @@ public:
                     record_campaign_result();
                     const auto& after = visible_match();
                     if (after.tick() != before && menu_.effects_enabled() && !player_) play_cues(after);
+                    if (after.tick() != before) note_damage(after);
                     if (after.tick() != before) audio_.tick(menu_.effects_enabled() ? after.events() : std::vector<Event>{});
                     else audio_.tick({});
                 }
@@ -621,6 +624,20 @@ private:
         for (const auto& frame : theme.debris) full_debris_.push_back(make_full(frame, 1.0, false));
     }
 
+    // Damage events of this step, kept for the rising numbers (several hits in one blast add up).
+    void note_damage(const Match& match) {
+        while (!damage_notes_.empty() && (match.tick() - damage_notes_.front().tick > 90 || damage_notes_.front().tick > match.tick()))
+            damage_notes_.erase(damage_notes_.begin());
+        for (const auto& event : match.events()) {
+            if (event.kind != EventKind::damage || event.amount <= 0 || event.team < 0) continue;
+            const auto same = std::find_if(damage_notes_.begin(), damage_notes_.end(), [&](const DamageNote& n) {
+                return n.tick == match.tick() && n.team == event.team && std::fabs(n.x - event.position.x) < 1.0;
+            });
+            if (same != damage_notes_.end()) same->amount += event.amount;
+            else damage_notes_.push_back({event.position.x, event.position.y, event.amount, event.team, match.tick()});
+        }
+    }
+
     // The rim the reference paints around every hole: solid picture pixels within 5 of removed land.
     void mark_rims(int x0, int y0, int x1, int y1) {
         const int width = world_width * zoom_, height = world_height * zoom_;
@@ -967,7 +984,18 @@ private:
         }
         for (std::size_t i = 0; i < units.size(); ++i) {
             const auto& u = units[i];
-            if (u.health <= 0) continue;
+            if (u.health <= 0) {   // a gravestone stands where the unit fell, on whatever ground is left under it
+                const auto& grave = full_grave_[u.team % 6];
+                if (grave.empty()) continue;
+                const int gx = static_cast<int>(u.position.x);
+                for (int gy = std::max(0, static_cast<int>(u.position.y) - 6); gy < world_height - 30; ++gy)
+                    if (match.terrain().solid(gx, gy)) {
+                        // The picture's foot is 3 pixels below the middle of its canvas.
+                        draw_full(grave[static_cast<std::size_t>(match.tick() / 4) % grave.size()], wx(u.position.x), wy(gy) - px(3), art);
+                        break;
+                    }
+                continue;
+            }
             const int x = wx(u.position.x);
             const auto team_color = team_colors_[u.team % 6];
             const bool active = i == match.active_unit() && match.phase() == Phase::aiming;
@@ -1195,7 +1223,23 @@ private:
                 name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
             label("white", palette_.text, 74, screen_height - 26, name);
         }
-        if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
+        // Damage taken rises from the unit and fades out of the way.
+        for (const auto& note : damage_notes_) {
+            const int age = match.tick() - note.tick;
+            if (age < 0 || age > 90) continue;
+            label("team" + std::to_string(note.team % 6 + 1), team_colors_[note.team % 6], wx(note.x),
+                  wy(note.y) - px(60) - px(std::min(age, 45)), std::to_string(note.amount), true);
+        }
+        if (match.charge() > 0.0 && match.phase() == Phase::aiming && !full_charge_.empty()) {   // strength blobs along the aim
+            const auto& u = match.units()[match.active_unit()];
+            const double a = u.angle * pi / 180.0;
+            const int cx = wx(u.position.x), cy = wy(u.position.y);
+            const int blobs = static_cast<int>(std::ceil(match.charge() * static_cast<double>(full_charge_.size())));
+            for (int i = 0; i < std::min<int>(blobs, static_cast<int>(full_charge_.size())); ++i) {
+                const int away = 20 + i * 5;
+                draw_full(full_charge_[static_cast<std::size_t>(i)], cx + px(std::cos(a) * away * u.facing), cy - px(std::sin(a) * away), art);
+            }
+        } else if (debug_hud || match.charge() > 0.0) {  // own power bar
             rect(frame_, palette_.rock, 16, 12, 160, 10);
             rect(frame_, palette_.accent, 16, 12, static_cast<int>(160 * match.charge()), 10);
         }
@@ -1275,10 +1319,10 @@ private:
         }
         if (arsenal_open_ && !finished) draw_arsenal(match);
         if (finished) {
-            rect(frame_, palette_.panel, 300, 200, 360, 80);
-            text(palette_.accent, 325, 228, status);
-            text(palette_.muted, 325, 250, player_ ? "Replay complete" :
-                 (record_path_.empty() ? "R restarts the match" : "Esc saves the recording"));
+            framed(grey_, 290, 200, 380, 52);
+            label("white", palette_.accent, screen_width / 2, 208, status, true);
+            label("grey", palette_.muted, screen_width / 2, 228, player_ ? "Replay complete" :
+                  (record_path_.empty() ? "R restarts the match" : "Esc saves the recording"), true);
         }
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
@@ -1787,6 +1831,9 @@ private:
     unsigned long rim_colour_ = 0, water_fill_ = 0;
     std::vector<FullSprite> full_water_, full_debris_;
     std::map<std::string, Face> faces_;
+    struct DamageNote { double x, y; int amount, team, tick; };
+    std::vector<DamageNote> damage_notes_;
+    std::vector<FullSprite> full_charge_, full_grave_[6];
     FullSprite wind_[2];  // left, right
     Texture soil_;
     std::vector<std::uint8_t> fine_;                // terrain at picture resolution

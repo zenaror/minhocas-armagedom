@@ -569,7 +569,9 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             {"gfx.jump_bank", &manifest.gfx_jump_bank}, {"gfx.fall_bank", &manifest.gfx_fall_bank},
             {"gfx.blast_bank", &manifest.gfx_blast_bank}, {"gfx.smoke_bank", &manifest.gfx_smoke_bank},
             {"gfx.cloud_bank", &manifest.gfx_cloud_bank}, {"gfx.arrow_bank", &manifest.gfx_arrow_bank},
-            {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank}, {"gfx.barrel_bank", &manifest.gfx_barrel_bank},
+            {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank},
+            {"gfx.grave_bank", &manifest.gfx_grave_bank}, {"gfx.charge_bank", &manifest.gfx_charge_bank},
+            {"gfx.barrel_bank", &manifest.gfx_barrel_bank},
             {"gfx.mine_bank", &manifest.gfx_mine_bank}, {"gfx.mine_on_bank", &manifest.gfx_mine_on_bank}};
         const auto bank = std::find_if(std::begin(banks), std::end(banks), [&](const auto& entry) { return entry.first == key; });
         if (bank != std::end(banks)) {
@@ -710,10 +712,12 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         load(manifest.gfx_mine_on_bank, pack.mine_on_frames);
         load(manifest.gfx_blast_bank, pack.blast_frames);
         load(manifest.gfx_smoke_bank, pack.smoke_frames);
+        load(manifest.gfx_charge_bank, pack.charge_frames);
         for (unsigned size = 0; size < 3; ++size) load(manifest.gfx_cloud_bank, pack.cloud_frames[size], size);
         for (unsigned team = 0; team < 6; ++team) {   // team-colour sets are consecutive banks: red, blue, green, yellow, ...
             load(manifest.gfx_arrow_bank, pack.arrow_frames[team], team);
             load(manifest.gfx_crosshair_bank, pack.crosshair_frames[team], team);
+            load(manifest.gfx_grave_bank, pack.grave_frames[team], team);
         }
         for (const auto& [weapon, bank] : manifest.gfx_shots) load(bank, pack.shot_frames[weapon]);
         for (const auto& [weapon, bank] : manifest.gfx_holds) load(bank, pack.hold_frames[weapon]);
