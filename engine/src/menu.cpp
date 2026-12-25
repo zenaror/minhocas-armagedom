@@ -102,6 +102,13 @@ void Menu::set_game_maps(bool available) {
     rebuild();
 }
 
+void Menu::set_schemes(std::vector<NamedScheme> schemes, std::size_t chosen) {
+    schemes_ = std::move(schemes);
+    scheme_ = chosen < schemes_.size() ? chosen : 0;
+    custom_.scheme = chosen_scheme();
+    rebuild();
+}
+
 void Menu::show(MenuPage page) {
     page_ = page;
     focused_ = 0;
@@ -148,9 +155,10 @@ void Menu::rebuild() {
                     {"Units per team", std::to_string(custom_.units_per_team), true},
                     {"Opponents", custom_.ai_opponents ? "CPU" : "Local players", true},
                     {"Arena", custom_.arena == Arena::custom ? "Game map" : custom_.arena == Arena::cavern ? "Game cavern" : arena_name(custom_.arena), true},
-                    {"Terrain seed", std::to_string(custom_.seed), true},
-                    {"Start match", "Deploy"},
-                    {"Back", "Return to game selection"}};
+                    {"Terrain seed", std::to_string(custom_.seed), true}};
+        if (!schemes_.empty()) entries_.push_back({"Scheme", schemes_[scheme_].name, true});
+        entries_.push_back({"Start match", "Deploy"});
+        entries_.push_back({"Back", "Return to game selection"});
         break;
     case MenuPage::options:
         entries_ = {{"Music volume", std::to_string(music_volume_) + "%", true},
@@ -199,6 +207,10 @@ void Menu::adjust(int direction) {
     case 2: custom_.ai_opponents = !custom_.ai_opponents; break;
     case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::cavern) : 4, direction)); break;
     case 4: custom_.seed = next_seed(); break;
+    case 5:
+        scheme_ = static_cast<std::size_t>(cycle(static_cast<int>(scheme_), 0, static_cast<int>(schemes_.size()) - 1, direction));
+        custom_.scheme = chosen_scheme();
+        break;
     default: break;
     }
     rebuild();
@@ -209,6 +221,7 @@ MenuResult Menu::confirm() {
         switch (focused_) {
         case 0: {
             Config config;
+            config.scheme = chosen_scheme();
             config.seed = next_seed();
             config.arena = random_arena(config.seed);
             return {config, false, std::nullopt};
@@ -225,6 +238,7 @@ MenuResult Menu::confirm() {
             break;
         case 5: {
             Config config;
+            config.scheme = chosen_scheme();
             config.seed = next_seed();
             config.teams = 4;
             config.units_per_team = 2;
@@ -236,8 +250,9 @@ MenuResult Menu::confirm() {
         case 8: return {{}, true, std::nullopt};
         }
     } else if (page_ == MenuPage::custom) {
-        if (focused_ < 5) adjust(1);
-        else if (focused_ == 5) return {custom_, false, std::nullopt};
+        const std::size_t start = entries_.size() - 2;
+        if (focused_ < start) adjust(1);
+        else if (focused_ == start) return {custom_, false, std::nullopt};
         else home();
     } else if (page_ == MenuPage::options) {
         if (focused_ < 2) adjust(1);

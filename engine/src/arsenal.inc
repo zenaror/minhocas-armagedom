@@ -143,6 +143,11 @@ void Match::use_arsenal(const Input& input) {
     const double angle = u.angle * pi / 180.0;
     const Vec2 dir{u.facing * std::cos(angle), -std::sin(angle)};
     bool ends_turn = true;
+    const Weapon used = weapon_;
+    if (schemed()) {
+        if (weapon_needs_target(used) && !input.has_target) return;  // nothing is spent without a target
+        consume(used);
+    }
     emit(EventKind::launch, u.position, weapon_, 0, active_team_);
     switch (def.kind) {
     case Behaviour::gun:
@@ -193,6 +198,7 @@ void Match::use_arsenal(const Input& input) {
                                     {0.0, 150.0}, def.child, 0});
         }
         phase_ = Phase::projectile;
+        begin_retreat();
         return;
     case Behaviour::terrain:
         if (weapon_ == Weapon::girder) {
@@ -258,6 +264,7 @@ void Match::use_arsenal(const Input& input) {
                 projectiles_.push_back({{static_cast<double>(random() % world_width), -10.0 - random() % 400},
                                         {static_cast<double>(static_cast<int>(random() % 101) - 50), 160.0}, def.child, 0});
             phase_ = Phase::projectile;
+            begin_retreat();
             return;
         } else if (weapon_ == Weapon::nuclear) {
             for (auto& target : units_)
@@ -301,5 +308,8 @@ void Match::use_arsenal(const Input& input) {
     if (ends_turn) {
         phase_ = Phase::settling;
         settle_ticks_ = weapon_ == Weapon::skip || weapon_ == Weapon::surrender ? 1 : settle_duration;
+        if (used != Weapon::skip && used != Weapon::surrender) begin_retreat();
+    } else if (schemed() && !available(weapon_)) {
+        hold_available_weapon(Weapon::shell);
     }
 }

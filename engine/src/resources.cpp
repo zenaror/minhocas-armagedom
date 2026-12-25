@@ -639,7 +639,12 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank},
             {"gfx.grave_bank", &manifest.gfx_grave_bank}, {"gfx.charge_bank", &manifest.gfx_charge_bank},
             {"gfx.barrel_bank", &manifest.gfx_barrel_bank},
-            {"gfx.mine_bank", &manifest.gfx_mine_bank}, {"gfx.mine_on_bank", &manifest.gfx_mine_on_bank}};
+            {"gfx.mine_bank", &manifest.gfx_mine_bank}, {"gfx.mine_on_bank", &manifest.gfx_mine_on_bank},
+            {"gfx.crate_weapon_bank", &manifest.gfx_crate_bank[0]}, {"gfx.crate_health_bank", &manifest.gfx_crate_bank[1]},
+            {"gfx.crate_utility_bank", &manifest.gfx_crate_bank[2]},
+            {"gfx.crate_weapon_fall_bank", &manifest.gfx_crate_fall_bank[0]},
+            {"gfx.crate_health_fall_bank", &manifest.gfx_crate_fall_bank[1]},
+            {"gfx.crate_utility_fall_bank", &manifest.gfx_crate_fall_bank[2]}};
         const auto bank = std::find_if(std::begin(banks), std::end(banks), [&](const auto& entry) { return entry.first == key; });
         if (bank != std::end(banks)) {
             if (!bank->second->empty() || !bank_value()) throw std::runtime_error("invalid or duplicate sprite bank");
@@ -778,6 +783,10 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         load(manifest.gfx_barrel_bank, pack.barrel_frames);
         load(manifest.gfx_mine_bank, pack.mine_frames);
         load(manifest.gfx_mine_on_bank, pack.mine_on_frames);
+        for (std::size_t kind = 0; kind < 3; ++kind) {
+            load(manifest.gfx_crate_bank[kind], pack.crate_frames[kind]);
+            load(manifest.gfx_crate_fall_bank[kind], pack.crate_fall_frames[kind]);
+        }
         load(manifest.gfx_blast_bank, pack.blast_frames);
         load(manifest.gfx_smoke_bank, pack.smoke_frames);
         load(manifest.gfx_charge_bank, pack.charge_frames);

@@ -54,6 +54,13 @@ struct Palette {
     unsigned long soil_dark = 0, soil_light = 0, edge = 0;   // render-only terrain shading
 };
 
+// The scheme a match starts with: the game's Intermediate when installed, else our own.
+std::size_t default_scheme(const std::vector<NamedScheme>& schemes) {
+    for (std::size_t i = 0; i < schemes.size(); ++i)
+        if (schemes[i].name == "Intermediate") return i;
+    return schemes.empty() ? 0 : schemes.size() - 1;
+}
+
 class Desktop {
 public:
     Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir, std::vector<std::uint8_t> custom_map, int zoom)
@@ -139,6 +146,10 @@ public:
         for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 74, 46));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 1.0, false));
+        for (std::size_t kind = 0; kind < 3; ++kind) {
+            for (const auto& frame : resources.crate_frames[kind]) full_crate_[kind].push_back(make_full(frame, 1.0, false));
+            for (const auto& frame : resources.crate_fall_frames[kind]) full_crate_fall_[kind].push_back(make_full(frame, 1.0, false));
+        }
         for (int c = 0; c < 3; ++c)
             if (!resources.cloud_frames[c].empty()) full_cloud_[c].push_back(make_full(resources.cloud_frames[c].front(), 1.0, false));
         for (int t = 0; t < 6; ++t)
@@ -153,6 +164,7 @@ public:
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) soil_ = texture(*resources.soil);
         menu_.set_game_maps(game_maps());
+        menu_.set_schemes(resources.schemes, default_scheme(resources.schemes));
         for (const auto& frame : resources.water_frames) full_water_.push_back(make_full(frame, 1.0, false));
         if (!full_water_.empty()) water_fill_ = packed_pixel(resources.water_fill);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
@@ -923,7 +935,7 @@ private:
             if (cue_select_ >= 0) audio_.play_cue(cue_select_, static_cast<int>(units[active].position.x));
         }
         for (const auto& event : match.events())   // a unit lost at the bottom of the map went into the water
-            if (cue_splash_ >= 0 && event.kind == EventKind::lost_unit && event.position.y >= world_height - 8)
+            if (cue_splash_ >= 0 && event.kind == EventKind::lost_unit && event.position.y >= match.water_level() - 8)
                 audio_.play_cue(cue_splash_, static_cast<int>(event.position.x));
         const double x = units[active].position.x;
         if (cue_step_ >= 0 && units[active].grounded && std::fabs(x - cue_last_x_) > 0.05 && match.tick() - cue_step_tick_ >= 14) {
@@ -1116,6 +1128,23 @@ private:
             rect(frame_, palette_.muted, mx - 5 * z, my - 2 * z, 10 * z, 4 * z);
             if (mine.fuse < 0 || (mine.fuse / 6) % 2) rect(frame_, palette_.accent, mx - z, my - 4 * z, 3 * z, 3 * z);
         }
+        for (const auto& crate : match.crates()) {   // rules 55: crates, under a parachute while they fall
+            const auto kind = static_cast<std::size_t>(crate.kind);
+            const auto& frames = !crate.landed && !full_crate_fall_[kind].empty() ? full_crate_fall_[kind] : full_crate_[kind];
+            const int cx = wx(crate.position.x), cy = wy(crate.position.y);
+            if (!frames.empty()) {  // the box sits low in its picture; its foot is 7 units below the centre
+                draw_full(frames[static_cast<std::size_t>(match.tick() / 4) % frames.size()], cx, wy(crate.position.y + 7.0) - px(8), art);
+                continue;
+            }
+            rect(frame_, kind == 1 ? white_ : palette_.muted, cx - 6 * z, cy - 6 * z, 12 * z, 12 * z);
+            rect(frame_, palette_.accent, cx - 6 * z, cy - 2 * z, 12 * z, 3 * z);
+        }
+        if (const Pickup& taken = match.last_pickup(); taken.tick >= 0 && match.tick() - taken.tick < 90) {
+            const std::string what = taken.kind == CrateKind::health
+                ? "+" + std::to_string(match.config().scheme.crate_health) : std::string(weapon_name(taken.content));
+            label("team" + std::to_string(taken.team % 6 + 1), team_colors_[taken.team % 6], wx(taken.position.x),
+                  wy(taken.position.y) - px(24) - (match.tick() - taken.tick) / 3, what, true);
+        }
         for (const auto& barrel : match.barrels()) {  // rules 31: explosive barrel drawing
             const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
             if (!full_barrel_.empty()) {  // the ground is one barrel radius (6 units) below the simulated centre
@@ -1204,11 +1233,12 @@ private:
             rect(frame_, palette_.accent, mouse_x_ - 1, 0, 3, screen_height);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
         }
+        const double risen = world_height - match.water_level();  // sudden death lifts the sea
         if (!full_water_.empty()) {   // the game's wave strip, four staggered rows and its fill colour below
             int bottom = view_height;
             for (int layer = 0; layer < 4; ++layer) {
                 const auto& strip = full_water_[(match.tick() / 3 + layer * 3) % full_water_.size()];
-                const int top = wy(world_height - 46.0) + px(layer * 20.0);
+                const int top = wy(world_height - 46.0 - risen) + px(layer * 20.0);
                 const int width = std::max(1, px(strip.width));
                 const int shift = static_cast<int>(((cam_x + layer * px(67)) % width + width) % width);
                 for (int x = -shift; x < view_width; x += width)
@@ -1220,7 +1250,7 @@ private:
             const unsigned long water_color[3] = {0x6470d2, 0x5058c0, 0x3c44a4};
             const double phase = match.tick() * 0.035;
             for (int layer = 0; layer < 3; ++layer) {
-                const int base_y = wy(world_height - 46.0 + layer * 14.0);
+                const int base_y = wy(world_height - 46.0 - risen + layer * 14.0);
                 for (int x = view_left; x < view_left + view_width; x += 3) {
                     const double wave = std::sin((x + cam_x) * 0.045 / art + phase * (layer % 2 ? -1.0 : 1.0) + layer * 1.7) * 3.5 * art;
                     const int top = std::max(0, base_y + static_cast<int>(std::lround(wave)));
@@ -1235,8 +1265,11 @@ private:
         {   // Turn announcement (outlined, reference style): shown for three seconds after each turn change.
             const long turn_key = static_cast<long>(match.turns_taken()) * 64 + static_cast<long>(match.active_unit()) * 4 + match.active_team();
             if (turn_key != message_key_ || match.tick() < message_tick_) { message_key_ = turn_key; message_tick_ = match.tick(); }
+            if (!match.sudden_death()) sudden_key_ = -1;
+            else if (sudden_key_ < 0) sudden_key_ = turn_key;
             if (!finished && match.tick() - message_tick_ < 180 && match.phase() == Phase::aiming) {
-                const std::string line = std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
+                const std::string line = turn_key == sudden_key_ ? std::string("Sudden death!")
+                    : std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
                 label("message" + std::to_string(match.active_team() % 6 + 1), team_colors_[match.active_team() % 6],
                       screen_width / 2, offset_y + 8, line, true);
             }
@@ -1292,7 +1325,7 @@ private:
             for (int t = 0; t < teams; ++t) {
                 int total = 0;
                 for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
-                const int full = std::max(1, match.config().units_per_team * 100);
+                const int full = std::max(1, match.config().units_per_team * match.config().scheme.energy);
                 const int y = screen_height - 19 - (teams - 1 - t) * 19;
                 const int left = screen_width / 2 - 41;
                 framed(grey_, left, y, 37, 16);
@@ -1302,7 +1335,8 @@ private:
                 rect(frame_, team_colors_[t], left + 63, y + 2, 96 * std::min(total, full) / full, 12);
             }
             if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box, bottom left
-                const int seconds = (match.turn_ticks() + 59) / 60;
+                // While retreating the box counts the time left to get away.
+                const int seconds = ((match.retreat_ticks() ? match.retreat_ticks() : match.turn_ticks()) + 59) / 60;
                 const std::string digits = std::to_string(seconds);
                 const int top = screen_height - 51;
                 framed(team_colors_[match.active_team() % 6], 10, top, 56, 42);
@@ -1315,7 +1349,8 @@ private:
                 }
             }
             if (!finished) {   // match clock (mm:ss) above it
-                const int total_seconds = match.tick() / 60;
+                // With a round time the clock counts down to sudden death, else up.
+                const int total_seconds = match.round_ticks() >= 0 ? (match.round_ticks() + 59) / 60 : match.tick() / 60;
                 char clock_text[16];
                 std::snprintf(clock_text, sizeof clock_text, "%02d:%02d", total_seconds / 60 % 100, total_seconds % 60);
                 framed(grey_, 15, screen_height - 73, 46, 17);
@@ -1667,16 +1702,27 @@ private:
         camera_.update(elapsed);
     }
 
+    // Asks for the weapon in `target`; the cycle only stops on weapons the team can use.
     void choose_weapon(int target) {
-        const int count = selectable_weapons(visible_match().config().rules_version);
-        weapon_queue_ = (target - weapon_slot(visible_match().weapon()) + count) % count;
+        const auto& match = visible_match();
+        const auto rules = match.config().rules_version;
+        const int count = selectable_weapons(rules);
         arsenal_open_ = false;
+        if (!match.available(selectable_weapon(rules, target))) return;
+        int presses = 0;
+        for (int slot = weapon_slot(match.weapon()); slot != target;) {
+            slot = (slot + 1) % count;
+            presses += match.available(selectable_weapon(rules, slot)) ? 1 : 0;
+        }
+        weapon_queue_ = presses;
+        queued_slot_ = target;
     }
 
     // The weapon panel follows the reference: rows F1 to F12 plus an unlabelled row of utilities, five weapons a row,
     // packed to the left, in the bottom right corner. Entries are slots of the selection order, which is unchanged.
     static constexpr int panel_cell = 29, panel_columns = 5, panel_utility = 13;
-    static std::vector<std::pair<int, std::vector<int>>> panel_rows(std::uint16_t rules) {
+    static std::vector<std::pair<int, std::vector<int>>> panel_rows(const Match& match) {
+        const auto rules = match.config().rules_version;
         using W = Weapon;
         static const std::pair<W, int> order[] = {
             {W::shell, 1}, {W::missile, 1}, {W::mortar, 1}, {W::pigeon, 1}, {W::sheeplauncher, 1},
@@ -1698,6 +1744,7 @@ private:
         for (const auto& [weapon, row] : order) {
             const int slot = weapon_slot(weapon);
             if (slot >= count || selectable_weapon(rules, slot) != weapon) continue;  // not in these rules
+            if (match.ammo(weapon) == 0) continue;  // the team does not have it
             if (rows.empty() || rows.back().first != row) rows.push_back({row, {}});
             rows.back().second.push_back(slot);
         }
@@ -1708,14 +1755,14 @@ private:
         return {screen_width - 12 - (panel_columns + 1) * panel_cell, screen_height - 25 - static_cast<int>(rows + 1) * panel_cell};
     }
     int panel_slot_at(int x, int y) const {  // the weapon under the pointer, or -1
-        const auto rows = panel_rows(visible_match().config().rules_version);
+        const auto rows = panel_rows(visible_match());
         const auto [left, top] = panel_origin(rows.size());
         if (x < left + panel_cell || y < top) return -1;
         const std::size_t row = static_cast<std::size_t>((y - top) / panel_cell), column = static_cast<std::size_t>((x - left) / panel_cell - 1);
         return row < rows.size() && column < rows[row].second.size() ? rows[row].second[column] : -1;
     }
     void move_in_panel(int dx, int dy) {
-        const auto rows = panel_rows(visible_match().config().rules_version);
+        const auto rows = panel_rows(visible_match());
         for (std::size_t r = 0; r < rows.size(); ++r) {
             const auto& slots = rows[r].second;
             const auto found = std::find(slots.begin(), slots.end(), arsenal_sel_);
@@ -1732,18 +1779,22 @@ private:
     }
     void select_row(int key_row) {  // F1..F12: the next weapon of that row, from the one already chosen
         const auto& match = visible_match();
-        const int count = selectable_weapons(match.config().rules_version);
-        const int chosen = (weapon_slot(match.weapon()) + weapon_queue_) % count;
-        for (const auto& [row, slots] : panel_rows(match.config().rules_version)) {
+        const int chosen = weapon_queue_ > 0 ? queued_slot_ : weapon_slot(match.weapon());
+        for (const auto& [row, slots] : panel_rows(match)) {
             if (row != key_row) continue;
             const auto found = std::find(slots.begin(), slots.end(), chosen);
-            const std::size_t next = found == slots.end() ? 0 : (static_cast<std::size_t>(found - slots.begin()) + 1) % slots.size();
-            choose_weapon(slots[next]);
+            const std::size_t first = found == slots.end() ? 0 : static_cast<std::size_t>(found - slots.begin()) + 1;
+            for (std::size_t n = 0; n < slots.size(); ++n) {
+                const int slot = slots[(first + n) % slots.size()];
+                if (!match.available(selectable_weapon(match.config().rules_version, slot))) continue;
+                choose_weapon(slot);
+                break;
+            }
         }
     }
 
     void draw_arsenal(const Match& match) {
-        const auto rows = panel_rows(match.config().rules_version);
+        const auto rows = panel_rows(match);
         const auto [left, top] = panel_origin(rows.size());
         const int width = (panel_columns + 1) * panel_cell;
         const int height = static_cast<int>(rows.size() + 1) * panel_cell;
@@ -1758,6 +1809,10 @@ private:
                 const auto& icon = full_icon_[static_cast<int>(weapon)];
                 if (!icon.empty()) draw_full(icon.front(), x + panel_cell / 2, y + panel_cell / 2, 1.0);
                 else text(white_, x + 3, y + 18, std::string(weapon_name(weapon)).substr(0, 3));
+                // Turns still to wait, or how many are left.
+                if (const int wait = match.delay_left(weapon)) label("small", palette_.accent, x + 2, y + 14, "+" + std::to_string(wait));
+                else if (match.ammo(weapon) < unlimited_ammo)
+                    label("small", white_, x + panel_cell - 9, y + 14, std::to_string(match.ammo(weapon)));
             }
         }
         for (std::size_t r = 0; r <= rows.size(); ++r)   // grid over the pictures, which are a little larger than a cell
@@ -1903,6 +1958,7 @@ private:
     unsigned long black_ = 0, white_ = 0, red_ = 0, grey_ = 0;
     std::array<unsigned long, 6> team_colors_{};
     long message_key_ = -1;
+    long sudden_key_ = -1;  // the turn that announces sudden death
     int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_splash_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
     std::size_t cue_unit_ = static_cast<std::size_t>(-1);
     int cue_team_ = -1;
@@ -1916,6 +1972,7 @@ private:
     std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2];
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_crosshair_[6], full_icon_[80];
+    std::array<std::vector<FullSprite>, 3> full_crate_, full_crate_fall_;
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2];
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
@@ -1935,7 +1992,7 @@ private:
     std::size_t announce_unit_ = static_cast<std::size_t>(-1);
     long announce_until_ = 0;
     std::array<unsigned long, 6> shades_{};
-    int arsenal_sel_ = 0, weapon_queue_ = 0;
+    int arsenal_sel_ = 0, weapon_queue_ = 0, queued_slot_ = 0;
     bool air_target_pending_ = false;
     int air_target_x_ = 0, air_target_y_ = 0;
     ControlMapper mapper_;
@@ -1961,7 +2018,7 @@ int main(int argc, char** argv) {
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
         int zoom = 2;
         bool playback = false, custom_config = false, sound = true, use_local_game = true, arena_given = false;
-        std::string map_path;
+        std::string map_path, scheme_name;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--mute") sound = false;
@@ -1986,6 +2043,7 @@ int main(int argc, char** argv) {
                 arena_given = true;
                 custom_config = true;
             }
+            else if (arg == "--scheme" && i + 1 < argc) { scheme_name = argv[++i]; custom_config = true; }
             else if (arg == "--session-dir" && i + 1 < argc) session_dir = argv[++i];
             else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
@@ -1999,7 +2057,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game|cave] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game|cave] [--scheme NAME|FILE] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -2059,6 +2117,25 @@ int main(int argc, char** argv) {
                 if (!automatic) throw;
                 std::cerr << "local game files not used: " << error.what() << '\n';
             }
+        }
+        resources.schemes.push_back({"Standard", standard_scheme()});
+        if (!tape) {
+            // A scheme by name, by file, or the default one.
+            std::size_t chosen = default_scheme(resources.schemes);
+            if (!scheme_name.empty()) {
+                const auto found = std::find_if(resources.schemes.begin(), resources.schemes.end(),
+                    [&](const NamedScheme& named) { return named.name == scheme_name; });
+                if (found != resources.schemes.end()) chosen = static_cast<std::size_t>(found - resources.schemes.begin());
+                else {
+                    std::ifstream file(scheme_name, std::ios::binary);
+                    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                    const auto parsed = parse_scheme(data);
+                    if (!parsed) throw std::invalid_argument("unknown scheme: " + scheme_name);
+                    resources.schemes.push_back({scheme_name, *parsed});
+                    chosen = resources.schemes.size() - 1;
+                }
+            }
+            config.scheme = resources.schemes[chosen].scheme;
         }
         if (!arena_given && !tape && map_path.empty() && !resources.themes.empty())
             config.arena = Arena::custom;  // the game's kind of map whenever its level themes are there

@@ -157,6 +157,15 @@ void Replay::write(std::ostream& output, const Match& end) const {
     }
     if (config_.rules_version >= 22) writer.put(static_cast<unsigned>(config_.weapon_lock), 1);
     if (config_.rules_version >= 23) writer.put(static_cast<unsigned>(config_.objective), 1);
+    if (config_.rules_version >= 55) {
+        const Scheme& s = config_.scheme;
+        for (const int value : {s.turn_seconds, s.retreat_seconds, s.round_minutes, s.sudden_death, s.water_rise, s.energy,
+                                s.weapon_crates, s.health_crates, s.utility_crates, s.crate_health, s.mine_delay,
+                                static_cast<int>(s.fall_damage)})
+            writer.put(static_cast<unsigned>(value), 1);
+        for (const auto* table : {&s.ammo, &s.delay, &s.crate_weight})
+            for (const auto value : *table) writer.put(value, 1);
+    }
     if (given_map(config_.arena)) {
         std::vector<std::uint32_t> lengths;  // alternating empty/solid runs, starting with empty
         bool solid = false;
@@ -213,6 +222,15 @@ Replay Replay::read(std::istream& input) {
     }
     if (config.rules_version >= 22) config.weapon_lock = static_cast<int>(reader.get(1));
     if (config.rules_version >= 23) config.objective = static_cast<int>(reader.get(1));
+    if (config.rules_version >= 55) {
+        Scheme& s = config.scheme;
+        for (int* value : {&s.turn_seconds, &s.retreat_seconds, &s.round_minutes, &s.sudden_death, &s.water_rise, &s.energy,
+                           &s.weapon_crates, &s.health_crates, &s.utility_crates, &s.crate_health, &s.mine_delay})
+            *value = static_cast<int>(reader.get(1));
+        s.fall_damage = reader.get(1) != 0;
+        for (auto* table : {&s.ammo, &s.delay, &s.crate_weight})
+            for (auto& value : *table) value = static_cast<std::uint8_t>(reader.get(1));
+    }
     std::vector<std::uint8_t> map;
     if (given_map(config.arena)) {
         const auto total = static_cast<std::size_t>(world_width) * world_height;

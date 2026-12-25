@@ -4,6 +4,7 @@
 #include "world.hpp"
 #include "music.hpp"
 #include "landgen.hpp"
+#include "scheme.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -63,6 +64,7 @@ struct ResourceManifest {
     std::map<std::string, std::string> gfx_icons;  // `gfx.icon.<weapon>`: picture name in the container, for the weapon panel
     std::string gfx_walk_bank, gfx_jump_bank, gfx_fall_bank;
     std::string gfx_barrel_bank, gfx_mine_bank, gfx_mine_on_bank;  // map objects
+    std::array<std::string, 3> gfx_crate_bank, gfx_crate_fall_bank;  // weapon, health, utility
     std::string gfx_arrow_bank;      // first of six team-colour bobbing arrows over the active unit
     std::string gfx_crosshair_bank;  // first of six team-colour aiming sights
     std::string gfx_cloud_bank;      // first of three cloud banks, small to large
@@ -98,6 +100,7 @@ struct Theme {
 };
 
 struct ResourcePack {
+    std::vector<NamedScheme> schemes;  // the player's own scheme files, in the game's order
     std::array<std::vector<std::int16_t>, 9> sounds;
     std::map<std::string, std::vector<std::int16_t>> weapon_sounds;
     std::map<std::string, std::vector<std::int16_t>> cue_sounds;
@@ -113,6 +116,7 @@ struct ResourcePack {
     std::map<std::string, Image> icons;                     // by weapon key
     std::vector<Image> walk_frames, jump_frames, fall_frames;
     std::vector<Image> barrel_frames, mine_frames, mine_on_frames;
+    std::array<std::vector<Image>, 3> crate_frames, crate_fall_frames;  // weapon, health, utility
     std::vector<Image> arrow_frames[6], crosshair_frames[6], grave_frames[6];
     std::vector<Image> charge_frames;
     std::vector<Image> cloud_frames[3];

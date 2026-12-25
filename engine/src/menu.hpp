@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "scheme.hpp"
 #include "world.hpp"
 
 #include <optional>
@@ -44,6 +45,9 @@ public:
     // With the player's game installed, matches are played on maps drawn the game's way (Arena::custom); the
     // adapter makes the map. Challenges keep their own designed arenas.
     void set_game_maps(bool available);
+    // The schemes normal matches can be played with; `chosen` is the one selected at first. Without any, matches
+    // keep the open rules. Practice and challenges always do.
+    void set_schemes(std::vector<NamedScheme> schemes, std::size_t chosen);
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
@@ -69,6 +73,9 @@ private:
     bool effects_ = true;
     std::size_t campaign_cleared_ = 0;
     bool game_maps_ = false;
+    std::vector<NamedScheme> schemes_;
+    std::size_t scheme_ = 0;
+    Scheme chosen_scheme() const { return schemes_.empty() ? Scheme{} : schemes_[scheme_].scheme; }
     Arena random_arena(std::uint32_t seed) const { return game_maps_ ? Arena::custom : static_cast<Arena>(seed % 5); }
 };
 

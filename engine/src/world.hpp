@@ -12,7 +12,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 54;
+constexpr std::uint16_t current_rules_version = 55;
 
 struct Vec2 {
     double x = 0.0;
@@ -94,6 +94,41 @@ enum class Weapon {
     // Rules 21: appended after the internal flame so earlier ids keep their values.
     suicidebomber, molebomb, flamethrower, gascanister, magicbullet
 };
+constexpr int weapon_count = static_cast<int>(Weapon::magicbullet) + 1;
+constexpr std::uint8_t unlimited_ammo = 10;  // the reference's value for "no limit"
+using WeaponTable = std::array<std::uint8_t, weapon_count>;
+constexpr WeaponTable weapon_table(std::uint8_t value) {
+    WeaponTable table{};
+    for (auto& entry : table) entry = value;
+    return table;
+}
+
+// Rules 55: what a reference scheme sets for a match. The defaults are the open rules of earlier versions (every
+// weapon without limit, short turns, no retreat and no sudden death), which practice and challenges keep.
+struct Scheme {
+    int turn_seconds = 20;
+    int retreat_seconds = 0;   // time to walk away after the shot
+    int round_minutes = 0;     // then sudden death; 0 = never
+    int sudden_death = 2;      // 0 the round ends in a draw, 1 nuclear strike, 2 every unit drops to 1, 3 water only
+    int water_rise = 0;        // 0..3: the water climbs (value squared * 5) reference pixels per turn
+    int energy = 100;
+    int weapon_crates = 0, health_crates = 0, utility_crates = 0;  // percent chance per turn
+    int crate_health = 25;
+    int mine_delay = 1;        // seconds
+    bool fall_damage = true;
+    WeaponTable ammo = weapon_table(unlimited_ammo);
+    WeaponTable delay{};       // the team's turns that must pass first
+    WeaponTable crate_weight{};
+};
+inline bool operator==(const Scheme& a, const Scheme& b) {
+    return a.turn_seconds == b.turn_seconds && a.retreat_seconds == b.retreat_seconds &&
+           a.round_minutes == b.round_minutes && a.sudden_death == b.sudden_death && a.water_rise == b.water_rise &&
+           a.energy == b.energy && a.weapon_crates == b.weapon_crates && a.health_crates == b.health_crates &&
+           a.utility_crates == b.utility_crates && a.crate_health == b.crate_health && a.mine_delay == b.mine_delay &&
+           a.fall_damage == b.fall_damage && a.ammo == b.ammo && a.delay == b.delay && a.crate_weight == b.crate_weight;
+}
+inline bool operator!=(const Scheme& a, const Scheme& b) { return !(a == b); }
+
 enum class Behaviour { ballistic, fused, steered, gun, melee, strike, terrain, move, global, turn, toggle };
 // Data for the arsenal weapons (rules 18). Radii are on the 1920-wide reference scale like the rest.
 struct WeaponDef {
@@ -151,6 +186,22 @@ struct MapMine {
     int fuse = -1;  // -1 idle, else ticks left
 };
 
+// Rules 55: a crate parachutes in at the start of some turns; touching it takes what it holds.
+enum class CrateKind { weapon, health, utility };
+struct Crate {
+    Vec2 position;
+    CrateKind kind = CrateKind::weapon;
+    Weapon content = Weapon::shell;  // weapon and utility crates
+    bool landed = false;
+};
+struct Pickup {  // the last crate taken, for the interface
+    int tick = -1;
+    Vec2 position;
+    CrateKind kind = CrateKind::weapon;
+    Weapon content = Weapon::shell;
+    int team = -1;
+};
+
 struct Blast {
     Vec2 position;
     double radius = 0;
@@ -195,13 +246,14 @@ struct Config {
     int turn_limit = 0;
     int objective = 0;    // rules 23, challenges only: 0 clear the targets, 1 keep your units unharmed, 2 (rules 26) keep your first unit alive
     int weapon_lock = 0;  // rules 22, challenges only: 0 free choice, else Weapon index + 1
+    Scheme scheme{};      // rules 55
 };
 
 void validate_match_config(const Config& config);
 
 inline bool operator==(const Config& a, const Config& b) {
     return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
-           a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team &&
+           a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team && a.scheme == b.scheme &&
            a.rules_version == b.rules_version && a.arena == b.arena &&
            a.mode == b.mode && a.turn_limit == b.turn_limit && a.weapon_lock == b.weapon_lock && a.objective == b.objective;
 }
@@ -224,6 +276,17 @@ public:
     const std::vector<Event>& events() const { return events_; }
     Phase phase() const { return phase_; }
     std::size_t active_unit() const { return active_; }
+    // Rules 55: the active team's ammunition and whether a weapon can be used now (always true before).
+    bool available(Weapon weapon) const;
+    int ammo(Weapon weapon) const;       // unlimited_ammo = no limit
+    int delay_left(Weapon weapon) const; // own turns still to pass
+    int retreat_ticks() const { return retreat_left_; }
+    // Rules 55: sudden death once the round time is over, and the height the water has climbed to.
+    bool sudden_death() const { return sudden_; }
+    int round_ticks() const { return round_left_; }  // -1 without a round time
+    double water_level() const { return water_level_; }  // world y; units under it are lost
+    const std::vector<Crate>& crates() const { return crates_; }
+    const Pickup& last_pickup() const { return pickup_; }
     int fuse_choice() const { return fuse_setting_; }   // seconds chosen with the fuse keys, 0 = the weapon's default
     int active_team() const { return active_team_; }
     int winner() const { return winner_; } // -1 is a draw or no winner yet.
@@ -303,6 +366,25 @@ private:
     double guide_x_ = 0, guide_y_ = 0;
     int steer_ = 0;  // rules 50: left/right input of the current tick, steers the flying super sheep
     int fuse_setting_ = 0;  // rules 7: seconds, 0 = default
+    std::array<WeaponTable, 6> stock_{};     // rules 55
+    std::array<int, 6> team_turns_{};
+    std::array<Weapon, 6> kept_weapon_{};    // the weapon each team last held
+    int retreat_left_ = 0, retreat_health_ = 0;  // being hurt ends the retreat
+    bool schemed() const { return config_.rules_version >= 55; }
+    int round_left_ = -1;
+    bool sudden_ = false;
+    double water_level_ = world_height;
+    void advance_sudden_death();
+    std::vector<Crate> crates_;
+    Pickup pickup_;
+    std::uint32_t crate_state_ = 0;
+    void drop_crate();
+    void update_crates();
+    void detonate_crates(Vec2 position, double radius);
+    void consume(Weapon weapon);
+    void begin_retreat();
+    void hold_available_weapon(Weapon preferred);
+    void jump_active();
     int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
     std::array<int, 6> ai_strikes_{};  // rules 54: air strikes each CPU team has called
     int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;
