@@ -846,14 +846,17 @@ void Match::dig(const Input& input) {
     const double radius = unit_radius + 2.0;
     --dig_left_;
     Vec2 face = u.position;
-    if (dig_weapon_ == Weapon::drill) {
-        // Ground in reach: cut it and sink. Over a hollow the drill stops and its bearer falls.
-        bool ground = false;
-        for (int below = 1; below <= static_cast<int>(unit_radius) + 6; ++below)
-            ground = ground || terrain_.solid({u.position.x, u.position.y + below});
+    // Both work from the ground: over a hollow the bearer drops to the next floor and carries on.
+    bool ground = false;
+    for (int below = 1; below <= static_cast<int>(unit_radius) + 6; ++below)
+        ground = ground || terrain_.solid({u.position.x, u.position.y + below});
+    if (!ground && (dig_weapon_ == Weapon::drill || dig_dir_.y >= -0.2)) {
+        if (body_clear({u.position.x, u.position.y + 1.5})) u.position.y += 1.5;
+        u.vertical_velocity = 0.0;
+        u.grounded = false;
+    } else if (dig_weapon_ == Weapon::drill) {
         terrain_.carve({u.position.x, u.position.y + 1.0}, radius);
-        if (ground) u.position.y += 0.35;
-        else dig_left_ = 0;
+        u.position.y += 0.35;
         u.vertical_velocity = 0.0;
         u.grounded = true;
         face = {u.position.x, u.position.y + unit_radius + 2.0};
