@@ -165,6 +165,48 @@ void Replay::write(std::ostream& output, const Match& end) const {
             writer.put(static_cast<unsigned>(value), 1);
         for (const auto* table : {&s.ammo, &s.delay, &s.crate_weight})
             for (const auto value : *table) writer.put(value, 1);
+        writer.put(config_.scenario ? 1 : 0, 1);
+        if (const Scenario* scenario = config_.scenario.get()) {
+            writer.put(static_cast<unsigned>(scenario->goal), 1);
+            writer.put(scenario->indestructible_land ? 1 : 0, 1);
+            writer.put(static_cast<unsigned>(scenario->wind_percent), 1);
+            writer.put(scenario->fixed_wind ? 1 : 0, 1);
+            writer.put(static_cast<std::uint16_t>(scenario->wind), 2);
+            writer.put(scenario->teams.size(), 1);
+            for (const auto& team : scenario->teams) {
+                writer.put(team.cpu ? 1 : 0, 1);
+                writer.put(static_cast<unsigned>(team.alliance), 1);
+                writer.put(static_cast<unsigned>(team.skill), 1);
+                writer.put(static_cast<unsigned>(team.name), 1);
+                writer.put(team.units.size(), 1);
+                for (const auto& unit : team.units) {
+                    writer.put(static_cast<std::uint16_t>(unit.x), 2);
+                    writer.put(static_cast<std::uint16_t>(unit.y), 2);
+                    writer.put(static_cast<unsigned>(unit.energy), 2);
+                    writer.put((unit.vital ? 1u : 0u) | (unit.stationary ? 2u : 0u), 1);
+                    writer.put(static_cast<unsigned>(unit.name), 1);
+                }
+                for (const auto value : team.ammo) writer.put(value, 1);
+                for (const auto value : team.delay) writer.put(value, 1);
+            }
+            writer.put(static_cast<unsigned>(scenario->time_limit), 2);
+            writer.put((scenario->scored ? 1u : 0u) | (scenario->repeats ? 2u : 0u), 1);
+            writer.put(scenario->events.size(), 2);
+            writer.put(scenario->sequence.size(), 2);
+            const auto put_event = [&](const ScenarioEvent& event) {
+                writer.put(static_cast<unsigned>(event.turn), 2);
+                writer.put(static_cast<unsigned>(event.kind), 1);
+                writer.put(static_cast<std::uint16_t>(event.x), 2);
+                writer.put(static_cast<std::uint16_t>(event.y), 2);
+                writer.put(static_cast<unsigned>(event.weapon), 1);
+                writer.put(static_cast<unsigned>(event.amount), 2);
+                writer.put((event.on_ground ? 1u : 0u) | (event.vital ? 2u : 0u), 1);
+                writer.put(static_cast<unsigned>(event.bonus), 1);
+                writer.put(static_cast<unsigned>(event.fall), 1);
+            };
+            for (const auto& event : scenario->events) put_event(event);
+            for (const auto& event : scenario->sequence) put_event(event);
+        }
     }
     if (given_map(config_.arena)) {
         std::vector<std::uint32_t> lengths;  // alternating empty/solid runs, starting with empty
@@ -230,6 +272,68 @@ Replay Replay::read(std::istream& input) {
         s.fall_damage = reader.get(1) != 0;
         for (auto* table : {&s.ammo, &s.delay, &s.crate_weight})
             for (auto& value : *table) value = static_cast<std::uint8_t>(reader.get(1));
+        if (reader.get(1)) {
+            auto scenario = std::make_shared<Scenario>();
+            const auto number = [&](int bytes) { return static_cast<int>(reader.get(bytes)); };
+            const auto coordinate = [&] { return static_cast<int>(static_cast<std::int16_t>(reader.get(2))); };
+            const int goal = number(1);
+            if (goal > static_cast<int>(Goal::collect_crate)) throw std::runtime_error("invalid replay scenario");
+            scenario->goal = static_cast<Goal>(goal);
+            scenario->indestructible_land = number(1) != 0;
+            scenario->wind_percent = number(1);
+            scenario->fixed_wind = number(1) != 0;
+            scenario->wind = coordinate();
+            const int teams = number(1);
+            if (teams > 6) throw std::runtime_error("invalid replay scenario");
+            for (int t = 0; t < teams; ++t) {
+                ScenarioTeam team;
+                team.cpu = number(1) != 0;
+                team.alliance = number(1);
+                team.skill = number(1);
+                team.name = number(1);
+                const int units = number(1);
+                if (units > 8) throw std::runtime_error("invalid replay scenario");
+                for (int n = 0; n < units; ++n) {
+                    ScenarioUnit unit;
+                    unit.x = coordinate();
+                    unit.y = coordinate();
+                    unit.energy = number(2);
+                    const int flags = number(1);
+                    unit.vital = (flags & 1) != 0;
+                    unit.stationary = (flags & 2) != 0;
+                    unit.name = number(1);
+                    team.units.push_back(unit);
+                }
+                for (auto& value : team.ammo) value = static_cast<std::uint8_t>(number(1));
+                for (auto& value : team.delay) value = static_cast<std::uint8_t>(number(1));
+                scenario->teams.push_back(std::move(team));
+            }
+            scenario->time_limit = number(2);
+            const int drill = number(1);
+            scenario->scored = (drill & 1) != 0;
+            scenario->repeats = (drill & 2) != 0;
+            const int events = number(2), steps = number(2);
+            if (events > 512 || steps > 512) throw std::runtime_error("invalid replay scenario");
+            for (int n = 0; n < events + steps; ++n) {
+                ScenarioEvent event;
+                event.turn = number(2);
+                const int kind = number(1);
+                if (kind > static_cast<int>(ScenarioKind::target)) throw std::runtime_error("invalid replay scenario");
+                event.kind = static_cast<ScenarioKind>(kind);
+                event.x = coordinate();
+                event.y = coordinate();
+                event.weapon = number(1);
+                if (event.weapon >= weapon_count) throw std::runtime_error("invalid replay scenario");
+                event.amount = number(2);
+                const int flags = number(1);
+                event.on_ground = (flags & 1) != 0;
+                event.vital = (flags & 2) != 0;
+                event.bonus = number(1);
+                event.fall = number(1);
+                (n < events ? scenario->events : scenario->sequence).push_back(event);
+            }
+            config.scenario = std::move(scenario);
+        }
     }
     std::vector<std::uint8_t> map;
     if (given_map(config.arena)) {

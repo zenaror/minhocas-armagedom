@@ -9,6 +9,7 @@
 
 namespace artillery {
 namespace {
+constexpr double target_radius = 8.0;  // a training target
 constexpr double pi = 3.14159265358979323846;
 constexpr double gravity = 190.0;
 // Rules 9 recalibrates the motion constants from the reference capture (see
@@ -321,6 +322,7 @@ void Terrain::clear_dirty() const {
 }
 
 void Terrain::carve(Vec2 center, double radius) {
+    if (indestructible_) return;
     const int x0 = std::max(0, static_cast<int>(std::floor(center.x - radius)));
     const int x1 = std::min(world_width - 1, static_cast<int>(std::ceil(center.x + radius)));
     const int y0 = std::max(0, static_cast<int>(std::floor(center.y - radius)));
@@ -344,8 +346,18 @@ void Terrain::carve(Vec2 center, double radius) {
 }
 
 void validate_match_config(const Config& config) {
-    if (config.teams < 2 || config.teams > 6 || config.units_per_team < 1 ||
-        config.units_per_team > 4)
+    const bool scenario = config.scenario != nullptr;
+    if (scenario) {
+        std::size_t largest = 0;
+        for (const auto& team : config.scenario->teams) largest = std::max(largest, team.units.size());
+        if (config.rules_version < 55 || config.mode != MatchMode::skirmish || !given_map(config.arena) ||
+            static_cast<std::size_t>(config.teams) != config.scenario->teams.size() ||
+            static_cast<std::size_t>(config.units_per_team) != largest)
+            throw std::invalid_argument("a scenario needs rules 55, a drawn map and its own team sizes");
+    }
+    const bool drill = scenario && config.scenario->time_limit > 0;
+    if (config.teams < (drill ? 1 : 2) || config.teams > 6 || config.units_per_team < 1 ||
+        config.units_per_team > (scenario ? 8 : 4))
         throw std::invalid_argument("match requires 2–6 teams, 1–4 units per team");
     if (config.rules_version < 1 || config.rules_version > current_rules_version)
         throw std::invalid_argument("unsupported simulation rules");
@@ -392,6 +404,14 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
     events_.reserve(160);
     next_unit_.resize(config.teams);
     stock_.fill(config.scheme.ammo);
+    delay_.fill(config.scheme.delay);
+    if (config.scenario) {
+        terrain_.set_indestructible(config.scenario->indestructible_land);
+        for (std::size_t team = 0; team < config.scenario->teams.size(); ++team) {
+            stock_[team] = config.scenario->teams[team].ammo;
+            delay_[team] = config.scenario->teams[team].delay;
+        }
+    }
     for (int team = 0; team < config.teams; ++team) {
         next_unit_[team] = units_.size();
         for (int n = 0; n < config.units_per_team; ++n) {
@@ -411,14 +431,14 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
             units_.push_back(unit);
         }
     }
-    if (config.rules_version >= 31 && config.mode == MatchMode::skirmish) {
+    if (config.rules_version >= 31 && config.mode == MatchMode::skirmish && !config.scenario) {
         std::uint32_t state = config.seed ^ 0xba44e1u;
         for (int i = 0; i < 3; ++i) {
             const int x = world_width * (i + 1) / 4 - 30 + static_cast<int>(random_word(state) % 61u);
             barrels_.push_back({{static_cast<double>(x), terrain_.surface(x) - barrel_radius}});
         }
     }
-    if (config.rules_version >= 32 && config.mode == MatchMode::skirmish) {
+    if (config.rules_version >= 32 && config.mode == MatchMode::skirmish && !config.scenario) {
         std::uint32_t state = config.seed ^ 0x3114e5u;
         for (int i = 0; i < 3; ++i) {
             int x = world_width * (2 * i + 1) / 6 - 25 + static_cast<int>(random_word(state) % 51u);
@@ -436,7 +456,36 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
     crate_state_ = config.seed ^ 0xc4a7e5u;
     if (schemed() && config.mode == MatchMode::skirmish && config.scheme.round_minutes > 0)
         round_left_ = config.scheme.round_minutes * 60 * 60;
-    if (config.rules_version >= 54 && given_map(config.arena)) spawn_on_land();
+    if (config.scenario) {
+        // Each unit stands where the mission puts it; teams smaller than the largest have absent places.
+        for (std::size_t team = 0; team < config.scenario->teams.size(); ++team) {
+            const auto& members = config.scenario->teams[team].units;
+            for (int n = 0; n < config.units_per_team; ++n) {
+                Unit& unit = units_[team * static_cast<std::size_t>(config.units_per_team) + static_cast<std::size_t>(n)];
+                if (static_cast<std::size_t>(n) >= members.size()) {
+                    unit.health = 0;
+                    unit.position = {-100.0, -100.0};
+                    continue;
+                }
+                const ScenarioUnit& spec = members[static_cast<std::size_t>(n)];
+                unit.health = spec.energy;
+                unit.position = {static_cast<double>(spec.x), static_cast<double>(spec.y)};
+                for (int lift = 0; lift < 40 && !body_clear(unit.position); ++lift) unit.position.y -= 1.0;
+                for (int drop = 0; drop < world_height && unit.position.y < world_height &&
+                                   body_clear({unit.position.x, unit.position.y + 1.0});
+                     ++drop)
+                    unit.position.y += 1.0;
+                unit.facing = unit.position.x < world_width / 2 ? 1 : -1;
+            }
+        }
+    } else if (config.rules_version >= 54 && given_map(config.arena)) {
+        spawn_on_land();
+    }
+    if (config.scenario) apply_scenario_strikes();
+    if (training()) {
+        round_left_ = config.scenario->time_limit * 60;
+        place_step();
+    }
     start_turn(0);
 }
 
@@ -500,6 +549,7 @@ void Match::start_turn(int team) {
     active_ = index;
     next_unit_[team] = index + 1 == last ? first : index + 1;
     phase_ = Phase::aiming;
+    if (config_.scenario) add_scenario_events();
     weapon_ = config_.weapon_lock ? static_cast<Weapon>(config_.weapon_lock - 1) : Weapon::shell;
     charge_ = 0;
     remaining_ = turn_duration;
@@ -520,15 +570,19 @@ void Match::start_turn(int team) {
     ai_cursor_ = 0;
     std::uint32_t state = config_.seed ^ (static_cast<std::uint32_t>(tick_) * 31u);
     wind_ = static_cast<int>(random_word(state) % 25u) - 12;
+    if (config_.scenario)
+        wind_ = config_.scenario->fixed_wind ? config_.scenario->wind * 12 / 100
+                                             : wind_ * config_.scenario->wind_percent / 100;
     emit(EventKind::turn_started, units_[active_].position, weapon_, 0, team);
     if (schemed() && config_.mode == MatchMode::skirmish && turns_taken_ > 0) drop_crate();
+    if (units_[active_].health) ai_walks_ = 0;
 }
 
 bool Match::available(Weapon weapon) const {
     if (!schemed() || config_.weapon_lock || weapon == Weapon::skip || weapon == Weapon::surrender) return true;
     const auto team = static_cast<std::size_t>(active_team_);
     const auto index = static_cast<std::size_t>(weapon);
-    return stock_[team][index] > 0 && team_turns_[team] > config_.scheme.delay[index];
+    return stock_[team][index] > 0 && team_turns_[team] > delay_[team][index];
 }
 
 int Match::ammo(Weapon weapon) const {
@@ -538,8 +592,8 @@ int Match::ammo(Weapon weapon) const {
 
 int Match::delay_left(Weapon weapon) const {
     if (!schemed()) return 0;
-    return std::max(0, config_.scheme.delay[static_cast<std::size_t>(weapon)] + 1 -
-                           team_turns_[static_cast<std::size_t>(active_team_)]);
+    const auto team = static_cast<std::size_t>(active_team_);
+    return std::max(0, delay_[team][static_cast<std::size_t>(weapon)] + 1 - team_turns_[team]);
 }
 
 // The preferred weapon if the team has it, else the first it has in the order of the cycle.
@@ -575,7 +629,12 @@ void Match::advance_sudden_death() {
         }
     }
     // The reference climbs (rate squared * 5) pixels of its picture per turn; a cell is two of them.
-    water_level_ -= config_.scheme.water_rise * config_.scheme.water_rise * 2.5;
+    raise_water(config_.scheme.water_rise * config_.scheme.water_rise * 2.5);
+}
+
+// The water climbs and takes whatever it reaches.
+void Match::raise_water(double cells) {
+    water_level_ -= cells;
     for (auto& unit : units_)
         if (unit.health && unit.position.y >= water_level_ - 6) {
             unit.health = 0;
@@ -586,9 +645,167 @@ void Match::advance_sudden_death() {
     map_mines_.erase(std::remove_if(map_mines_.begin(), map_mines_.end(), drowned), map_mines_.end());
 }
 
+namespace {
+bool stationary(const Config& config, std::size_t unit) {
+    if (!config.scenario) return false;
+    const auto per_team = static_cast<std::size_t>(config.units_per_team);
+    const auto& members = config.scenario->teams[unit / per_team].units;
+    return unit % per_team < members.size() && members[unit % per_team].stationary;
+}
+}
+
+bool Match::training() const { return config_.scenario && config_.scenario->time_limit > 0; }
+
+// Brings in the next step of a training that has something in it.
+void Match::place_step() {
+    const auto& sequence = config_.scenario->sequence;
+    int last = -1;
+    for (const ScenarioEvent& item : sequence) last = std::max(last, item.turn);
+    for (int skipped = 0; skipped <= last + 1; ++skipped) {
+        if (step_ > last) {
+            if (!config_.scenario->repeats || last < 0) break;
+            step_ = 0;
+        }
+        bool placed = false;
+        for (const ScenarioEvent& item : sequence) {
+            if (item.turn != step_) continue;
+            Vec2 place{static_cast<double>(item.x), static_cast<double>(item.y)};
+            const double foot = 7.0;
+            if (item.on_ground)
+                while (place.y < world_height - 14 && !terrain_.solid({place.x, place.y + foot + 1.0})) place.y += 1.0;
+            if (item.kind == ScenarioKind::target) {
+                targets_.push_back({place, item.on_ground ? 0.0 : std::max(0, item.fall - 1) * 0.025, item.bonus});
+            } else {
+                Crate crate;
+                crate.position = place;
+                crate.kind = item.kind == ScenarioKind::health_crate ? CrateKind::health : CrateKind::weapon;
+                crate.content = static_cast<Weapon>(item.weapon);
+                crate.amount = item.amount;
+                crate.step = true;
+                crate.bonus = item.bonus;
+                crates_.push_back(crate);
+            }
+            placed = true;
+        }
+        ++step_;
+        if (placed) return;
+    }
+}
+
+void Match::take_item(int bonus) {
+    ++taken_;
+    if (round_left_ > 0) round_left_ += bonus * 60;
+}
+
+void Match::finish_training(bool success) {
+    winner_ = success ? 0 : 1;
+    phase_ = Phase::finished;
+    emit(EventKind::match_finished, {}, weapon_, 0, winner_);
+}
+
+// Once a tick: the clock runs through everything, targets come down, and a cleared step brings the next.
+void Match::update_training() {
+    ++elapsed_;
+    for (auto it = targets_.begin(); it != targets_.end();) {
+        it->position.y += it->fall;
+        if (it->position.y >= water_level_ - 4) it = targets_.erase(it);  // missed
+        else ++it;
+    }
+    bool pending = !targets_.empty();
+    for (const auto& crate : crates_) pending = pending || crate.step;
+    if (!pending) place_step();
+    pending = !targets_.empty();
+    for (const auto& crate : crates_) pending = pending || crate.step;
+    if (!pending) finish_training(true);
+    else if (!units_[active_].health) finish_training(config_.scenario->scored && taken_ > 0);
+    else if (round_left_ == 0) finish_training(config_.scenario->scored && taken_ > 0);
+    else if (phase_ == Phase::aiming) remaining_ = round_left_;
+}
+
+void Match::apply_scenario_strikes() {
+    for (const ScenarioEvent& event : config_.scenario->events) {
+        if (event.turn != turns_taken_) continue;
+        if (event.kind == ScenarioKind::earthquake) {
+            for (int i = 0; i < weapon_def(Weapon::earthquake).count; ++i) {
+                const int x = static_cast<int>(random() % world_width);
+                terrain_.carve({static_cast<double>(x), terrain_.surface(x) + static_cast<double>(random() % 12)},
+                               8.0 + random() % 10);
+            }
+        } else if (event.kind == ScenarioKind::armageddon) {
+            const auto& def = weapon_def(Weapon::armageddon);
+            for (int i = 0; i < def.count; ++i) {
+                const int x = static_cast<int>(random() % world_width);
+                if (terrain_.surface(x) < world_height)
+                    detonate({static_cast<double>(x), static_cast<double>(terrain_.surface(x))}, def.child);
+            }
+        } else if (event.kind == ScenarioKind::nuclear) {
+            for (auto& target : units_)
+                if (target.health > 1) damage_unit(target, Weapon::nuclear, target.health / 2, 0.0);
+            raise_water(10.0);
+        } else if (event.kind == ScenarioKind::flood) {
+            raise_water(event.amount / 2.0);
+        }
+    }
+}
+
+void Match::add_scenario_events() {
+    for (const ScenarioEvent& event : config_.scenario->events) {
+        if (event.turn != turns_taken_ || event.kind >= ScenarioKind::earthquake) continue;
+        if (training() && turns_taken_ > 0) continue;
+        Vec2 place{static_cast<double>(event.x), static_cast<double>(event.y)};
+        const double foot = event.kind == ScenarioKind::mine ? 3.0 : event.kind == ScenarioKind::barrel ? 6.0 : 7.0;
+        if (event.on_ground)  // rest it on the first ground below
+            while (place.y < world_height - 14 && !terrain_.solid({place.x, place.y + foot + 1.0})) place.y += 1.0;
+        if (event.kind == ScenarioKind::mine) {
+            map_mines_.push_back({place, -1});
+        } else if (event.kind == ScenarioKind::barrel) {
+            barrels_.push_back({place});
+        } else {
+            Crate crate;
+            crate.position = place;
+            crate.kind = event.kind == ScenarioKind::health_crate ? CrateKind::health : CrateKind::weapon;
+            crate.content = static_cast<Weapon>(event.weapon);
+            crate.amount = event.amount;
+            crate.vital = event.vital;
+            crates_.push_back(crate);
+        }
+    }
+}
+
+// The mission's own end conditions; true when one of them settled the match.
+bool Match::finish_scenario() {
+    const Scenario& s = *config_.scenario;
+    int enemy = 1;
+    for (int team = 1; team < config_.teams; ++team)
+        if (!friendly(team, 0)) { enemy = team; break; }
+    bool won = false, lost = false;
+    for (std::size_t team = 0; team < s.teams.size(); ++team)
+        for (std::size_t n = 0; n < s.teams[team].units.size(); ++n)
+            if (s.teams[team].units[n].vital &&
+                !units_[team * static_cast<std::size_t>(config_.units_per_team) + n].health)
+                (friendly(static_cast<int>(team), 0) ? lost : won) = true;
+    if (s.goal == Goal::collect_crate) {
+        if (vital_crate_taken_ >= 0) (friendly(vital_crate_taken_, 0) ? won : lost) = true;
+        lost = lost || vital_crate_lost_;
+    } else if (s.goal == Goal::destroy_crate) {
+        won = won || vital_crate_lost_;
+        lost = lost || vital_crate_taken_ >= 0;
+    }
+    bool players = false, enemies = false;
+    for (const auto& unit : units_)
+        if (unit.health) (friendly(unit.team, 0) ? players : enemies) = true;
+    lost = lost || !players;
+    won = won || (!enemies && (s.goal == Goal::eliminate || s.goal == Goal::survive));
+    if (!won && !lost) return false;
+    winner_ = lost ? enemy : 0;
+    phase_ = Phase::finished;
+    emit(EventKind::match_finished, {}, weapon_, 0, winner_);
+    return true;
+}
+
 void Match::jump_active() {
     auto& u = units_[active_];
-    if (!u.grounded) return;
+    if (!u.grounded || stationary(config_, active_)) return;
     u.vertical_velocity = jump_for(config_.rules_version);
     if (config_.rules_version >= 41) u.horizontal_velocity = u.facing * hop_speed;
     u.grounded = false;
@@ -597,6 +814,20 @@ void Match::jump_active() {
 }
 
 void Match::end_turn() {
+    if (training()) {  // shots do not end it: the same unit goes on while the clock runs
+        if (!units_[active_].health || round_left_ == 0) {
+            finish_training(config_.scenario->scored && taken_ > 0);
+            return;
+        }
+        phase_ = Phase::aiming;
+        remaining_ = round_left_;
+        charge_ = 0;
+        turn_age_ = 0;
+        switched_allowed_ = true;
+        retreat_left_ = 0;
+        if (!available(weapon_)) hold_available_weapon(weapon_);
+        return;
+    }
     if (config_.rules_version >= 3) ++turns_taken_;
     if (schemed() && weapon_ != Weapon::skip && weapon_ != Weapon::surrender && weapon_ != Weapon::selectworm)
         kept_weapon_[static_cast<std::size_t>(active_team_)] = weapon_;
@@ -607,6 +838,7 @@ void Match::end_turn() {
         return;
     }
     if (schemed()) advance_sudden_death();
+    if (config_.scenario) apply_scenario_strikes();
     int surviving_teams = 0;
     int last_team = -1;
     for (int team = 0; team < config_.teams; ++team) {
@@ -630,7 +862,9 @@ void Match::end_turn() {
         emit(EventKind::match_finished, {}, weapon_, 0, winner_);
         return;
     }
-    if (surviving_teams <= 1) {
+    if (config_.scenario) {
+        if (finish_scenario()) return;
+    } else if (surviving_teams <= 1) {
         winner_ = last_team;
         phase_ = Phase::finished;
         emit(EventKind::match_finished, {}, weapon_, 0, winner_);
@@ -818,6 +1052,14 @@ void Match::detonate(Vec2 position, Weapon weapon) {
         }
     }
     blasts_.push_back({position, radius, 18});
+    for (auto it = targets_.begin(); it != targets_.end();) {
+        if (distance(position, it->position) < radius + target_radius) {
+            take_item(it->bonus);
+            it = targets_.erase(it);
+        } else {
+            ++it;
+        }
+    }
     if (config_.rules_version >= 31) detonate_barrels(position, radius);
     detonate_crates(position, radius);
     if (config_.rules_version >= 32) {  // a blast also sets off the mines it reaches
@@ -916,18 +1158,31 @@ void Match::update_crates() {
         const bool ground = terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + crate_radius));
         it->landed = ground;
         if (!ground) it->position.y += 1.0;  // under its parachute: 60 world pixels a second
-        if (it->position.y >= water_level_ - 4) { it = crates_.erase(it); continue; }
+        if (it->position.y >= water_level_ - 4) {
+            vital_crate_lost_ = vital_crate_lost_ || it->vital;
+            it = crates_.erase(it);
+            continue;
+        }
         Unit* taker = nullptr;
         for (auto& unit : units_)
             if (unit.health && distance(unit.position, it->position) < unit_radius + crate_radius) { taker = &unit; break; }
+        if (!taker && training())  // the racing event: the flying sheep picks them up
+            for (const auto& shot : projectiles_)
+                if (shot.weapon == Weapon::supersheep && distance(shot.position, it->position) < crate_radius + 6.0) {
+                    taker = &units_[active_];
+                    break;
+                }
         if (!taker) { ++it; continue; }
         if (it->kind == CrateKind::health) {
-            taker->health = std::min(999, taker->health + config_.scheme.crate_health);
+            taker->health = std::min(999, taker->health + (it->amount ? it->amount : config_.scheme.crate_health));
         } else {
             auto& left = stock_[static_cast<std::size_t>(taker->team)][static_cast<std::size_t>(it->content)];
-            if (left < unlimited_ammo - 1) ++left;
+            if (left < unlimited_ammo)
+                left = static_cast<std::uint8_t>(std::min<int>(unlimited_ammo - 1, left + std::max(1, it->amount)));
         }
         pickup_ = {tick_, it->position, it->kind, it->content, taker->team};
+        if (it->vital) vital_crate_taken_ = taker->team;
+        if (it->step) take_item(it->bonus);
         it = crates_.erase(it);
     }
 }
@@ -937,6 +1192,7 @@ void Match::detonate_crates(Vec2 position, double radius) {
     for (auto it = crates_.begin(); it != crates_.end();) {
         if (distance(position, it->position) < radius + crate_radius) {
             hit.push_back(it->position);
+            vital_crate_lost_ = vital_crate_lost_ || it->vital;
             it = crates_.erase(it);
         } else {
             ++it;
@@ -1037,6 +1293,7 @@ void Match::update_projectiles() {
                     }
                 }
             }
+            for (const auto& target : targets_) hit_unit = hit_unit || distance(p, target.position) < target_radius;
             if (water_level_ < world_height && p.y >= water_level_) {  // risen water swallows the shot
                 terminated = true;
                 break;
@@ -1131,6 +1388,83 @@ Vec2 Match::predicted_impact(const Unit& unit, double angle, int facing, double 
     return s.position;
 }
 
+// Where a bouncing timed weapon goes off: the flight of update_projectiles up to the end of its fuse.
+Vec2 Match::predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const {
+    Unit copy = unit;
+    copy.angle = angle;
+    copy.facing = facing;
+    Shot s = launch(copy, power, weapon, config_.rules_version);
+    const int fuse = fuse_ticks(weapon, config_.rules_version);
+    for (int tick = 0; tick < fuse; ++tick) {
+        const Vec2 old = s.position;
+        advance(s, wind_, config_.rules_version);
+        const int steps = std::max(1, static_cast<int>(std::ceil(distance(old, s.position))));
+        Vec2 previous = old;
+        for (int i = 1; i <= steps; ++i) {
+            const double t = static_cast<double>(i) / steps;
+            const Vec2 p{old.x + (s.position.x - old.x) * t, old.y + (s.position.y - old.y) * t};
+            if (outside(p) || p.y >= water_level_) return p;
+            if (terrain_.solid(p)) {
+                const bool horizontal = terrain_.solid({p.x, previous.y});
+                const bool vertical = terrain_.solid({previous.x, p.y});
+                if (horizontal || !vertical) s.velocity.x *= -0.62;
+                else s.velocity.x *= 0.75;
+                if (vertical || !horizontal) s.velocity.y *= -0.55;
+                else s.velocity.y *= 0.75;
+                s.position = previous;
+                break;
+            }
+            previous = p;
+        }
+    }
+    return s.position;
+}
+
+// Rules 55: a gun at an enemy in sight, or a blow at one within arm's reach, when that beats the best arc.
+bool Match::ai_direct_attack() {
+    auto& me = units_[active_];
+    double best = ai_best_hits_ ? ai_best_score_ : 0.0;
+    const Unit* target = nullptr;
+    Weapon chosen = Weapon::skip;
+    const auto first_available = [&](std::initializer_list<Weapon> list) {
+        for (const auto weapon : list)
+            if (available(weapon)) return weapon;
+        return Weapon::skip;
+    };
+    for (const auto& u : units_) {
+        if (!u.health || friendly(u.team, active_team_)) continue;
+        const double dx = u.position.x - me.position.x, dy = u.position.y - me.position.y;
+        if (std::fabs(dx) < 22.0 && std::fabs(dy) < 8.0 && best < 16.0) {
+            const Weapon blow = first_available({Weapon::bat, Weapon::firepunch, Weapon::dragonball, Weapon::axe, Weapon::prod});
+            if (blow != Weapon::skip) { best = 16.0; target = &u; chosen = blow; }
+        }
+        const double range = std::hypot(dx, dy);
+        const double score = 14.0 - range / 60.0;
+        if (range > 450.0 || score <= best) continue;
+        bool sight = true;
+        for (double s = unit_radius + 1.0; sight && s < range - unit_radius; s += 2.0) {
+            const Vec2 p{me.position.x + dx * s / range, me.position.y + dy * s / range};
+            sight = !terrain_.solid(p);
+            for (const auto& other : units_)
+                sight = sight && !(&other != &me && other.health && friendly(other.team, active_team_) &&
+                                   distance(p, other.position) < unit_radius);
+        }
+        if (!sight) continue;
+        const Weapon gun = first_available({Weapon::shotgun, Weapon::minigun, Weapon::uzi, Weapon::handgun});
+        if (gun != Weapon::skip) { best = score; target = &u; chosen = gun; }
+    }
+    if (!target) return false;
+    me.facing = target->position.x < me.position.x ? -1 : 1;
+    me.angle = std::atan2(me.position.y - target->position.y, std::fabs(target->position.x - me.position.x)) * 180.0 / pi;
+    if (config_.scenario) {
+        const int slack = 100 - config_.scenario->teams[static_cast<std::size_t>(active_team_)].skill;
+        if (slack > 0) me.angle += (static_cast<int>(random() % static_cast<unsigned>(2 * slack + 1)) - slack) / 10.0;
+    }
+    weapon_ = chosen;
+    use_arsenal(Input{});
+    return true;
+}
+
 void Match::reset_ai_search() {
     ai_cursor_ = 0;
     ai_best_score_ = -std::numeric_limits<double>::infinity();
@@ -1153,10 +1487,11 @@ void Match::update_ai_sliced() {
         return;
     }
     // Rules 18: the AI also considers the arrow, the heavy launcher shell and the fire bottle.
-    constexpr Weapon candidates[] = {Weapon::shell, Weapon::mortar, Weapon::burst,
-                                     Weapon::longbow, Weapon::sheeplauncher, Weapon::molotov};
+    // Rules 55 adds the grenade and cluster bomb, whose bounces are followed to the end of the fuse.
+    constexpr Weapon candidates[] = {Weapon::shell, Weapon::mortar, Weapon::burst, Weapon::longbow,
+                                     Weapon::sheeplauncher, Weapon::molotov, Weapon::charge, Weapon::cluster};
     constexpr int per_weapon = 2 * 16 * 9;
-    const int total = (config_.rules_version >= 18 ? 6 : 3) * per_weapon;
+    const int total = (schemed() ? 8 : config_.rules_version >= 18 ? 6 : 3) * per_weapon;
     constexpr int slice = 48;
     if (ai_cursor_ == 0 && ai_best_score_ == 0) reset_ai_search();
     const auto& unit = units_[active_];
@@ -1169,14 +1504,16 @@ void Match::update_ai_sliced() {
         const Weapon weapon = candidates[w];
         if (!available(weapon)) continue;
         const auto spec = weapon_spec(weapon);
-        const Vec2 impact = predicted_impact(unit, angle, facing, power, weapon);
+        const Vec2 impact = weapon == Weapon::charge || weapon == Weapon::cluster
+                                ? predicted_rest(unit, angle, facing, power, weapon)
+                                : predicted_impact(unit, angle, facing, power, weapon);
         double score = 0, nearest = std::numeric_limits<double>::infinity();
         bool hits = false;
         for (const auto& u : units_) {
             if (!u.health) continue;
             const double d = distance(impact, u.position);
             const double reach = std::max(0.0, radius_for(config_.rules_version, spec.radius) + unit_radius - d);
-            if (u.team != active_team_) {
+            if (!friendly(u.team, active_team_)) {
                 nearest = std::min(nearest, d);
                 score += reach * spec.damage / 120.0;
                 hits |= reach > 0;
@@ -1195,10 +1532,11 @@ void Match::update_ai_sliced() {
         }
     }
     if (ai_cursor_ < total) return;
+    if (schemed() && ai_direct_attack()) return;
     if (!ai_best_hits_ && ai_walks_ < 3 && turn_age_ < 700) {
         double best = std::numeric_limits<double>::infinity();
         for (const auto& u : units_) {
-            if (!u.health || u.team == active_team_) continue;
+            if (!u.health || friendly(u.team, active_team_)) continue;
             const double d = std::abs(u.position.x - unit.position.x);
             if (d < best) {
                 best = d;
@@ -1214,13 +1552,13 @@ void Match::update_ai_sliced() {
     if (!ai_best_hits_ && config_.rules_version >= 54 && config_.arena == Arena::custom && !config_.weapon_lock &&
         ai_strikes_[static_cast<std::size_t>(active_team_)] < 2 && available(Weapon::airstrike)) {
         for (const auto& u : units_) {
-            if (!u.health || u.team == active_team_) continue;
+            if (!u.health || friendly(u.team, active_team_)) continue;
             bool clear = true;
             for (double y = u.position.y - unit_radius - 1.0; clear && y >= 0.0; y -= 1.0)
                 clear = !terrain_.solid({u.position.x, y});
-            for (const auto& friendly : units_)
-                clear = clear && !(friendly.health && friendly.team == active_team_ &&
-                                   std::fabs(friendly.position.x - u.position.x) < 60.0);
+            for (const auto& other : units_)
+                clear = clear && !(other.health && this->friendly(other.team, active_team_) &&
+                                   std::fabs(other.position.x - u.position.x) < 60.0);
             if (!clear) continue;
             ++ai_strikes_[static_cast<std::size_t>(active_team_)];
             weapon_ = Weapon::airstrike;
@@ -1238,7 +1576,16 @@ void Match::update_ai_sliced() {
     me.angle = ai_best_angle_;
     me.facing = ai_best_facing_;
     weapon_ = candidates[ai_best_weapon_];
-    fire(ai_best_power_);
+    double power = ai_best_power_;
+    if (config_.scenario) {  // a mission's teams aim no better than their skill
+        const int slack = 100 - config_.scenario->teams[static_cast<std::size_t>(active_team_)].skill;
+        if (slack > 0) {
+            const auto span = static_cast<unsigned>(2 * slack + 1);
+            me.angle += (static_cast<int>(random() % span) - slack) / 8.0;
+            power *= 1.0 + (static_cast<int>(random() % span) - slack) / 500.0;
+        }
+    }
+    fire(power);
 }
 
 void Match::update_ai() {
@@ -1281,6 +1628,7 @@ void Match::update_ai() {
 }
 
 void Match::walk_active(int direction) {
+    if (stationary(config_, active_)) return;
     auto& u = units_[active_];
     switched_allowed_ = false;
     u.facing = direction < 0 ? -1 : 1;
@@ -1308,6 +1656,10 @@ void Match::step(const Input& input) {
     if (config_.rules_version >= 31) update_barrels();
     if (config_.rules_version >= 32) update_map_mines();
     update_crates();
+    if (training()) {
+        update_training();
+        if (phase_ == Phase::finished) return;
+    }
 
     if (retreat_left_ > 0 && units_[active_].health < retreat_health_) retreat_left_ = 0;
     if (retreat_left_ > 0 && phase_ != Phase::aiming) {
@@ -1382,7 +1734,8 @@ void Match::step(const Input& input) {
     auto& u = units_[active_];
     if (input.move) walk_active(input.move);
     if (input.jump) jump_active();
-    u.angle = std::clamp(u.angle + input.aim * 1.2, 5.0, 85.0);
+    // Rules 55: from nearly straight down to nearly straight up, as in the reference.
+    u.angle = std::clamp(u.angle + input.aim * 1.2, schemed() ? -88.0 : 5.0, schemed() ? 88.0 : 85.0);
     if (input.change_weapon && !config_.weapon_lock) {
         const int count = selectable_weapons(config_.rules_version);
         int slot = weapon_slot(weapon_);
@@ -1529,6 +1882,17 @@ std::uint64_t Match::state_hash() const {
             hash_double(hash, crate.position.y);
             hash_word(hash, static_cast<int>(crate.kind));
             hash_word(hash, static_cast<int>(crate.content));
+        }
+        if (config_.scenario) {
+            hash_word(hash, static_cast<std::uint64_t>(vital_crate_taken_ + 1));
+            hash_word(hash, vital_crate_lost_);
+            if (training()) {
+                hash_word(hash, static_cast<std::uint64_t>(step_));
+                hash_word(hash, static_cast<std::uint64_t>(taken_));
+                for (const auto& target : targets_)
+                    hash_word(hash, static_cast<std::uint64_t>(static_cast<std::int64_t>(target.position.y * 256)));
+                hash_word(hash, targets_.size());
+            }
         }
     }
     hash_word(hash, projectiles_.size());

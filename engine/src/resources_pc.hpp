@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "missions.hpp"
 #include "resources.hpp"
 #include <string>
+#include <vector>
 
 namespace artillery {
 ResourcePack load_pc_resources(const std::string& root, const std::string& manifest_path);
+
+struct MissionEntry {
+    Mission mission;
+    std::vector<std::uint8_t> cells;  // the world's solid cells
+    bool cavern = false;
+    std::string land_file;            // its picture, decoded when needed
+    std::string name, briefing;
+    bool training = false;
+    std::vector<std::string> team_names;               // by scenario team
+    std::vector<std::vector<std::string>> unit_names;  // by scenario team and unit
+};
+// The installation's missions in campaign order, then its trainings; those that cannot be read are left out.
+std::vector<MissionEntry> load_pc_missions(const std::string& root);
+Image load_pc_picture(const std::string& file);
 }

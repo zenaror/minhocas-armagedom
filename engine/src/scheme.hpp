@@ -32,6 +32,9 @@ struct TeamRoster {
 // Reads a reference team file: "WGT", a header of 11 bytes and records of 2032 bytes whose first fields are the
 // team name, eight worm names (17 bytes each, zero ended), the CPU level and the speech bank. Empty when the
 // data is not such a file.
+// The weapon with this number in the game's own order (1 = bazooka), or the bazooka when there is none here.
+Weapon scheme_weapon(int number);
+
 std::vector<TeamRoster> parse_teams(const std::vector<std::uint8_t>& data);
 
 }

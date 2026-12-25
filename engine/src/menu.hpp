@@ -10,7 +10,7 @@
 
 namespace artillery {
 
-enum class MenuPage { home, custom, challenges, replays, options, campaign };
+enum class MenuPage { home, custom, challenges, replays, options, campaign, missions, trainings, briefing };
 enum class MenuKey { up, down, left, right, confirm, back };
 
 struct MenuEntry {
@@ -24,6 +24,7 @@ struct MenuResult {
     bool quit = false;
     std::optional<std::size_t> play_replay = std::nullopt;  // index into the list given to set_replays
     std::optional<std::size_t> campaign_mission = std::nullopt;  // set when `start` is a campaign mission
+    std::optional<std::size_t> mission = std::nullopt;  // start this one of the list given to set_missions
 };
 
 // Platform-neutral focus, selection, settings and match construction. The PC
@@ -48,6 +49,14 @@ public:
     // The schemes normal matches can be played with; `chosen` is the one selected at first. Without any, matches
     // keep the open rules. Practice and challenges always do.
     void set_schemes(std::vector<NamedScheme> schemes, std::size_t chosen);
+    // The missions of the player's installation, in order. Each entry's detail is shown after its state; they are
+    // played one after the other, `cleared` of them already won.
+    void set_missions(std::vector<MenuEntry> missions, std::size_t cleared);
+    void set_missions_cleared(std::size_t cleared);
+    std::size_t missions_cleared() const { return missions_cleared_; }
+    std::size_t chosen_mission() const { return mission_; }  // while its briefing is shown
+    // The installation's trainings, all open. A chosen one is reported as mission number missions + its place.
+    void set_trainings(std::vector<MenuEntry> trainings);
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
@@ -58,6 +67,7 @@ public:
 
 private:
     void show(MenuPage page);
+    void leave_briefing();
     void rebuild();
     void adjust(int direction);
     MenuResult confirm();
@@ -72,6 +82,8 @@ private:
     int music_volume_ = 35;
     bool effects_ = true;
     std::size_t campaign_cleared_ = 0;
+    std::vector<MenuEntry> missions_, trainings_;
+    std::size_t missions_cleared_ = 0, mission_ = 0;
     bool game_maps_ = false;
     std::vector<NamedScheme> schemes_;
     std::size_t scheme_ = 0;

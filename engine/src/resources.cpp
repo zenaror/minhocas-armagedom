@@ -639,6 +639,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank},
             {"gfx.grave_bank", &manifest.gfx_grave_bank}, {"gfx.charge_bank", &manifest.gfx_charge_bank},
             {"gfx.barrel_bank", &manifest.gfx_barrel_bank},
+            {"gfx.target_bank", &manifest.gfx_target_bank},
             {"gfx.mine_bank", &manifest.gfx_mine_bank}, {"gfx.mine_on_bank", &manifest.gfx_mine_on_bank},
             {"gfx.crate_weapon_bank", &manifest.gfx_crate_bank[0]}, {"gfx.crate_health_bank", &manifest.gfx_crate_bank[1]},
             {"gfx.crate_utility_bank", &manifest.gfx_crate_bank[2]},
@@ -781,6 +782,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         load(manifest.gfx_jump_bank, pack.jump_frames);
         load(manifest.gfx_fall_bank, pack.fall_frames);
         load(manifest.gfx_barrel_bank, pack.barrel_frames);
+        load(manifest.gfx_target_bank, pack.target_frames);
         load(manifest.gfx_mine_bank, pack.mine_frames);
         load(manifest.gfx_mine_on_bank, pack.mine_on_frames);
         for (std::size_t kind = 0; kind < 3; ++kind) {

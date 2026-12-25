@@ -128,6 +128,33 @@ void Menu::set_campaign_progress(std::size_t cleared) {
     }
 }
 
+void Menu::set_missions(std::vector<MenuEntry> missions, std::size_t cleared) {
+    missions_ = std::move(missions);
+    missions_cleared_ = std::min(cleared, missions_.size());
+    if (page_ == MenuPage::home || page_ == MenuPage::missions) {
+        const auto keep = focused_;
+        rebuild();
+        focused_ = std::min(keep, entries_.size() - 1);
+    }
+}
+
+void Menu::leave_briefing() {
+    const bool mission = mission_ < missions_.size();
+    show(mission ? MenuPage::missions : MenuPage::trainings);
+    focused_ = mission ? mission_ : mission_ - missions_.size();
+}
+
+void Menu::set_trainings(std::vector<MenuEntry> trainings) {
+    trainings_ = std::move(trainings);
+    if (page_ == MenuPage::home || page_ == MenuPage::trainings) {
+        const auto keep = focused_;
+        rebuild();
+        focused_ = std::min(keep, entries_.size() - 1);
+    }
+}
+
+void Menu::set_missions_cleared(std::size_t cleared) { set_missions(std::move(missions_), cleared); }
+
 void Menu::set_replays(std::vector<MenuEntry> items) {
     replays_ = std::move(items);
     if (page_ == MenuPage::home || page_ == MenuPage::replays) {
@@ -149,6 +176,29 @@ void Menu::rebuild() {
                     {"Options", "Music volume / sound effects"},
                     {"Campaign", std::to_string(campaign_cleared_) + " of " + std::to_string(campaign_count) + " missions cleared"},
                     {"Exit", "Close the laboratory"}};
+        if (!missions_.empty())
+            entries_.insert(entries_.end() - 1, {"Missions", std::to_string(missions_cleared_) + " of " +
+                                                               std::to_string(missions_.size()) + " from the game cleared"});
+        if (!trainings_.empty())
+            entries_.insert(entries_.end() - 1, {"Training", "The game's own exercises against the clock"});
+        break;
+    case MenuPage::trainings:
+        entries_ = trainings_;
+        entries_.push_back({"Back", "Return to game selection"});
+        break;
+    case MenuPage::missions:
+        entries_.clear();
+        for (std::size_t i = 0; i < missions_.size(); ++i) {
+            const char* status = i < missions_cleared_ ? "Cleared" : (i == missions_cleared_ ? "Next" : "Locked");
+            entries_.push_back({std::to_string(i + 1) + ". " + missions_[i].label, std::string(status) + " / " + missions_[i].detail});
+        }
+        entries_.push_back({"Back", "Return to game selection"});
+        break;
+    case MenuPage::briefing:
+        if (mission_ < missions_.size())
+            entries_ = {{"Start mission", missions_[mission_].label}, {"Back", "Return to the missions"}};
+        else
+            entries_ = {{"Start training", trainings_[mission_ - missions_.size()].label}, {"Back", "Return to the trainings"}};
         break;
     case MenuPage::custom:
         entries_ = {{"Teams", std::to_string(custom_.teams), true},
@@ -247,8 +297,34 @@ MenuResult Menu::confirm() {
         }
         case 6: show(MenuPage::options); break;
         case 7: show(MenuPage::campaign); break;
-        case 8: return {{}, true, std::nullopt};
+        default: {
+            const std::string& label = entries_[focused_].label;
+            if (label == "Missions") {
+                show(MenuPage::missions);
+                focused_ = std::min(missions_cleared_, missions_.size() - 1);
+            } else if (label == "Training") {
+                show(MenuPage::trainings);
+            } else {
+                return {{}, true, std::nullopt};
+            }
         }
+        }
+    } else if (page_ == MenuPage::trainings) {
+        if (focused_ >= trainings_.size()) { home(); return {}; }
+        mission_ = missions_.size() + focused_;
+        show(MenuPage::briefing);
+    } else if (page_ == MenuPage::missions) {
+        if (focused_ >= missions_.size()) { home(); return {}; }
+        if (focused_ > missions_cleared_) return {};  // locked
+        mission_ = focused_;
+        show(MenuPage::briefing);
+    } else if (page_ == MenuPage::briefing) {
+        if (focused_ == 0) {
+            MenuResult result;
+            result.mission = mission_;
+            return result;
+        }
+        leave_briefing();
     } else if (page_ == MenuPage::custom) {
         const std::size_t start = entries_.size() - 2;
         if (focused_ < start) adjust(1);
@@ -293,7 +369,11 @@ MenuResult Menu::press(MenuKey key) {
     case MenuKey::confirm: return confirm();
     case MenuKey::back:
         if (page_ == MenuPage::home) return {{}, true, std::nullopt};
-        home();
+        if (page_ == MenuPage::briefing) {
+            leave_briefing();
+        } else {
+            home();
+        }
         break;
     }
     return {};

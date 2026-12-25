@@ -105,6 +105,7 @@ gfx.icon.burst_capsule=lo\canister.img
 gfx.barrel_bank=oildrum1.spr
 gfx.mine_bank=mineoff.spr
 gfx.mine_on_bank=mineon.spr
+gfx.target_bank=targets.spr
 gfx.crate_weapon_bank=wcrate1.spr
 gfx.crate_health_bank=mcrate1.spr
 gfx.crate_utility_bank=ucrate1.spr

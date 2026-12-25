@@ -42,6 +42,7 @@ public:
     int surface(int x) const;
     void carve(Vec2 center, double radius);
     std::uint64_t revision() const { return revision_; }
+    void set_indestructible(bool value) { indestructible_ = value; }  // blasts leave no craters
     const std::vector<std::uint8_t>& cells() const { return cells_; }
     // Bounding box of the cells cleared since the last clear_dirty(), for
     // renderers that keep a persistent image. Consumers that read a cell's
@@ -53,6 +54,7 @@ public:
 private:
     std::vector<std::uint8_t> cells_;
     std::uint64_t revision_ = 0;
+    bool indestructible_ = false;
     mutable int dirty_x0_ = world_width, dirty_y0_ = world_height, dirty_x1_ = -1, dirty_y1_ = -1;
 };
 
@@ -129,6 +131,68 @@ inline bool operator==(const Scheme& a, const Scheme& b) {
 }
 inline bool operator!=(const Scheme& a, const Scheme& b) { return !(a == b); }
 
+// Rules 55: a designed match, as a reference mission file describes one. Positions are world cells.
+struct ScenarioUnit {
+    int x = 0, y = 0, energy = 100;
+    bool vital = false;       // the mission depends on this unit
+    bool stationary = false;  // may not walk or jump (the reference's artillery mode)
+    int name = 0;             // for interfaces
+};
+struct ScenarioTeam {
+    bool cpu = false;
+    int alliance = 0;  // teams of one alliance win together
+    int skill = 100;   // computer aim, 0..100
+    int name = 0;
+    std::vector<ScenarioUnit> units;
+    WeaponTable ammo = weapon_table(unlimited_ammo), delay{};
+};
+// Things placed on the map, and disasters that strike between turns.
+enum class ScenarioKind { weapon_crate, health_crate, mine, barrel, earthquake, nuclear, armageddon, flood, target };
+struct ScenarioEvent {
+    int turn = 0;  // happens when this many turns have been taken
+    ScenarioKind kind = ScenarioKind::mine;
+    int x = 0, y = 0;
+    int weapon = 0;   // weapon crate content
+    int amount = 1;   // ammunition or health in a crate, reference pixels of a flood
+    bool on_ground = true;
+    bool vital = false;  // the crate the mission is about
+    int bonus = 0;       // seconds a training gains when this is taken
+    int fall = 0;        // how fast a target in the air comes down
+};
+enum class Goal { eliminate, destroy_crate, survive, collect_crate };
+struct Scenario {
+    Goal goal = Goal::eliminate;
+    bool indestructible_land = false;
+    int wind_percent = 100;  // of the usual strength
+    bool fixed_wind = false;
+    int wind = 0;            // the fixed wind, -100..100 percent of the strongest
+    std::vector<ScenarioTeam> teams;  // the first one is the player's
+    std::vector<ScenarioEvent> events;
+    // A training is one unbroken turn against the clock. Its targets and crates come in steps (`turn` of each
+    // entry); a step appears when everything of the one before has been taken.
+    int time_limit = 0;    // seconds, 0 = not a training
+    bool scored = false;   // goes on until the time is out and counts what was taken
+    bool repeats = false;  // the steps start over after the last one
+    std::vector<ScenarioEvent> sequence;
+};
+inline bool operator==(const ScenarioUnit& a, const ScenarioUnit& b) {
+    return a.x == b.x && a.y == b.y && a.energy == b.energy && a.vital == b.vital && a.stationary == b.stationary &&
+           a.name == b.name;
+}
+inline bool operator==(const ScenarioTeam& a, const ScenarioTeam& b) {
+    return a.cpu == b.cpu && a.alliance == b.alliance && a.skill == b.skill && a.name == b.name && a.units == b.units &&
+           a.ammo == b.ammo && a.delay == b.delay;
+}
+inline bool operator==(const ScenarioEvent& a, const ScenarioEvent& b) {
+    return a.turn == b.turn && a.kind == b.kind && a.x == b.x && a.y == b.y && a.weapon == b.weapon &&
+           a.amount == b.amount && a.on_ground == b.on_ground && a.vital == b.vital && a.bonus == b.bonus && a.fall == b.fall;
+}
+inline bool operator==(const Scenario& a, const Scenario& b) {
+    return a.goal == b.goal && a.indestructible_land == b.indestructible_land && a.wind_percent == b.wind_percent &&
+           a.fixed_wind == b.fixed_wind && a.wind == b.wind && a.teams == b.teams && a.events == b.events &&
+           a.time_limit == b.time_limit && a.scored == b.scored && a.repeats == b.repeats && a.sequence == b.sequence;
+}
+
 enum class Behaviour { ballistic, fused, steered, gun, melee, strike, terrain, move, global, turn, toggle };
 // Data for the arsenal weapons (rules 18). Radii are on the 1920-wide reference scale like the rest.
 struct WeaponDef {
@@ -193,6 +257,15 @@ struct Crate {
     CrateKind kind = CrateKind::weapon;
     Weapon content = Weapon::shell;  // weapon and utility crates
     bool landed = false;
+    int amount = 0;      // 0 = one of the weapon, or the scheme's health
+    bool vital = false;  // a mission is about this crate
+    bool step = false;   // part of a training's current step
+    int bonus = 0;
+};
+struct Target {
+    Vec2 position;
+    double fall = 0.0;  // cells a tick
+    int bonus = 0;
 };
 struct Pickup {  // the last crate taken, for the interface
     int tick = -1;
@@ -247,6 +320,7 @@ struct Config {
     int objective = 0;    // rules 23, challenges only: 0 clear the targets, 1 keep your units unharmed, 2 (rules 26) keep your first unit alive
     int weapon_lock = 0;  // rules 22, challenges only: 0 free choice, else Weapon index + 1
     Scheme scheme{};      // rules 55
+    std::shared_ptr<const Scenario> scenario;  // rules 55, with a drawn map
 };
 
 void validate_match_config(const Config& config);
@@ -254,6 +328,7 @@ void validate_match_config(const Config& config);
 inline bool operator==(const Config& a, const Config& b) {
     return a.seed == b.seed && a.teams == b.teams && a.units_per_team == b.units_per_team &&
            a.ai_opponents == b.ai_opponents && a.ai_first_team == b.ai_first_team && a.scheme == b.scheme &&
+           (a.scenario == b.scenario || (a.scenario && b.scenario && *a.scenario == *b.scenario)) &&
            a.rules_version == b.rules_version && a.arena == b.arena &&
            a.mode == b.mode && a.turn_limit == b.turn_limit && a.weapon_lock == b.weapon_lock && a.objective == b.objective;
 }
@@ -290,13 +365,27 @@ public:
     int fuse_choice() const { return fuse_setting_; }   // seconds chosen with the fuse keys, 0 = the weapon's default
     int active_team() const { return active_team_; }
     int winner() const { return winner_; } // -1 is a draw or no winner yet.
+    // Trainings: what is left to hit, how many have been taken and the ticks spent so far.
+    const std::vector<Target>& targets() const { return targets_; }
+    int taken() const { return taken_; }
+    int elapsed_ticks() const { return elapsed_; }
     int turn_ticks() const { return remaining_; }
     int turns_taken() const { return turns_taken_; }
     int tick() const { return tick_; }
     double charge() const { return charge_; }
     double wind() const { return wind_; }
     Weapon weapon() const { return weapon_; }
-    bool is_ai_turn() const { return active_team_ == 0 ? config_.ai_first_team : config_.ai_opponents; }
+    bool team_is_cpu(int team) const {
+        if (config_.scenario) return config_.scenario->teams[static_cast<std::size_t>(team)].cpu;
+        return team == 0 ? config_.ai_first_team : config_.ai_opponents;
+    }
+    bool is_ai_turn() const { return team_is_cpu(active_team_); }
+    // Whether two teams win together.
+    bool friendly(int a, int b) const {
+        if (!config_.scenario) return a == b;
+        return config_.scenario->teams[static_cast<std::size_t>(a)].alliance ==
+               config_.scenario->teams[static_cast<std::size_t>(b)].alliance;
+    }
     std::uint64_t state_hash() const;
 
 private:
@@ -378,6 +467,22 @@ private:
     std::vector<Crate> crates_;
     Pickup pickup_;
     std::uint32_t crate_state_ = 0;
+    std::array<WeaponTable, 6> delay_{};
+    int vital_crate_taken_ = -1;  // team, or -1
+    bool vital_crate_lost_ = false;
+    void add_scenario_events();
+    void apply_scenario_strikes();
+    bool training() const;
+    void update_training();
+    void place_step();
+    void take_item(int bonus);
+    void finish_training(bool success);
+    std::vector<Target> targets_;
+    int step_ = 0, taken_ = 0, elapsed_ = 0;
+    void raise_water(double cells);
+    bool finish_scenario();
+    bool ai_direct_attack();
+    Vec2 predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
     void drop_crate();
     void update_crates();
     void detonate_crates(Vec2 position, double radius);

@@ -41,6 +41,93 @@ std::vector<NamedScheme> load_schemes(const std::filesystem::path& root) {
         if (schemes.empty() || schemes.back().name != key.second) schemes.push_back({key.second, scheme});
     return schemes;
 }
+
+std::string lower_case(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+// The game's files are named without regard to case; finds `name` in `directory` that way.
+std::filesystem::path find_file(const std::filesystem::path& directory, const std::string& name) {
+    namespace fs = std::filesystem;
+    std::error_code ignored;
+    const std::string wanted = lower_case(name);
+    for (fs::directory_iterator it(directory, ignored), end; !ignored && it != end; it.increment(ignored))
+        if (lower_case(it->path().filename().string()) == wanted) return it->path();
+    return {};
+}
+
+std::string read_text(const std::filesystem::path& file, std::uintmax_t limit) {
+    std::error_code ignored;
+    if (file.empty() || !std::filesystem::is_regular_file(file, ignored) || std::filesystem::file_size(file, ignored) > limit)
+        return {};
+    std::ifstream in(file, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+}
+
+Image load_pc_picture(const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open " + file);
+    return decode_picture(in);
+}
+
+std::vector<MissionEntry> load_pc_missions(const std::string& root) {
+    namespace fs = std::filesystem;
+    const fs::path data(root);
+    std::error_code ignored;
+    fs::path languages = find_file(find_file(data, "User"), "Languages"), newest;
+    for (fs::directory_iterator it(languages, ignored), end; !ignored && it != end; it.increment(ignored))
+        if (it->is_directory(ignored) && (newest.empty() || it->path().filename() > newest.filename())) newest = it->path();
+    const auto strings = parse_strings(read_text(find_file(newest, "English.txt"), 4u << 20));
+    const auto text = [&](const std::string& key, std::string missing) {
+        const auto found = strings.find(key);
+        return found == strings.end() ? missing : found->second;
+    };
+
+    std::vector<MissionEntry> missions;
+    const fs::path directory = find_file(data, "Mission");
+    // Files 0..32 are the campaign; the trainings are numbered 1..16, the first nine being the basic skills and
+    // 11..15 the five timed events.
+    struct Source { bool training; int file; };
+    std::vector<Source> sources;
+    for (int file = 0; file <= 32; ++file) sources.push_back({false, file});
+    for (const int file : {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15}) sources.push_back({true, file});
+    for (const auto& [training, file] : sources) {
+        const std::string stem = (training ? "training" : "mission") + std::to_string(file);
+        const std::string wam = read_text(find_file(directory, stem + ".wam"), 1u << 20);
+        if (wam.empty()) continue;
+        try {
+            MissionEntry entry;
+            entry.training = training;
+            entry.mission = parse_mission(wam);
+            entry.mission.number = training ? file : file + 1;
+            const std::string land = training ? "Mission/" + stem + ".img" : mission_land_path(entry.mission.title);
+            const auto slash = land.find('/');
+            entry.land_file = find_file(find_file(data, land.substr(0, slash)), land.substr(slash + 1)).string();
+            entry.cells = mission_cells(load_pc_picture(entry.land_file), entry.cavern);
+            if (!training) {
+                entry.name = text("MISSION_NAME_" + std::to_string(entry.mission.title), "Mission " + std::to_string(file + 1));
+                entry.briefing = text("MISSION_DETAIL_" + std::to_string(entry.mission.title), "");
+            } else if (file <= 9) {
+                entry.name = text("TRAINING_TEXT" + std::to_string(file), "Training " + std::to_string(file));
+                entry.briefing = "Destroy every target before the time runs out.";
+            } else {
+                const std::string n = std::to_string(file - 10);
+                entry.name = text("TRAINING_COMBO_ENTRIES_" + n + (file == 15 ? "_CD" : ""), "Training " + std::to_string(file));
+                entry.briefing = text("TRAINING_TRAIN_DETAILS_" + n, "");
+            }
+            for (const auto& team : entry.mission.scenario->teams) {
+                entry.team_names.push_back(team.cpu ? text("TEAMNAME" + std::to_string(team.name), "CPU") : std::string());
+                auto& names = entry.unit_names.emplace_back();
+                for (const auto& unit : team.units)
+                    names.push_back(team.cpu ? text("WORMNAME_" + std::to_string(unit.name), "") : std::string());
+            }
+            missions.push_back(std::move(entry));
+        } catch (const std::exception&) {
+        }
+    }
+    return missions;
 }
 
 ResourcePack load_pc_resources(const std::string& root, const std::string& manifest_path) {

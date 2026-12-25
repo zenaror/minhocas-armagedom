@@ -117,6 +117,14 @@ void Match::shoot_pellets(const WeaponDef& def, Weapon weapon, int pellets) {
             const Vec2 p{shooter.position.x + dir.x * step, shooter.position.y + dir.y * step};
             if (outside(p) || p.y < 0) break;
             bool hit_unit = false;
+            for (auto it = targets_.begin(); it != targets_.end(); ++it)
+                if (distance(p, it->position) < target_radius) {
+                    take_item(it->bonus);
+                    targets_.erase(it);
+                    hit_unit = true;
+                    break;
+                }
+            if (hit_unit) break;
             for (std::size_t u = 0; u < units_.size(); ++u) {
                 auto& target = units_[u];
                 if (u == active_ || !target.health) continue;
@@ -167,6 +175,13 @@ void Match::use_arsenal(const Input& input) {
         }
         const Vec2 center{u.position.x + dir.x * def.speed, u.position.y + dir.y * def.speed};
         const double blast = arsenal_radius(weapon_, def);
+        for (auto it = targets_.begin(); it != targets_.end();)  // a blow reaches a training target too
+            if (distance(center, it->position) < unit_radius + target_radius) {
+                take_item(it->bonus);
+                it = targets_.erase(it);
+            } else {
+                ++it;
+            }
         // Rules 27: the reference fire punch, dragon ball and battle axe removed 0 px of terrain (lab runs 183-185);
         // they only strike units, so they no longer carve or flash.
         const bool strikes_only = config_.rules_version >= 27 &&

@@ -214,6 +214,21 @@ Ainda não existem no motor: Mad Cow, Damage x2, Freeze, Girder pack, Ming Vase,
 MB Bomb e Sheep Strike (entradas do esquema ignoradas), nem a potência por arma, a sequência manual de
 minhocas e o posicionamento manual.
 
+## Missões e treinamentos do jogo
+
+Com a instalação presente, o menu ganha **Missions** (33, na ordem da campanha, liberadas uma a uma) e
+**Training** (os nove exercícios básicos e os cinco eventos). O motor lê `DATA/Mission/*.wam`, a imagem de
+terreno que o jogo usa para cada uma e os nomes e instruções do `English.txt`; nada disso vai para o
+repositório. `--mission N` e `--training N` abrem um deles direto, e `--unlock-missions` libera a lista.
+
+Reproduzido: posições, energia e munição por equipe, atrasos, alianças, perícia da IA, unidades paradas, minas,
+tambores, caixas, objetivos (eliminar, coletar ou destruir a caixa, proteger uma unidade), terremoto, teste
+nuclear, armagedom e subida da água nos turnos previstos; nos treinos, alvos em sequência, relógio corrido,
+tempo extra por item e recorde.
+
+Ainda não reproduzido: mensagens de história durante a partida, tipos de evento 9, 11, 17 e 18, repetição de
+dicas após derrotas, armas fixas e raio de ação da IA. A queda dos alvos no ar é uma aproximação.
+
 ## Desafios iniciais
 
 - Ridge shot: acertar um alvo nas colinas escarpadas em até quatro turnos.

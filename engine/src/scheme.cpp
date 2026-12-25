@@ -89,6 +89,11 @@ std::optional<Scheme> parse_scheme(const std::vector<std::uint8_t>& data) {
     return s;
 }
 
+Weapon scheme_weapon(int number) {
+    if (number < 1 || number > static_cast<int>(listed) || file_order[number - 1] == none) return Weapon::shell;
+    return file_order[number - 1];
+}
+
 std::vector<TeamRoster> parse_teams(const std::vector<std::uint8_t>& data) {
     constexpr std::size_t first = 11, record = 2032, field = 17, worms = 8, bank_at = field * (worms + 1) + 1;
     std::vector<TeamRoster> teams;

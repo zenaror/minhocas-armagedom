@@ -4,6 +4,8 @@
 #include "replay_file.hpp"
 #include "audio_pc.hpp"
 #include "resources_pc.hpp"
+
+#include <sstream>
 #include "menu.hpp"
 #include "controls.hpp"
 #include "camera.hpp"
@@ -146,6 +148,7 @@ public:
         for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 74, 46));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.barrel_frames) full_barrel_.push_back(make_full(frame, 1.0, false));
+        for (const auto& frame : resources.target_frames) full_target_.push_back(make_full(frame, 1.0, false));
         for (std::size_t kind = 0; kind < 3; ++kind) {
             for (const auto& frame : resources.crate_frames[kind]) full_crate_[kind].push_back(make_full(frame, 1.0, false));
             for (const auto& frame : resources.crate_fall_frames[kind]) full_crate_fall_[kind].push_back(make_full(frame, 1.0, false));
@@ -202,12 +205,31 @@ public:
     }
 
     bool ready() const { return display_ != nullptr; }
+    // The installation's missions, and whether all of them may be chosen from the start.
+    void set_missions(std::vector<MissionEntry> missions, bool unlocked) {
+        missions_ = std::move(missions);
+        unlocked_ = unlocked;
+    }
+    // Starts one mission at once, without the menu.
+    bool start_mission(int number, bool training) {
+        std::size_t index = 0;
+        while (index < missions_.size() &&
+               (missions_[index].mission.number != number || missions_[index].training != training)) ++index;
+        if (index == missions_.size()) return false;
+        mission_ = index;
+        config_ = mission_config(missions_[index].mission, missions_[index].cavern);
+        match_ = make_match();
+        in_menu_ = false;
+        scene_revision_ = std::numeric_limits<std::uint64_t>::max();
+        return true;
+    }
     int run(int frame_limit) {
         using clock = std::chrono::steady_clock;
         auto previous = clock::now();
         double accumulator = 0;
         refresh_replays();
         load_campaign();
+        load_missions();
         int frames = 0;
         while (running_ && (!frame_limit || frames < frame_limit)) {
             events();
@@ -246,6 +268,7 @@ public:
                     else if (!record_path_.empty()) tape_->advance(match_, tick_input);
                     else match_.step(tick_input);
                     record_campaign_result();
+                    record_mission_result();
                     const auto& after = visible_match();
                     if (after.tick() != before && menu_.effects_enabled() && !player_) play_cues(after);
                     if (after.tick() != before) note_damage(after);
@@ -588,11 +611,20 @@ private:
         // A map drawn the game's way is rebuilt at the game's resolution (a replay carries only its cells).
         std::optional<Land> drawn;
         const bool cave = match.config().arena == Arena::cavern;
-        if (given_map(match.config().arena) && game_maps()) {
+        // A mission's land is its own coloured picture.
+        std::optional<Image> painted;
+        if (const MissionEntry* mission = mission_of(match); mission && mission->cells == *scenery_key_) {
+            try {
+                painted = load_pc_picture(mission->land_file);
+            } catch (const std::exception& error) {
+                std::cerr << "mission land not drawn: " << error.what() << '\n';
+            }
+        }
+        if (given_map(match.config().arena) && game_maps() && !painted) {
             drawn = draw_land(match.config());
             if (land_cells(*drawn, cave) != *scenery_key_) drawn.reset();
         }
-        exact_land_ = drawn.has_value();
+        exact_land_ = drawn.has_value() || painted.has_value();
         // Index into the drawn land for a picture pixel, or -1 outside it.
         const auto land_at = [&](int x, int y) -> long {
             const int px = x * 2 / z, py = y * 2 / z - 2 * land_top_row();
@@ -670,6 +702,20 @@ private:
                     const long i = land_at(x, y);
                     land_opaque_[static_cast<std::size_t>(y) * width + x] =
                         i >= 0 ? drawn->mask[static_cast<std::size_t>(i)] != 0 : cave && y * 2 / z < 2 * land_top_row();
+                }
+        }
+        if (painted) {
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const long i = land_at(x, y);
+                    const std::size_t at = static_cast<std::size_t>(y) * width + x;
+                    if (i < 0 || static_cast<std::size_t>(i) >= painted->pixels.size()) {
+                        land_opaque_[at] = cave && y * 2 / z < 2 * land_top_row();
+                        continue;
+                    }
+                    const Pixel& p = painted->pixels[static_cast<std::size_t>(i)];
+                    land_opaque_[at] = p.alpha >= 128;
+                    if (land_opaque_[at]) land_[at] = packed_pixel(p);
                 }
         }
         added_ = land;  // girders laid during the match show the plain texture
@@ -884,12 +930,14 @@ private:
         text(palette_.text, menu_left, 47, "ARTILLERY LAB");
         if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : "Choose a challenge"))));
+                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : (menu_.page() == MenuPage::missions ? "Missions of the game" : (menu_.page() == MenuPage::trainings ? "Training" : (menu_.page() == MenuPage::briefing ? "Briefing" : "Choose a challenge")))))));
         text(palette_.muted, menu_left, 80, section);
         const auto& entries = menu_.entries();
         const std::size_t first = menu_first_row();
+        if (menu_.page() == MenuPage::briefing) draw_briefing(missions_[menu_.chosen_mission()]);
         for (std::size_t i = first; i < entries.size() && i < first + menu_visible; ++i) {
-            const int y = menu_top + static_cast<int>(i - first) * menu_row;
+            const int y = (menu_.page() == MenuPage::briefing ? screen_height - 3 * menu_row : menu_top) +
+                          static_cast<int>(i - first) * menu_row;
             const bool selected = i == menu_.focused();
             rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
             if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
@@ -915,6 +963,28 @@ private:
         if (default_font_) XSetFont(display_, gc_, default_font_->fid);
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
+    }
+
+    void draw_briefing(const MissionEntry& mission) {
+        text(palette_.accent, menu_left, menu_top + 12, mission.name);
+        const int columns = menu_width / 9 - 1;
+        int y = menu_top + 40;
+        std::istringstream paragraphs(mission.briefing);
+        std::string paragraph;
+        while (std::getline(paragraphs, paragraph) && y < screen_height - 3 * menu_row - 8) {
+            std::istringstream words(paragraph);
+            std::string word, line;
+            while (words >> word) {
+                if (!line.empty() && static_cast<int>(line.size() + word.size()) >= columns) {
+                    text(palette_.text, menu_left, y, line);
+                    y += 16;
+                    line.clear();
+                }
+                line += (line.empty() ? "" : " ") + word;
+            }
+            if (!line.empty()) { text(palette_.text, menu_left, y, line); y += 16; }
+            else y += 6;
+        }
     }
 
     std::size_t menu_first_row() const {
@@ -961,6 +1031,11 @@ private:
         int slot = 0;
         for (std::size_t j = 0; j < i; ++j) slot += units[j].team == units[i].team;
         const int team = units[i].team;
+        if (const MissionEntry* mission = mission_of(match)) {
+            const auto& names = mission->unit_names[static_cast<std::size_t>(team)];
+            if (static_cast<std::size_t>(slot) < names.size() && !names[static_cast<std::size_t>(slot)].empty())
+                return names[static_cast<std::size_t>(slot)];
+        }
         const std::string wanted = team_name(match, team);
         for (const auto& roster : rosters_)
             if (roster.name == wanted && static_cast<std::size_t>(slot) < roster.worms.size() && !roster.worms[slot].empty())
@@ -969,11 +1044,13 @@ private:
     }
 
     // "1-UP", "2-UP" for the players and "CPU 1" onward for the computer's teams.
-    static std::string team_name(const Match& match, int team) {
-        const bool cpu = team == 0 ? match.config().ai_first_team : match.config().ai_opponents;
+    std::string team_name(const Match& match, int team) const {
+        const bool cpu = match.team_is_cpu(team);
+        if (const MissionEntry* mission = mission_of(match))
+            if (!mission->team_names[static_cast<std::size_t>(team)].empty())
+                return mission->team_names[static_cast<std::size_t>(team)];
         int order = 1;  // this team's place among the teams of its kind
-        for (int other = 0; other < team; ++other)
-            order += (other == 0 ? match.config().ai_first_team : match.config().ai_opponents) == cpu;
+        for (int other = 0; other < team; ++other) order += match.team_is_cpu(other) == cpu;
         return cpu ? "CPU " + std::to_string(order) : std::to_string(order) + "-UP";
     }
 
@@ -1162,6 +1239,19 @@ private:
             label("team" + std::to_string(taken.team % 6 + 1), team_colors_[taken.team % 6], wx(taken.position.x),
                   wy(taken.position.y) - px(24) - (match.tick() - taken.tick) / 3, what, true);
         }
+        for (const auto& target : match.targets()) {
+            const int tx = wx(target.position.x), ty = wy(target.position.y);
+            if (!full_target_.empty()) {  // the canvas centre is the object's position
+                const FullSprite& sprite = full_target_[static_cast<std::size_t>(match.tick() / 4) % full_target_.size()];
+                draw_full(sprite, tx, ty, art);
+                continue;
+            }
+            for (int ring = 3; ring > 0; --ring) {
+                const int r = px(ring * 5);
+                XSetForeground(display_, gc_, ring % 2 ? red_ : white_);
+                XFillArc(display_, frame_, gc_, tx - r, ty - r, static_cast<unsigned>(2 * r), static_cast<unsigned>(2 * r), 0, 360 * 64);
+            }
+        }
         for (const auto& barrel : match.barrels()) {  // rules 31: explosive barrel drawing
             const int bx = wx(barrel.position.x), by = wy(barrel.position.y);
             if (!full_barrel_.empty()) {  // the ground is one barrel radius (6 units) below the simulated centre
@@ -1255,7 +1345,7 @@ private:
             int bottom = view_height;
             for (int layer = 0; layer < 4; ++layer) {
                 const auto& strip = full_water_[(match.tick() / 3 + layer * 3) % full_water_.size()];
-                const int top = wy(world_height - 46.0 - risen) + px(layer * 20.0);
+                const int top = wy(world_height - 22.0 - risen) + px(layer * 20.0);
                 const int width = std::max(1, px(strip.width));
                 const int shift = static_cast<int>(((cam_x + layer * px(67)) % width + width) % width);
                 for (int x = -shift; x < view_width; x += width)
@@ -1267,7 +1357,7 @@ private:
             const unsigned long water_color[3] = {0x6470d2, 0x5058c0, 0x3c44a4};
             const double phase = match.tick() * 0.035;
             for (int layer = 0; layer < 3; ++layer) {
-                const int base_y = wy(world_height - 46.0 - risen + layer * 14.0);
+                const int base_y = wy(world_height - 22.0 - risen + layer * 14.0);
                 for (int x = view_left; x < view_left + view_width; x += 3) {
                     const double wave = std::sin((x + cam_x) * 0.045 / art + phase * (layer % 2 ? -1.0 : 1.0) + layer * 1.7) * 3.5 * art;
                     const int top = std::max(0, base_y + static_cast<int>(std::lround(wave)));
@@ -1293,6 +1383,14 @@ private:
         }
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
+            if (match.config().scenario) status = match.winner() == 0 ? "Mission successful!" : "Mission failed";
+            if (const auto& scenario = match.config().scenario; scenario && scenario->time_limit) {
+                const int tenths = match.elapsed_ticks() / 6;
+                if (scenario->scored) status = "Time up: " + std::to_string(match.taken()) + " taken";
+                else status = match.winner() == 0 ? "Completed in " + std::to_string(tenths / 10) + "." +
+                                                        std::to_string(tenths % 10) + " s"
+                                                  : "Training failed";
+            }
             if (!player_ && record_path_.empty()) status += menu_enabled_ ? "  |  Esc: menu" : "  |  R: restart";
         } else {
             status = "Team " + std::to_string(match.active_team() + 1) +
@@ -1342,11 +1440,24 @@ private:
             for (int t = 0; t < teams; ++t) {
                 int total = 0;
                 for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
-                const int full = std::max(1, match.config().units_per_team * match.config().scheme.energy);
+                int full = std::max(1, match.config().units_per_team * match.config().scheme.energy);
+                if (const auto& scenario = match.config().scenario) {   // the strongest team fills a whole bar
+                    full = 1;
+                    for (const auto& side : scenario->teams) {
+                        int total = 0;
+                        for (const auto& unit : side.units) total += unit.energy;
+                        full = std::max(full, total);
+                    }
+                }
                 const int y = screen_height - 19 - (teams - 1 - t) * 19;
                 const int left = screen_width / 2 - 41;
-                framed(grey_, left, y, 37, 16);
-                label("team" + std::to_string(t % 6 + 1), team_colors_[t], left + 18, y, team_name(match, t), true);
+                // The name's box grows to the left for the longer names of a mission's teams.
+                int name_width = 37;
+                for (int other = 0; other < teams; ++other)
+                    if (const Face* f = face("team" + std::to_string(other % 6 + 1)))
+                        name_width = std::max(name_width, text_width(*f, team_name(match, other)) + 8);
+                framed(grey_, left + 37 - name_width, y, name_width, 16);
+                label("team" + std::to_string(t % 6 + 1), team_colors_[t], left + 37 - name_width / 2, y, team_name(match, t), true);
                 if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 49, y + 8, 1.0);
                 framed(grey_, left + 61, y, 100, 16);
                 rect(frame_, team_colors_[t], left + 63, y + 2, 96 * std::min(total, full) / full, 12);
@@ -1465,6 +1576,8 @@ private:
                 record_path_ = path;
                 record_replaces_ = true;
                 campaign_mission_.reset();  // the tape does not record which campaign mission it was
+                mission_.reset();
+                if (const MissionEntry* entry = mission_of(match_)) mission_ = static_cast<std::size_t>(entry - missions_.data());
                 library_playback_ = false;
                 scene_revision_ = std::numeric_limits<std::uint64_t>::max();
                 ++match_serial_;
@@ -1504,6 +1617,77 @@ private:
         save_campaign();
         std::cout << "campaign cleared " << menu_.campaign_progress() << "/" << Menu::campaign_size() << std::endl;
     }
+    // Missions are won one after the other; the count persists next to the sessions.
+    std::filesystem::path missions_path() const { return std::filesystem::path(session_dir_) / "missions.txt"; }
+    void load_missions() {
+        std::size_t cleared = 0;
+        if (!session_dir_.empty()) {
+            std::ifstream in(missions_path());
+            if (!(in >> cleared)) cleared = 0;
+        }
+        std::vector<MenuEntry> entries;
+        campaign_size_ = 0;
+        for (const auto& mission : missions_)
+            if (!mission.training) {
+                entries.push_back({mission.name, "difficulty " + std::to_string(mission.mission.difficulty)});
+                ++campaign_size_;
+            }
+        missions_won_ = std::min(cleared, campaign_size_);
+        menu_.set_missions(std::move(entries), unlocked_ ? campaign_size_ : missions_won_);
+        if (!session_dir_.empty()) {
+            std::ifstream in(records_path());
+            int number = 0, record = 0;
+            while (in >> number >> record) records_[number] = record;
+        }
+        show_trainings();
+    }
+    // A training's best: the shortest time of a basic skill (in tenths of a second), the most taken in an event.
+    std::filesystem::path records_path() const { return std::filesystem::path(session_dir_) / "trainings.txt"; }
+    void show_trainings() {
+        std::vector<MenuEntry> entries;
+        for (const auto& mission : missions_) {
+            if (!mission.training) continue;
+            const auto found = records_.find(mission.mission.number);
+            std::string detail = "Not completed";
+            if (found != records_.end())
+                detail = mission.mission.scenario->scored
+                    ? "Record " + std::to_string(found->second) + " taken"
+                    : "Best time " + std::to_string(found->second / 10) + "." + std::to_string(found->second % 10) + " s";
+            entries.push_back({mission.name, detail});
+        }
+        menu_.set_trainings(std::move(entries));
+    }
+    void record_training_result(const MissionEntry& entry) {
+        const bool scored = entry.mission.scenario->scored;
+        if (scored ? match_.taken() == 0 : match_.winner() != 0) return;
+        const int value = scored ? match_.taken() : match_.elapsed_ticks() / 6;
+        const auto found = records_.find(entry.mission.number);
+        if (found != records_.end() && (scored ? value <= found->second : value >= found->second)) return;
+        records_[entry.mission.number] = value;
+        show_trainings();
+        if (session_dir_.empty()) return;
+        std::ofstream out(records_path());
+        for (const auto& [number, record] : records_) out << number << ' ' << record << "\n";
+    }
+    void record_mission_result() {
+        if (!mission_ || player_ || match_.phase() != Phase::finished) return;
+        const std::size_t mission = *mission_;
+        mission_.reset();
+        if (missions_[mission].training) { record_training_result(missions_[mission]); return; }
+        if (match_.winner() != 0 || mission != missions_won_) return;
+        ++missions_won_;
+        menu_.set_missions_cleared(unlocked_ ? campaign_size_ : missions_won_);
+        if (!session_dir_.empty()) std::ofstream(missions_path()) << missions_won_ << "\n";
+        std::cout << "missions cleared " << missions_won_ << "/" << campaign_size_ << std::endl;
+    }
+    // The mission a match was made from, also when it comes from a replay.
+    const MissionEntry* mission_of(const Match& match) const {
+        const auto& scenario = match.config().scenario;
+        if (!scenario) return nullptr;
+        for (const auto& entry : missions_)
+            if (entry.mission.scenario == scenario || *entry.mission.scenario == *scenario) return &entry;
+        return nullptr;
+    }
     std::filesystem::path campaign_path() const { return std::filesystem::path(session_dir_) / "campaign.txt"; }
     void load_campaign() {
         if (session_dir_.empty()) return;
@@ -1528,9 +1712,11 @@ private:
         if (result.play_replay) { play_library_replay(*result.play_replay); return; }
         if (result.quit) {
             running_ = false;
-        } else if (result.start) {
+        } else if (result.start || result.mission) {
             campaign_mission_ = result.campaign_mission;
-            config_ = *result.start;
+            mission_ = result.mission;
+            config_ = result.mission ? mission_config(missions_[*result.mission].mission, missions_[*result.mission].cavern)
+                                     : *result.start;
             match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
@@ -1928,6 +2114,9 @@ private:
     }
     Match make_match() {
         match_map_ = custom_map_;
+        if (config_.scenario)
+            for (const auto& entry : missions_)
+                if (entry.mission.scenario == config_.scenario) match_map_ = entry.cells;
         if (match_map_.empty() && given_map(config_.arena)) {
             if (game_maps()) match_map_ = land_cells(draw_land(config_), config_.arena == Arena::cavern);
             else config_.arena = Arena::rolling;
@@ -1947,6 +2136,11 @@ private:
     std::vector<std::string> replay_files_;
     bool library_playback_ = false;
     std::optional<std::size_t> campaign_mission_;
+    std::vector<MissionEntry> missions_;
+    std::optional<std::size_t> mission_;
+    std::size_t missions_won_ = 0, campaign_size_ = 0;
+    std::map<int, int> records_;  // by training number
+    bool unlocked_ = false;
     unsigned session_count_ = 0;
     Display* display_ = nullptr;
     Window window_{};
@@ -1993,6 +2187,7 @@ private:
     std::array<std::vector<FullSprite>, 3> full_crate_, full_crate_fall_;
     std::vector<FullSprite> full_barrel_, full_mine_, full_mine_on_, full_arrow_[6], full_cloud_[3], full_flag_[6];
     std::vector<FullSprite> full_blast_, full_smoke_, full_walk_[2];
+    std::vector<FullSprite> full_target_;
     std::vector<std::array<double, 4>> smoke_clouds_;  // x, y, radius, age in drawn frames (render only)
     std::vector<double> last_unit_x_;
     std::vector<int> air_since_;
@@ -2037,6 +2232,8 @@ int main(int argc, char** argv) {
         int zoom = 2;
         bool playback = false, custom_config = false, sound = true, use_local_game = true, arena_given = false;
         std::string map_path, scheme_name;
+        int mission_number = 0, training_number = 0;
+        bool unlock_missions = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--mute") sound = false;
@@ -2062,6 +2259,9 @@ int main(int argc, char** argv) {
                 custom_config = true;
             }
             else if (arg == "--scheme" && i + 1 < argc) { scheme_name = argv[++i]; custom_config = true; }
+            else if (arg == "--mission" && i + 1 < argc) mission_number = std::stoi(argv[++i]);
+            else if (arg == "--training" && i + 1 < argc) training_number = std::stoi(argv[++i]);
+            else if (arg == "--unlock-missions") unlock_missions = true;
             else if (arg == "--session-dir" && i + 1 < argc) session_dir = argv[++i];
             else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
@@ -2075,7 +2275,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game|cave] [--scheme NAME|FILE] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game|cave] [--scheme NAME|FILE] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--mission N] [--training N] [--unlock-missions] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -2171,6 +2371,15 @@ int main(int argc, char** argv) {
         if (!desktop.ready()) {
             std::cerr << "X11 display unavailable\n";
             return 1;
+        }
+        if (!resource_root.empty()) {
+            std::filesystem::path data(resource_root);
+            if (std::filesystem::is_directory(data / "DATA")) data /= "DATA";
+            desktop.set_missions(load_pc_missions(data.string()), unlock_missions);
+        }
+        if (mission_number || training_number) {
+            if (!desktop.start_mission(mission_number ? mission_number : training_number, training_number != 0))
+                throw std::invalid_argument("no such mission or training");
         }
         return desktop.run(frames);
     } catch (const std::exception& error) {
