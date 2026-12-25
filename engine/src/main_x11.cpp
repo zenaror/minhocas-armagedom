@@ -156,6 +156,19 @@ public:
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         prepare_icons(resources.icons);
+        for (const auto& [role, font] : resources.fonts) {
+            Face& f = faces_[role];
+            f.index = font.index;
+            f.line = font.line;
+            for (const auto& glyph : font.glyphs) {
+                f.glyphs.push_back(make_full(glyph.picture, 1.0, false));
+                f.drop.push_back(glyph.drop);
+            }
+        }
+        for (const char* name : {"wind_left", "wind_right"}) {
+            const auto found = resources.icons.find(name);
+            if (found != resources.icons.end()) wind_[name[5] == 'r'] = make_full(found->second, 1.0, false);
+        }
         XMapWindow(display_, window_);
     }
 
@@ -332,6 +345,47 @@ private:
         std::vector<std::uint8_t> opaque;
         bool empty() const { return pixels.empty(); }
     };
+    // The game's bitmap fonts. `top` is the top of the text line.
+    struct Face { std::array<std::uint8_t, 256> index{}; int line = 0; std::vector<FullSprite> glyphs; std::vector<int> drop; };
+    const Face* face(const std::string& role) const {
+        const auto found = faces_.find(role);
+        return found == faces_.end() ? nullptr : &found->second;
+    }
+    static int text_width(const Face& f, const std::string& message) {
+        int width = 0;
+        for (const unsigned char c : message) width += f.index[c] ? f.glyphs[f.index[c] - 1].width + 1 : f.line / 4;
+        return std::max(0, width - 1);
+    }
+    void blit(const FullSprite& picture, int left, int top) {
+        std::vector<XRectangle> moved;
+        for (const auto& group : picture.groups) {
+            moved.clear();
+            for (const auto& r : group.rects)
+                moved.push_back({static_cast<short>(left + r.x), static_cast<short>(top + r.y), r.width, r.height});
+            XSetForeground(display_, gc_, group.color);
+            XFillRectangles(display_, frame_, gc_, moved.data(), static_cast<int>(moved.size()));
+        }
+    }
+    void write(const Face& f, int left, int top, const std::string& message) {
+        for (const unsigned char c : message) {
+            const unsigned glyph = f.index[c];
+            if (!glyph) { left += f.line / 4; continue; }
+            blit(f.glyphs[glyph - 1], left, top + f.drop[glyph - 1]);
+            left += f.glyphs[glyph - 1].width + 1;
+        }
+    }
+    // A HUD line in the game's font when there is one (centred on x if asked), else outlined in the X font.
+    void label(const std::string& role, unsigned long ink, int x, int top, const std::string& message, bool centred = false) {
+        if (const Face* f = face(role)) { write(*f, centred ? x - text_width(*f, message) / 2 : x, top, message); return; }
+        outlined(ink, centred ? x - static_cast<int>(message.size()) * 3 : x, top + 12, message);
+    }
+    // A black box with a one pixel rounded border, the frame of every HUD element of the reference.
+    void framed(unsigned long border, int left, int top, int width, int height) {
+        rect(frame_, border, left + 1, top, width - 2, height);
+        rect(frame_, border, left, top + 1, width, height - 2);
+        rect(frame_, black_, left + 1, top + 1, width - 2, height - 2);
+    }
+
     unsigned long packed_pixel(const Pixel& p) const {
         const Visual* visual = DefaultVisual(display_, DefaultScreen(display_));
         return visual_channel(p.red, visual->red_mask) | visual_channel(p.green, visual->green_mask) |
@@ -841,7 +895,14 @@ private:
     }
 
     // One of the small framed boxes over a unit (reference layout: 17 px high, grey border, black fill).
-    void plate(int centre_x, int top, const std::string& message, unsigned long ink) {
+    void plate(int centre_x, int top, const std::string& message, int team) {
+        const unsigned long ink = team_colors_[team % 6];
+        if (const Face* f = face("team" + std::to_string(team % 6 + 1))) {
+            const int width = text_width(*f, message) + 8;
+            framed(grey_, centre_x - width / 2, top, width, 17);
+            write(*f, centre_x - width / 2 + 4, top, message);
+            return;
+        }
         if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         const int width = (menu_font_ ? XTextWidth(menu_font_, message.c_str(), static_cast<int>(message.size()))
                                       : static_cast<int>(message.size()) * 7) + 4;
@@ -946,8 +1007,8 @@ private:
             }
             last_unit_x_[i] = u.position.x;
             const int plates = centre - px(16);  // reference layout: name over health, just above the head
-            plate(x, plates - 34, unit_name(units, i), team_color);
-            plate(x, plates - 17, std::to_string(u.health), team_color);
+            plate(x, plates - 34, unit_name(units, i), u.team);
+            plate(x, plates - 17, std::to_string(u.health), u.team);
             if (active && acted_turn_ != match.turns_taken() && match.charge() <= 0.0 && !full_arrow_[u.team % 6].empty()) {
                 const auto& arrow = full_arrow_[u.team % 6];   // bobbing team-colour arrow over the name tag
                 const int bob = px(4.0 * std::sin(match.tick() / 8.0));
@@ -1104,10 +1165,8 @@ private:
             if (turn_key != message_key_ || match.tick() < message_tick_) { message_key_ = turn_key; message_tick_ = match.tick(); }
             if (!finished && match.tick() - message_tick_ < 180 && match.phase() == Phase::aiming) {
                 const std::string line = std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
-                if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
-                const int width = static_cast<int>(line.size()) * 9;
-                outlined(team_colors_[match.active_team() % 6], screen_width / 2 - width / 2, offset_y + 24, line);
-                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+                label("message" + std::to_string(match.active_team() % 6 + 1), team_colors_[match.active_team() % 6],
+                      screen_width / 2, offset_y + 8, line, true);
             }
         }
         if (finished) {
@@ -1129,65 +1188,70 @@ private:
             (record_path_.empty() ? (menu_enabled_ ? "R restart   Esc menu" : "R restart   Esc exit") :
              (menu_enabled_ ? "Esc save & menu" : "Esc save & exit"));
         if (debug_hud) text(palette_.muted, 16, 45, commands);
-        if (!finished && !debug_hud) {   // weapon name, small, above the turn clock
-            std::string label = weapon_name(match.weapon());
+        if (!finished && !debug_hud) {   // weapon name, beside the turn clock
+            std::string name = weapon_name(match.weapon());
             const Weapon current = match.weapon();
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
-                label += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
-            outlined(palette_.text, 70, screen_height - 30, label);
+                name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
+            label("white", palette_.text, 74, screen_height - 26, name);
         }
         if (debug_hud || match.charge() > 0.0) {  // power bar only while charging
             rect(frame_, palette_.rock, 16, 12, 160, 10);
             rect(frame_, palette_.accent, 16, 12, static_cast<int>(160 * match.charge()), 10);
         }
-        {   // Team health bars (bottom left) and wind gauge (bottom right); render only.
-            const int base = screen_height - 8;
+        {   // Team bars, clocks and wind gauge, placed as in the reference; render only.
             const int teams = match.config().teams;
             for (int t = 0; t < teams; ++t) {
                 int total = 0;
                 for (const auto& unit : match.units()) if (unit.team == t) total += std::max(0, unit.health);
                 const int full = std::max(1, match.config().units_per_team * 100);
-                const int y = base - (teams - 1 - t) * 17 - 14;
-                const int left = screen_width / 2 - 93;   // reference layout: team plates at the bottom centre
-                rect(frame_, black_, left, y, 186, 14);
-                text(team_colors_[t], left + 5, y + 11, std::to_string(t + 1) + "-UP");
-                if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 46, y + 7, 1.0);
-                rect(frame_, white_, left + 62, y + 2, 120, 10);
-                rect(frame_, black_, left + 63, y + 3, 118, 8);
-                rect(frame_, team_colors_[t], left + 63, y + 3, 118 * std::min(total, full) / full, 8);
+                const int y = screen_height - 19 - (teams - 1 - t) * 19;
+                const int left = screen_width / 2 - 41;
+                framed(grey_, left, y, 37, 16);
+                label("team" + std::to_string(t % 6 + 1), team_colors_[t], left + 18, y, std::to_string(t + 1) + "-UP", true);
+                if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 49, y + 8, 1.0);
+                framed(grey_, left + 61, y, 100, 16);
+                rect(frame_, team_colors_[t], left + 63, y + 2, 96 * std::min(total, full) / full, 12);
             }
-            if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box (bottom left)
+            if (match.config().mode != MatchMode::practice && !finished) {   // turn clock box, bottom left
                 const int seconds = (match.turn_ticks() + 59) / 60;
-                const int by = base - 28;
-                rect(frame_, red_, 8, by, 48, 30);
-                rect(frame_, black_, 10, by + 2, 44, 26);
-                if (title_font_) XSetFont(display_, gc_, title_font_->fid);
-                text(white_, seconds < 10 ? 26 : 20, by + 22, std::to_string(seconds));
-                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+                const std::string digits = std::to_string(seconds);
+                const int top = screen_height - 51;
+                framed(team_colors_[match.active_team() % 6], 10, top, 56, 42);
+                if (const Face* f = face(seconds <= 5 ? "timer_low" : "timer")) {
+                    write(*f, 38 - text_width(*f, digits) / 2, top + 6, digits);
+                } else {
+                    if (title_font_) XSetFont(display_, gc_, title_font_->fid);
+                    text(white_, seconds < 10 ? 32 : 26, top + 28, digits);
+                    if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+                }
             }
-            if (!finished) {   // match clock (mm:ss) in a small black box above the turn clock, as in the reference
+            if (!finished) {   // match clock (mm:ss) above it
                 const int total_seconds = match.tick() / 60;
                 char clock_text[16];
                 std::snprintf(clock_text, sizeof clock_text, "%02d:%02d", total_seconds / 60 % 100, total_seconds % 60);
-                const int cy = base - 46;
-                rect(frame_, black_, 10, cy, 44, 15);
-                text(white_, 14, cy + 12, clock_text);
+                framed(grey_, 15, screen_height - 73, 46, 17);
+                label("grey", white_, 38, screen_height - 73, clock_text, true);
             }
-            if (!finished) {   // wind gauge (bottom right): dark bar, red chevrons grow from the centre toward the wind
-                const int bx = screen_width - 126, by = base - 12, bw = 120, bh = 16, mid = bx + bw / 2;
-                rect(frame_, white_, bx - 1, by - 1, bw + 2, bh + 2);
-                rect(frame_, black_, bx, by, bw, bh);
-                const int chevrons = static_cast<int>(std::lround(std::abs(match.wind()) * 10.0 / 12.0));
-                const int dir = match.wind() >= 0 ? 1 : -1;
-                XSetForeground(display_, gc_, red_);
-                for (int k = 0; k < std::min(chevrons, 10); ++k) {
-                    const int x0 = mid + dir * (3 + k * 5);
-                    XPoint head[3] = {{static_cast<short>(x0 + dir * 5), static_cast<short>(by + bh / 2)},
-                                      {static_cast<short>(x0), static_cast<short>(by + 3)},
-                                      {static_cast<short>(x0), static_cast<short>(by + bh - 3)}};
-                    XFillPolygon(display_, frame_, gc_, head, 3, Convex, CoordModeOrigin);
+            if (!finished) {   // wind gauge, bottom right: one half for each direction, filled from the middle
+                const int left = screen_width - 190, top = screen_height - 20, mid = left + 90;
+                framed(white_, left, top, 181, 17);
+                rect(frame_, white_, mid, top + 1, 1, 15);
+                const int length = static_cast<int>(std::lround(std::min(12.0, std::abs(match.wind())) * 88.0 / 12.0));
+                const bool east = match.wind() >= 0;
+                if (length > 0) {
+                    const int x0 = east ? mid + 2 : mid - 1 - length;
+                    const FullSprite& arrows = wind_[east];
+                    if (!arrows.groups.empty()) {   // the game's arrow strip, sliding with the wind
+                        XRectangle clip{static_cast<short>(x0), static_cast<short>(top + 2), static_cast<unsigned short>(length), 13};
+                        XSetClipRectangles(display_, gc_, 0, 0, &clip, 1, Unsorted);
+                        const int slide = static_cast<int>(match.tick() / 4 % 8);
+                        blit(arrows, x0 - 8 + (east ? slide : 7 - slide), top + 2);
+                        XSetClipMask(display_, gc_, None);
+                    } else {
+                        rect(frame_, red_, x0, top + 2, length, 13);
+                    }
                 }
-                rect(frame_, white_, mid, by, 1, bh);
             }
         }
         if (!finished && match.config().mode != MatchMode::practice) {   // turn announcement: "N-UP" plate for the first seconds of a turn
@@ -1196,13 +1260,17 @@ private:
             announce_unit_ = match.active_unit();
             if (match.tick() < announce_until_ && !match.is_ai_turn()) {
                 const int team = match.active_team();
-                const std::string label = std::to_string(team + 1) + "-UP";
+                const std::string name = std::to_string(team + 1) + "-UP";
                 const int w = 150, x = screen_width / 2 - w / 2, y = offset_y + 40;
                 rect(frame_, white_, x - 2, y - 2, w + 4, 28);
                 rect(frame_, black_, x, y, w, 24);
-                if (title_font_) XSetFont(display_, gc_, title_font_->fid);
-                text(team_colors_[team], x + 54, y + 18, label);
-                if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+                if (const Face* f = face("message" + std::to_string(team % 6 + 1))) {
+                    write(*f, screen_width / 2 - text_width(*f, name) / 2, y, name);
+                } else {
+                    if (title_font_) XSetFont(display_, gc_, title_font_->fid);
+                    text(team_colors_[team], x + 54, y + 18, name);
+                    if (default_font_) XSetFont(display_, gc_, default_font_->fid);
+                }
             }
         }
         if (arsenal_open_ && !finished) draw_arsenal(match);
@@ -1593,23 +1661,30 @@ private:
         for (std::size_t r = 0; r < rows.size(); ++r) {
             const int y = top + static_cast<int>(r) * panel_cell;
             for (int c = 0; c <= panel_columns; ++c) rect(frame_, black_, left + c * panel_cell, y, panel_cell - 1, panel_cell - 1);
-            if (rows[r].first != panel_utility) text(grey_, left + 3, y + 12, "F" + std::to_string(rows[r].first));
+            if (rows[r].first != panel_utility) label("small_grey", grey_, left + 3, y + 3, "F" + std::to_string(rows[r].first));
             for (std::size_t c = 0; c < rows[r].second.size(); ++c) {
                 const int slot = rows[r].second[c], x = left + static_cast<int>(c + 1) * panel_cell;
                 const auto weapon = selectable_weapon(match.config().rules_version, slot);
                 const auto& icon = full_icon_[static_cast<int>(weapon)];
                 if (!icon.empty()) draw_full(icon.front(), x + panel_cell / 2, y + panel_cell / 2, 1.0);
                 else text(white_, x + 3, y + 18, std::string(weapon_name(weapon)).substr(0, 3));
-                if (slot == arsenal_sel_) {
-                    XSetForeground(display_, gc_, slot == weapon_slot(match.weapon()) ? white_ : palette_.accent);
-                    XDrawRectangle(display_, frame_, gc_, x, y, panel_cell - 2, panel_cell - 2);
-                }
             }
         }
+        for (std::size_t r = 0; r <= rows.size(); ++r)   // grid over the pictures, which are a little larger than a cell
+            rect(frame_, grey_, left - 1, top + static_cast<int>(r) * panel_cell - 1, width + 1, 1);
+        for (int c = 0; c <= panel_columns + 1; ++c)
+            rect(frame_, grey_, left + c * panel_cell - 1, top - 1, 1, height - panel_cell + 1);
+        for (std::size_t r = 0; r < rows.size(); ++r)
+            for (std::size_t c = 0; c < rows[r].second.size(); ++c)
+                if (rows[r].second[c] == arsenal_sel_) {
+                    XSetForeground(display_, gc_, arsenal_sel_ == weapon_slot(match.weapon()) ? white_ : palette_.accent);
+                    XDrawRectangle(display_, frame_, gc_, left + static_cast<int>(c + 1) * panel_cell, top + static_cast<int>(r) * panel_cell,
+                                   panel_cell - 2, panel_cell - 2);
+                }
         const int y = top + static_cast<int>(rows.size()) * panel_cell;
         rect(frame_, black_, left, y, width - 1, panel_cell - 1);
         const std::string name = weapon_name(selectable_weapon(match.config().rules_version, arsenal_sel_));
-        text(white_, left + width / 2 - static_cast<int>(name.size()) * 3, y + 18, name);
+        label("small", white_, left + width / 2, y + 9, name, true);
     }
 
     void arsenal_click(int x, int y) {
@@ -1711,6 +1786,8 @@ private:
     Texture added_;
     unsigned long rim_colour_ = 0, water_fill_ = 0;
     std::vector<FullSprite> full_water_, full_debris_;
+    std::map<std::string, Face> faces_;
+    FullSprite wind_[2];  // left, right
     Texture soil_;
     std::vector<std::uint8_t> fine_;                // terrain at picture resolution
     XImage* scene_image_ = nullptr;

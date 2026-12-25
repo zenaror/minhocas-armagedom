@@ -69,6 +69,15 @@ struct ResourceManifest {
     std::string gfx_blast_bank;      // explosion animation
     std::vector<std::string> level_themes;  // `level.theme`, repeatable: `Level.dir` containers; a match picks one by seed
     std::string level_water;                // `level.water`: a `Water.dir` container
+    std::map<std::string, std::string> gfx_fonts;  // `gfx.font.<role>`: font name in the sprite container
+};
+
+// A bitmap font of the game (`.fnt`): proportional glyphs, each with its own drop below the top of the line.
+struct Font {
+    int line = 0;                              // line height
+    std::array<std::uint8_t, 256> index{};     // character code -> glyph number from 1, 0 = none
+    struct Glyph { Image picture; int drop = 0; };
+    std::vector<Glyph> glyphs;
 };
 
 // The scenery of one level container of the game.
@@ -102,6 +111,7 @@ struct ResourcePack {
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
     std::vector<Theme> themes;
+    std::map<std::string, Font> fonts;  // by role
     std::vector<Image> water_frames;  // one wave strip, animated
     Pixel water_fill{};               // the colour below the waves
 };

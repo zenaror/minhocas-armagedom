@@ -108,6 +108,27 @@ gfx.mine_on_bank=mineon.spr
 gfx.arrow_bank=arrowdnr.spr
 gfx.crosshair_bank=crshairr.spr
 gfx.cloud_bank=clouds.spr
+# HUD fonts and the wind arrows.
+gfx.font.team1=stdred1.fnt
+gfx.font.team2=stdblu1.fnt
+gfx.font.team3=stdgrn1.fnt
+gfx.font.team4=stdyel1.fnt
+gfx.font.team5=stdppl1.fnt
+gfx.font.team6=stdcyn1.fnt
+gfx.font.message1=medred1.fnt
+gfx.font.message2=medblu1.fnt
+gfx.font.message3=medgrn1.fnt
+gfx.font.message4=medyel1.fnt
+gfx.font.message5=medppl1.fnt
+gfx.font.message6=medcyn1.fnt
+gfx.font.white=stdwht1.fnt
+gfx.font.grey=stdwht2.fnt
+gfx.font.small=smlwht1.fnt
+gfx.font.small_grey=smlwht2.fnt
+gfx.font.timer=lnumwht1.fnt
+gfx.font.timer_low=lnumred1.fnt
+gfx.icon.wind_left=windl.img
+gfx.icon.wind_right=windr.img
 # Scenery: one of these level themes per match (by seed), and the water.
 level.theme=DATA/Level/Art/Level.dir
 level.theme=DATA/Level/Cheese/Level.dir

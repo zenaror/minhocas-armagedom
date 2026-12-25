@@ -281,6 +281,48 @@ Image decode_container_picture(const Bytes& bytes, const std::string& name) {
     return decode_packed_picture(stream);
 }
 
+// A font stored under `name`: palette, 256 character codes, then line height, glyph count and one
+// {x, y, width, height, offset} record per glyph, followed by the glyphs' palette indexes.
+Font decode_container_font(const Bytes& bytes, const std::string& name) {
+    const std::size_t table = sprite_table(bytes);
+    const auto [start, size] = directory_entry(bytes, table, name);
+    const auto bad = [&] { throw std::runtime_error("unrecognised font: " + name); };
+    if (start >= table || size > table - start || size < 12 || !bytes.equals(start, "FNT\x1a")) bad();
+    const unsigned colors = bytes.little(start + 10, 2);
+    if (!colors || colors > 255) bad();
+    const std::size_t map = 12 + static_cast<std::size_t>(colors) * 3;
+    if (map + 260 > size) bad();
+    Font font;
+    font.line = static_cast<int>(bytes.little(start + map + 256, 2));
+    const unsigned count = bytes.little(start + map + 258, 2);
+    const std::size_t records = map + 260, data = records + 12u * count;
+    if (!count || count > 255 || data > size || font.line < 1 || font.line > 64) bad();
+    for (unsigned code = 0; code < 256; ++code) {
+        const unsigned glyph = bytes.one(start + map + code);
+        font.index[code] = static_cast<std::uint8_t>(glyph <= count ? glyph : 0);
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        const std::size_t record = start + records + 12 * i;
+        const unsigned drop = bytes.little(record + 2, 2), width = bytes.little(record + 4, 2),
+                       height = bytes.little(record + 6, 2), offset = bytes.little(record + 8, 4);
+        if (width > 64 || height > 64 || drop > 64 || offset > size - data || width * height > size - data - offset) bad();
+        Font::Glyph glyph;
+        glyph.drop = static_cast<int>(drop);
+        glyph.picture.width = width;
+        glyph.picture.height = height;
+        glyph.picture.pixels.assign(static_cast<std::size_t>(width) * height, Pixel{0, 0, 0, 0});
+        for (unsigned p = 0; p < width * height; ++p) {
+            const unsigned colour = bytes.one(start + data + offset + p);
+            if (!colour) continue;
+            if (colour > colors) bad();
+            const std::size_t at = start + 12 + (colour - 1) * 3;
+            glyph.picture.pixels[p] = {bytes.one(at), bytes.one(at + 1), bytes.one(at + 2), 255};
+        }
+        font.glyphs.push_back(std::move(glyph));
+    }
+    return font;
+}
+
 // `bank` is a file-order number or a directory name; `next` selects the banks that follow it.
 std::vector<Image> decode_sprites(const Bytes& bytes, const std::string& bank, unsigned next) {
     const std::size_t table = sprite_table(bytes);
@@ -493,6 +535,15 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             manifest.level_themes.push_back(value);
             continue;
         }
+        if (key.rfind("gfx.font.", 0) == 0) {
+            const auto role = key.substr(9);
+            if (role.empty() || role.size() > 32 || role.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
+                manifest.gfx_fonts.count(role) || value.empty() || value.size() > 32 ||
+                value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.") != std::string::npos)
+                throw std::runtime_error("invalid or duplicate font entry");
+            manifest.gfx_fonts[role] = value;
+            continue;
+        }
         if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
             const auto name = key.substr(10);
             if ((name != "step" && name != "tick" && name != "select") || manifest.cue_sounds.count(name) ||
@@ -667,6 +718,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         for (const auto& [weapon, bank] : manifest.gfx_shots) load(bank, pack.shot_frames[weapon]);
         for (const auto& [weapon, bank] : manifest.gfx_holds) load(bank, pack.hold_frames[weapon]);
         for (const auto& [weapon, name] : manifest.gfx_icons) pack.icons[weapon] = decode_container_picture(gfx, name);
+        for (const auto& [role, name] : manifest.gfx_fonts) pack.fonts[role] = decode_container_font(gfx, name);
     }
     if (!manifest.soil.empty()) {
         auto file = open(manifest.soil);
