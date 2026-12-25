@@ -76,8 +76,13 @@ public:
             ++external_sounds_;
         }
         for (auto& [name, samples] : resources.cue_sounds) {
+            const int ticks = static_cast<int>(samples.size() / audio_frames_per_tick) + 1;
             const int id = audio_.add_cue(std::move(samples));
-            (name == "step" ? cue_step_ : name == "tick" ? cue_tick_ : name == "select" ? cue_select_ : cue_splash_) = id;
+            if (name == "step") cue_step_ = id;
+            else if (name == "tick") cue_tick_ = id;
+            else if (name == "select") cue_select_ = id;
+            else if (name == "splash") cue_splash_ = id;
+            else cues_[name] = {id, ticks};
             ++external_sounds_;
         }
         for (auto& [key, samples] : resources.weapon_sounds) {   // `<event>.<weapon>`: sounds that belong to one weapon
@@ -1065,6 +1070,26 @@ private:
             cue_step_tick_ = match.tick();
         }
         cue_last_x_ = x;
+        const auto cue = [&](const char* name, double at) {
+            const auto found = cues_.find(name);
+            if (found != cues_.end()) audio_.play_cue(found->second.first, static_cast<int>(at));
+            return found == cues_.end() ? 0 : found->second.second;
+        };
+        if (match.tick() < tool_sound_until_ - 600) tool_sound_until_ = 0;  // a new match
+        if ((match.jetting() && !units[active].grounded) || match.digging()) {   // a tool's noise repeats while it works
+            if (match.tick() >= tool_sound_until_) {
+                const int length = cue(match.jetting() ? "jet" : (match.digging_with() == Weapon::drill ? "drill" : "torch"), x);
+                tool_sound_until_ = match.tick() + std::max(1, length - 1);
+            }
+        }
+        if (match.last_pickup().tick == match.tick() && match.tick()) cue("collect", match.last_pickup().position.x);
+        if (match.sudden_death() && !heard_sudden_) cue("sudden", x);
+        heard_sudden_ = match.sudden_death();
+        int falling = 0;
+        for (const auto& crate : match.crates()) falling += !match.terrain().solid(static_cast<int>(crate.position.x),
+                                                                                static_cast<int>(crate.position.y) + 7);
+        if (falling < crates_falling_ && !match.crates().empty()) cue("crate", match.crates().back().position.x);
+        crates_falling_ = falling;
         play_speech(match);
         const int second = (match.turn_ticks() + 59) / 60;
         if (cue_tick_ >= 0 && match.config().mode != MatchMode::practice && match.phase() == Phase::aiming && second <= 5 &&
@@ -2389,6 +2414,9 @@ private:
     std::array<unsigned long, 6> team_colors_{};
     long message_key_ = -1;
     long sudden_key_ = -1;  // the turn that announces sudden death
+    std::map<std::string, std::pair<int, int>> cues_;  // other cues by name: id and ticks long
+    int tool_sound_until_ = 0, crates_falling_ = 0;
+    bool heard_sudden_ = false;
     int cue_step_ = -1, cue_tick_ = -1, cue_select_ = -1, cue_splash_ = -1, cue_step_tick_ = 0, cue_last_second_ = 99;
     std::size_t cue_unit_ = static_cast<std::size_t>(-1);
     int cue_team_ = -1;
