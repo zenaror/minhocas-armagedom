@@ -136,6 +136,10 @@ std::vector<MissionEntry> load_pc_missions(const std::string& root) {
             if (!training) {
                 entry.name = text("MISSION_NAME_" + std::to_string(entry.mission.title), "Mission " + std::to_string(file + 1));
                 entry.briefing = text("MISSION_DETAIL_" + std::to_string(entry.mission.title), "");
+                entry.success = text("MISSIONSUCCESS_MESSAGE_" + std::to_string(entry.mission.title), "");
+                for (const auto& [turn, index] : entry.mission.story)
+                    if (const std::string line = text("EVENTTEXT_" + std::to_string(index), ""); !line.empty())
+                        entry.story.emplace_back(turn, line);
             } else if (file <= 9) {
                 entry.name = text("TRAINING_TEXT" + std::to_string(file), "Training " + std::to_string(file));
                 entry.briefing = "Destroy every target before the time runs out.";

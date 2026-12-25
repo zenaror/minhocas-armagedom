@@ -1612,10 +1612,21 @@ private:
                 label("message" + std::to_string(match.active_team() % 6 + 1), team_colors_[match.active_team() % 6],
                       screen_width / 2, offset_y + 8, line, true);
             }
+            // A mission's own messages, when their turn comes.
+            if (const MissionEntry* mission = mission_of(match); mission && !finished && match.tick() - message_tick_ < 360) {
+                int y = offset_y + 34;
+                for (const auto& [turn, text_line] : mission->story)
+                    if (turn == match.turns_taken() && y < offset_y + 110) {
+                        label("white", palette_.text, screen_width / 2, y, text_line, true);
+                        y += 18;
+                    }
+            }
         }
         if (finished) {
             status = match.winner() < 0 ? "Draw" : "Team " + std::to_string(match.winner() + 1) + " wins";
             if (match.config().scenario) status = match.winner() == 0 ? "Mission successful!" : "Mission failed";
+            if (const MissionEntry* mission = mission_of(match); mission && match.winner() == 0 && !mission->success.empty())
+                label("white", palette_.text, screen_width / 2, offset_y + 34, mission->success, true);
             if (const auto& scenario = match.config().scenario; scenario && scenario->time_limit) {
                 const int tenths = match.elapsed_ticks() / 6;
                 if (scenario->scored) status = "Time up: " + std::to_string(match.taken()) + " taken";

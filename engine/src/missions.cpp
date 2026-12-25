@@ -263,7 +263,9 @@ Mission parse_mission(std::string_view text) {
         case 7: strike(ScenarioKind::flood, rise > 0 ? rise : 20); break;
         case 13: place("mine", ScenarioKind::mine); break;
         case 14: place("drum", ScenarioKind::barrel); break;
-        case 10: break;  // a message of the story
+        case 10:
+            if (result.story.size() < 128) result.story.emplace_back(number(event, "turn"), number(event, "text_string_index"));
+            break;
         default: result.ignored_events.push_back(type); break;
         }
     }

@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace artillery {
@@ -22,6 +23,7 @@ struct Mission {
     Scheme scheme;
     std::shared_ptr<const Scenario> scenario;
     std::vector<int> ignored_events;  // event types of the file that this engine does not reproduce
+    std::vector<std::pair<int, int>> story;  // messages of the story: turn and index of the game's EVENTTEXT string
 };
 
 // Throws std::runtime_error when the text is not a playable mission.

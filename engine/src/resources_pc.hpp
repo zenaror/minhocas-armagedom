@@ -16,6 +16,8 @@ struct MissionEntry {
     bool cavern = false;
     std::string land_file;            // its picture, decoded when needed
     std::string name, briefing;
+    std::string success;                              // what the game says when it is won
+    std::vector<std::pair<int, std::string>> story;   // messages by turn
     bool training = false;
     std::vector<std::string> team_names;               // by scenario team
     std::vector<std::vector<std::string>> unit_names;  // by scenario team and unit
