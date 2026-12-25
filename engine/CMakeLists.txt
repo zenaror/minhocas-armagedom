@@ -39,6 +39,7 @@ if(ARTILLERY_BUILD_PC)
     target_link_libraries(artillery_replay PRIVATE artillery_pc_files)
     target_compile_options(artillery_replay PRIVATE -Wall -Wextra -Wpedantic)
     add_executable(artillery_pc src/main_x11.cpp src/audio_pc.cpp)
+    target_link_libraries(artillery_pc PRIVATE ${CMAKE_DL_LIBS})  # the sound server is loaded at run time
     if(ARTILLERY_PC_AUDIO)
         find_package(SDL3 CONFIG QUIET)
         if(TARGET SDL3::SDL3)

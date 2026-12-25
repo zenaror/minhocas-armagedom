@@ -5,14 +5,107 @@
 #include <condition_variable>
 #include <iostream>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
 #include <SDL3/SDL.h>
 #endif
+#ifdef __linux__
+#include <dlfcn.h>
+#endif
 
 namespace artillery {
+
+#ifdef __linux__
+// Playback through PulseAudio's "simple" interface (also served by PipeWire), loaded at run time and
+// declared here: an SDL built without the development packages of the sound servers has no real output,
+// and this needs none of them.
+class PulseOutput {
+public:
+    static std::unique_ptr<PulseOutput> open() {
+        std::unique_ptr<PulseOutput> out(new PulseOutput);
+        out->library_ = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+        if (!out->library_) return nullptr;
+        const auto create = reinterpret_cast<New>(dlsym(out->library_, "pa_simple_new"));
+        out->write_ = reinterpret_cast<Write>(dlsym(out->library_, "pa_simple_write"));
+        out->free_ = reinterpret_cast<Free>(dlsym(out->library_, "pa_simple_free"));
+        if (!create || !out->write_ || !out->free_) return nullptr;
+        constexpr int signed16_little = 3, playback = 1;
+        constexpr auto standard = static_cast<std::uint32_t>(-1);
+        const Spec spec{signed16_little, audio_sample_rate, 2};
+        const Buffer buffer{standard, 4 * block_bytes, 2 * block_bytes, standard, standard};
+        out->server_ = create(nullptr, "Artillery Lab", playback, nullptr, "game", &spec, nullptr, &buffer, nullptr);
+        if (!out->server_) return nullptr;
+        out->worker_ = std::thread([raw = out.get()] { raw->run(); });
+        return out;
+    }
+    ~PulseOutput() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_all();
+        if (worker_.joinable()) worker_.join();
+        if (server_) free_(server_);
+        if (library_) dlclose(library_);
+    }
+    // One tick of stereo sound; false when the queue is full or the server stopped taking data.
+    bool push(const std::int16_t* samples) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (failed_ || queued_ == queue_blocks) return false;
+            std::copy(samples, samples + block_samples, queue_[(first_ + queued_) % queue_blocks].begin());
+            ++queued_;
+        }
+        wake_.notify_one();
+        return true;
+    }
+    void clear() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        queued_ = 0;
+    }
+
+private:
+    struct Spec { int format; std::uint32_t rate; std::uint8_t channels; };
+    struct Buffer { std::uint32_t maxlength, tlength, prebuf, minreq, fragsize; };
+    using New = void* (*)(const char*, const char*, int, const char*, const char*, const Spec*, const void*, const Buffer*, int*);
+    using Write = int (*)(void*, const void*, std::size_t, int*);
+    using Free = void (*)(void*);
+    static constexpr std::size_t block_samples = audio_frames_per_tick * 2, queue_blocks = 4;
+    static constexpr std::uint32_t block_bytes = block_samples * sizeof(std::int16_t);
+    PulseOutput() = default;
+    void run() {
+        std::array<std::int16_t, block_samples> block;
+        for (;;) {
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait(lock, [this] { return stop_ || queued_ > 0; });
+                if (stop_) return;
+                block = queue_[first_];
+                first_ = (first_ + 1) % queue_blocks;
+                --queued_;
+            }
+            if (write_(server_, block.data(), block_bytes, nullptr) < 0) {  // blocks while the server is full
+                std::lock_guard<std::mutex> lock(mutex_);
+                failed_ = true;
+                return;
+            }
+        }
+    }
+    void* library_ = nullptr;
+    void* server_ = nullptr;
+    Write write_ = nullptr;
+    Free free_ = nullptr;
+    std::array<std::array<std::int16_t, block_samples>, queue_blocks> queue_{};
+    std::size_t first_ = 0, queued_ = 0;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool stop_ = false, failed_ = false;
+    std::thread worker_;
+};
+#endif
 
 // One second of prefetched 48 kHz stereo music. The worker owns the file reads;
 // render() never blocks: on an underrun it plays silence and counts it.
@@ -82,6 +175,9 @@ private:
 };
 
 struct PcAudio::Device {
+#ifdef __linux__
+    std::unique_ptr<PulseOutput> pulse;
+#endif
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
     SDL_AudioStream* stream = nullptr;
     bool initialized = false;
@@ -94,8 +190,9 @@ struct PcAudio::Device {
 
 PcAudio::PcAudio(bool requested) {
     if (!requested) return;
-#ifdef ARTILLERY_HAVE_SDL3_AUDIO
     auto device = std::make_unique<Device>();
+    std::string reason = "build with SDL3 for PC playback";
+#ifdef ARTILLERY_HAVE_SDL3_AUDIO
     // The program's window is not SDL's, so SDL must not take over Ctrl+C and termination: nobody reads its events.
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     device->initialized = SDL_InitSubSystem(SDL_INIT_AUDIO);
@@ -110,10 +207,21 @@ PcAudio::PcAudio(bool requested) {
             return;
         }
     }
-    std::cerr << "Audio unavailable: " << SDL_GetError() << '\n';
-#else
-    std::cerr << "Audio unavailable: build with SDL3 for PC playback\n";
+    reason = SDL_GetError();
+    // A driver asked for by name (tests use "disk" and "dummy") is not replaced by another output.
+    if (SDL_getenv("SDL_AUDIO_DRIVER")) {
+        std::cerr << "Audio unavailable: " << reason << '\n';
+        return;
+    }
 #endif
+#ifdef __linux__
+    device->pulse = PulseOutput::open();
+    if (device->pulse) {
+        device_ = std::move(device);
+        return;
+    }
+#endif
+    std::cerr << "Audio unavailable: " << reason << '\n';
 }
 
 PcAudio::~PcAudio() = default;
@@ -139,10 +247,16 @@ void PcAudio::replace_effect(EventKind kind, std::vector<std::int16_t> samples) 
 }
 
 void PcAudio::tick(const std::vector<Event>& events) {
-#ifdef ARTILLERY_HAVE_SDL3_AUDIO
     if (!device_) return;
     mixer_.consume(events);
     mixer_.render(pcm_.data(), audio_frames_per_tick);
+#ifdef __linux__
+    if (device_->pulse) {
+        ++(device_->pulse->push(pcm_.data()) ? blocks_ : drops_);
+        return;
+    }
+#endif
+#ifdef ARTILLERY_HAVE_SDL3_AUDIO
     // Never block simulation on a full device queue. Keep a bounded latency
     // budget and count missed submissions rather than retaining stale audio.
     const auto queued = SDL_GetAudioStreamQueued(device_->stream);
@@ -152,13 +266,17 @@ void PcAudio::tick(const std::vector<Event>& events) {
     } else {
         ++blocks_;
     }
-#else
-    (void)events;
 #endif
 }
 
 void PcAudio::reset() {
     mixer_.reset();
+#ifdef __linux__
+    if (device_ && device_->pulse) {
+        device_->pulse->clear();
+        return;
+    }
+#endif
 #ifdef ARTILLERY_HAVE_SDL3_AUDIO
     if (device_) SDL_ClearAudioStream(device_->stream);
 #endif

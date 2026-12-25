@@ -137,7 +137,10 @@ Os eventos da simulação acionam efeitos sonoros procedurais próprios. O mixer
 calcula o banco mono durante a inicialização, depois combina até 16 vozes em
 blocos estéreo de 48 kHz com saída limitada suavemente. No PC, se o CMake
 encontrar SDL3, a aplicação toca os blocos por uma fila limitada; use
-`--mute` para desativar. Um build sem SDL3 mantém simulação, replay e mixer.
+`--mute` para desativar. Um SDL compilado sem os pacotes de desenvolvimento do
+PipeWire, PulseAudio ou ALSA não tem saída real; nesse caso, no Linux, a
+aplicação toca pelo PulseAudio (atendido também pelo PipeWire), carregado em
+tempo de execução. Um build sem SDL3 mantém simulação, replay e mixer.
 Para conferir a saída PCM de um replay fora da janela:
 
 ```sh
