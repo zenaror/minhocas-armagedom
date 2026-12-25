@@ -1601,10 +1601,13 @@ void Match::update_ai_sliced() {
         const int index = ai_cursor_++;
         const int w = index / per_weapon, r = index % per_weapon;
         const int facing = r / 144 ? 1 : -1;
-        const int angle = 10 + 5 * ((r % 144) / 9);
+        // Rules 55: also level and downward shots, for enemies below.
+        const int angle = schemed() ? std::min(85, -40 + 9 * ((r % 144) / 9)) : 10 + 5 * ((r % 144) / 9);
         const double power = (r % 9 + 2) / 10.0;
         const Weapon weapon = candidates[w];
         if (!available(weapon)) continue;
+        // Rules 55: measured over whole matches, these three almost never landed where the search expected.
+        if (schemed() && (weapon == Weapon::longbow || weapon == Weapon::burst || weapon == Weapon::molotov)) continue;
         const auto spec = weapon_spec(weapon);
         const Vec2 impact = weapon == Weapon::charge || weapon == Weapon::cluster
                                 ? predicted_rest(unit, angle, facing, power, weapon)
