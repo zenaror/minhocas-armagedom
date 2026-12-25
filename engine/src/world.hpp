@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <memory>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -209,6 +210,8 @@ public:
     void step(const Input& input = {});
     const Config& config() const { return config_; }
     const Terrain& terrain() const { return terrain_; }
+    // The map as the match started (presentation only: textures are laid on it once). Shared between copies.
+    const std::shared_ptr<const std::vector<std::uint8_t>>& initial_cells() const { return initial_cells_; }
     const std::vector<Unit>& units() const { return units_; }
     const std::vector<Shot>& projectiles() const { return projectiles_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
@@ -263,6 +266,7 @@ private:
 
     Config config_;
     Terrain terrain_;
+    std::shared_ptr<const std::vector<std::uint8_t>> initial_cells_;
     std::vector<Unit> units_;
     std::vector<std::size_t> next_unit_;
     std::size_t active_ = 0;

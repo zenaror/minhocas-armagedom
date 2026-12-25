@@ -232,15 +232,15 @@ The default manifest is `tools/gog-manifest.default.txt` (override with `ARTILLE
 explicitly). `ARTILLERY_GAME_DIR` is also looked up in `~/GOG Games/Worms Armageddon`. `--no-resources` plays with the engine's own
 placeholder art and sounds, which is what the tests use. A game folder that cannot be read only prints a warning.
 
-`image.level_back=DATA/Level/<theme>/Level.dir` loads the play-field backdrop from your own level container: the first sprite bank
-is a raw 8-bit layer of distant objects (palette index 0 transparent), drawn over a sky gradient. The container's own gradient
-bank is not decoded yet, so the sky colours are an approximation.
+`level.theme=DATA/Level/<theme>/Level.dir` (repeatable, up to 32; a match picks one by its seed) takes the scenery from the game's
+level containers: `gradient.img` as the sky, `back.spr` on the horizon, `debris.spr` drifting in the air, `text.img` as the
+land texture and `grass.img` as its edges. The edges are laid the way the reference lays them over a new map (the first 64
+columns over every top, the next 64 under every bottom, each at most half way into the run of land) and holes get its 5 pixel
+rim in the colour of column 128. `level.water=DATA/Water/<colour>/Water.dir` draws the animated waves and their fill colour.
+All of this is presentation only; collision follows the simulation's own terrain.
 
 Map objects: `gfx.barrel_bank` (`oildrum1.spr`), `gfx.mine_bank` (`mineoff.spr`) and `gfx.mine_on_bank` (`mineon.spr`) replace
 the engine's own drawings of barrels and mines.
-
-`image.level_grass=DATA/Level/<theme>/Level.dir` reads the container's `grass.img` and tiles its top strip (64 x 8) along the exposed
-top of the terrain, in place of the engine's own thin edge line.
 
 `gfx.arrow_bank` is the first of six consecutive banks (one per team colour, `arrowdnr.spr` onwards) holding the bobbing arrow
 drawn over the active unit until it starts acting.

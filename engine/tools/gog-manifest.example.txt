@@ -18,8 +18,9 @@ music.ingame=DATA/Streams/ingame-01-generic.wav
 # Projectiles by weapon name (lower case, spaces as _): bank numbers 47 missile, 49 grenade, 52 mortar, 53 cluster
 # gfx.shot.mortar=52
 # gfx.shot.cluster_bomb=53
-# Terrain texture tiled over soil (any DATA/Level/<theme>/SOIL.IMG):
-# image.soil=DATA/Level/Art/SOIL.IMG
+# Scenery from a level theme (repeatable; see the default manifest) and water:
+# level.theme=DATA/Level/Art/Level.dir
+# level.water=DATA/Water/Blue/Water.dir
 # Weapon held while aiming (frames follow the aim angle): bank 672 is the bazooka pose
 # gfx.hold.shell=672
 # Smoke puffs over explosions (bank 760 = smklt50 in the tested install; frames are aligned by symmetry).

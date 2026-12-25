@@ -175,16 +175,18 @@ LzOut lz_stream(const Bytes& bytes, std::size_t pos, std::size_t limit) {
 // Every frame is returned on the full width x height canvas, so the canvas centre is the object's position.
 std::vector<Image> decode_sprites_at(const Bytes& bytes, std::size_t start, std::size_t limit) {
     const auto bad = [] { throw std::runtime_error("unrecognised sprite bank layout"); };
-    if (!(bytes.one(start + 9) & 0x40u)) bad();
+    const bool packed_bank = bytes.one(start + 9) & 0x40u;  // otherwise no block table: pixels follow the frames
     const unsigned colors = bytes.little(start + 10, 2);
     if (colors > 255) bad();
     std::array<Pixel, 256> palette{};
     for (unsigned i = 0; i < colors; ++i)
         palette[i + 1] = {bytes.one(start + 12 + i * 3), bytes.one(start + 13 + i * 3), bytes.one(start + 14 + i * 3), 255};
     std::size_t at = 12 + static_cast<std::size_t>(colors) * 3;  // relative to the bank
-    const unsigned blocks = bytes.little(start + at, 2);
-    if (!blocks || blocks > 64) bad();
-    at = (at + 2 + 3) & ~static_cast<std::size_t>(3);
+    const unsigned blocks = packed_bank ? bytes.little(start + at, 2) : 0;
+    if (packed_bank) {
+        if (!blocks || blocks > 64) bad();
+        at = (at + 2 + 3) & ~static_cast<std::size_t>(3);
+    }
     const std::size_t block_table = start + at;
     at += 12u * blocks;
     const unsigned width = bytes.little(start + at + 6, 2), height = bytes.little(start + at + 8, 2),
@@ -203,6 +205,11 @@ std::vector<Image> decode_sprites_at(const Bytes& bytes, std::size_t start, std:
         block_start.push_back(data.size());
         data.insert(data.end(), stream.data.begin(), stream.data.begin() + static_cast<std::ptrdiff_t>(size));
     }
+    if (!packed_bank) {
+        if (limit - data_start > (1u << 24)) bad();
+        for (std::size_t i = data_start; i < limit; ++i) data.push_back(bytes.one(i));
+        block_start.push_back(0);
+    }
     std::vector<Image> frames;
     std::size_t total = 0;
     for (unsigned i = 0; i < count; ++i) {
@@ -211,7 +218,7 @@ std::vector<Image> decode_sprites_at(const Bytes& bytes, std::size_t start, std:
         const unsigned x0 = bytes.little(record + 4, 2), y0 = bytes.little(record + 6, 2),
                        x1 = bytes.little(record + 8, 2), y1 = bytes.little(record + 10, 2);
         const unsigned block = packed >> 24;
-        if (block >= blocks || x1 < x0 || y1 < y0 || x0 > width || y0 > height) bad();
+        if (block >= block_start.size() || x1 < x0 || y1 < y0 || x0 > width || y0 > height) bad();
         const std::size_t first = block_start[block] + (packed & 0xffffffu);
         const std::size_t box = static_cast<std::size_t>(x1 - x0) * (y1 - y0);
         total += static_cast<std::size_t>(width) * height;
@@ -481,6 +488,11 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             manifest.gfx_icons[name] = value;
             continue;
         }
+        if (key == "level.theme") {
+            if (value.empty() || manifest.level_themes.size() >= 32) throw std::runtime_error("invalid level theme entry");
+            manifest.level_themes.push_back(value);
+            continue;
+        }
         if (key.rfind("sound.cue.", 0) == 0) {   // front-end cues: step, tick, select
             const auto name = key.substr(10);
             if ((name != "step" && name != "tick" && name != "select") || manifest.cue_sounds.count(name) ||
@@ -532,8 +544,7 @@ ResourceManifest read_resource_manifest(std::istream& input) {
         else if (key == "music.ingame") destination = &manifest.music;
         else if (key == "image.sprites") destination = &manifest.sprites;
         else if (key == "image.soil") destination = &manifest.soil;
-        else if (key == "image.level_back") destination = &manifest.level_back;
-        else if (key == "image.level_grass") destination = &manifest.level_grass;
+        else if (key == "level.water") destination = &manifest.level_water;
         else if (key.size() == 11 && key.compare(0, 10, "image.flag") == 0 && key[10] >= '1' && key[10] <= '6')
             destination = &manifest.flags[key[10] - '1'];
         else if (key == "gfx.dir") destination = &manifest.gfx_dir;
@@ -569,70 +580,6 @@ void write_bitmap(std::ostream& output, const Image& image) {
 // The level container's first sprite bank is the distant-objects layer: raw (uncompressed) 8-bit rows, palette index 0
 // transparent, the picture width in the frame table. It is composed over a sky gradient into one play-field backdrop
 // (the container's own gradient bank is not decoded yet, so the sky colours are an approximation).
-Image decode_level_backdrop(std::istream& input) {
-    Bytes bytes(input);
-    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a level container");
-    const std::size_t table = bytes.little(8, 4);
-    if (table > bytes.size()) throw std::runtime_error("invalid level container");
-    std::size_t start = 0;
-    bool have = false;
-    for (std::size_t pos = 12; pos + 4 <= table; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) { start = pos; have = true; break; }
-    if (!have) throw std::runtime_error("level backdrop not found");
-    std::size_t limit = table;
-    for (std::size_t pos = start + 4; pos + 4 <= table; ++pos)
-        if (bytes.equals(pos, "SPR\x1a")) { limit = pos; break; }
-    const unsigned colors = bytes.little(start + 10, 2);
-    const std::size_t base = start + 12 + static_cast<std::size_t>(colors) * 3;
-    const unsigned width = bytes.little(base + 6, 2);
-    constexpr std::size_t lead = 24;
-    if (!width || width > 1024 || base + lead >= limit) throw std::runtime_error("unsupported level backdrop");
-    const unsigned height = static_cast<unsigned>((limit - base - lead) / width);
-    if (!height || height > 1024) throw std::runtime_error("unsupported level backdrop");
-    constexpr unsigned out_w = 960, out_h = 540;
-    Image image;
-    image.width = out_w;
-    image.height = out_h;
-    image.pixels.resize(static_cast<std::size_t>(out_w) * out_h);
-    for (unsigned y = 0; y < out_h; ++y) {  // sky: deep blue at the top, pale towards the horizon
-        const double t = static_cast<double>(y) / out_h;
-        const Pixel sky{static_cast<std::uint8_t>(24 + 96 * t), static_cast<std::uint8_t>(52 + 112 * t),
-                        static_cast<std::uint8_t>(118 + 90 * t), 255};
-        for (unsigned x = 0; x < out_w; ++x) image.pixels[static_cast<std::size_t>(y) * out_w + x] = sky;
-    }
-    const double scale = static_cast<double>(out_w) / width;
-    const unsigned scaled_h = static_cast<unsigned>(height * scale);
-    const unsigned top = out_h > scaled_h + 40 ? out_h - scaled_h - 40 : 0;
-    for (unsigned y = 0; y < scaled_h && top + y < out_h; ++y)
-        for (unsigned x = 0; x < out_w; ++x) {
-            const unsigned sx = std::min(width - 1, static_cast<unsigned>(x / scale));
-            const unsigned sy = std::min(height - 1, static_cast<unsigned>(y / scale));
-            const unsigned index = bytes.one(base + lead + static_cast<std::size_t>(sy) * width + sx);
-            if (!index || index > colors) continue;
-            const std::size_t at = start + 12 + (index - 1) * 3;
-            image.pixels[static_cast<std::size_t>(top + y) * out_w + x] = {bytes.one(at), bytes.one(at + 1), bytes.one(at + 2), 255};
-        }
-    return image;
-}
-
-// Picture stored under `name` in a level container (24-byte table records: offset, size, 16-byte name).
-Image decode_level_picture(std::istream& input, const std::string& name) {
-    Bytes bytes(input);
-    if (!bytes.equals(0, "DIR\x1a")) throw std::runtime_error("not a level container");
-    const std::size_t table = bytes.little(8, 4);
-    if (table > bytes.size()) throw std::runtime_error("invalid level container");
-    for (std::size_t at = table + 8; at + name.size() < bytes.size(); ++at) {  // records: offset, size, then the name
-        if (!bytes.equals(at, name) || bytes.one(at + name.size())) continue;
-        const std::size_t offset = bytes.little(at - 8, 4), size = bytes.little(at - 4, 4);
-        if (offset >= table || size > table - offset) continue;
-        std::string slice;
-        for (std::size_t i = 0; i < size; ++i) slice.push_back(static_cast<char>(bytes.one(offset + i)));
-        std::istringstream stream(slice);
-        return decode_picture(stream);
-    }
-    throw std::runtime_error("level picture not found: " + name);
-}
-
 ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpener& open) {
     ResourcePack pack;
     pack.background_mode = manifest.background_mode;
@@ -657,11 +604,6 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.background);
         pack.background = decode_picture(*file);
     }
-    if (!manifest.level_back.empty() && manifest.background.empty()) {
-        auto file = open(manifest.level_back);
-        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_back);
-        pack.background = decode_level_backdrop(*file);
-    }
     for (const auto& [name, path] : manifest.menu_images) {
         auto file = open(path);
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + path);
@@ -673,26 +615,28 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.flags[team]);
         pack.flags[team] = decode_picture(*file);
     }
-    if (!manifest.level_grass.empty()) {
-        auto file = open(manifest.level_grass);
-        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_grass);
-        const Image edge = decode_level_picture(*file, "grass.img");
-        if (edge.width >= 64 && edge.height >= 12) {  // the left piece: eight opaque rows below the wavy top
-            Image strip;
-            strip.width = 64;
-            strip.height = 8;
-            for (unsigned y = 4; y < 12; ++y)
-                for (unsigned x = 0; x < 64; ++x) strip.pixels.push_back(edge.pixels[static_cast<std::size_t>(y) * edge.width + x]);
-            pack.grass = std::move(strip);
-        }
-        if (edge.width >= 128 && edge.height >= 12) {  // the right piece: the underside, eight opaque rows above its wavy bottom
-            Image strip;
-            strip.width = 64;
-            strip.height = 8;
-            for (unsigned y = 4; y < 12; ++y)
-                for (unsigned x = 64; x < 128; ++x) strip.pixels.push_back(edge.pixels[static_cast<std::size_t>(y) * edge.width + x]);
-            pack.grass_under = std::move(strip);
-        }
+    for (const auto& path : manifest.level_themes) {
+        auto file = open(path);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + path);
+        const Bytes level(*file);
+        Theme theme;
+        theme.land = decode_container_picture(level, "text.img");
+        theme.edges = decode_container_picture(level, "grass.img");
+        theme.sky = decode_container_picture(level, "gradient.img");
+        theme.back = decode_sprites(level, "back.spr", 0);
+        theme.debris = decode_sprites(level, "debris.spr", 0);
+        if (theme.edges.width <= 128 || !theme.edges.height || theme.edges.height > 128 || !theme.land.width || !theme.land.height)
+            throw std::runtime_error("unsupported level theme: " + path);
+        pack.themes.push_back(std::move(theme));
+    }
+    if (!manifest.level_water.empty()) {
+        auto file = open(manifest.level_water);
+        if (!file || !*file) throw std::runtime_error("cannot open resource: " + manifest.level_water);
+        const Bytes water(*file);
+        pack.water_frames = decode_sprites(water, "layer\\layer.spr", 0);
+        const Image fill = decode_container_picture(water, "fill.img");
+        if (fill.pixels.empty()) throw std::runtime_error("empty water fill");
+        pack.water_fill = fill.pixels.front();
     }
     if (!manifest.sprites.empty()) {
         auto file = open(manifest.sprites);

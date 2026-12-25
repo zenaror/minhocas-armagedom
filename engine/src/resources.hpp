@@ -54,7 +54,6 @@ struct ResourceManifest {
     std::map<std::string, std::string> weapon_sounds;  // `sound.<event>.<weapon>` = file, key `<event>.<weapon>`
     std::map<std::string, std::string> menu_images;  // `image.menu.<name>` = bitmap shown beside a menu row (single, multi, options)
     std::string flags[6];     // `image.flag1` .. `image.flag6`: team flags (bitmaps)
-    std::string level_grass;  // `image.level_grass`: level container whose edge picture gives the terrain's top strip
     std::string gfx_dir;       // optional sprite container (`gfx.dir`)
     // Sprite banks inside it, by name or file-order number (`gfx.<name>_bank`, `gfx.hold.<weapon>`, `gfx.shot.<weapon>`).
     std::string gfx_unit_bank;                     // idle unit
@@ -62,13 +61,23 @@ struct ResourceManifest {
     std::map<std::string, std::string> gfx_shots;  // weapon projectile (weapon name, lower case, _)
     std::map<std::string, std::string> gfx_icons;  // `gfx.icon.<weapon>`: picture name in the container, for the weapon panel
     std::string gfx_walk_bank, gfx_jump_bank, gfx_fall_bank;
-    std::string level_back;    // `image.level_back`: a level container whose first sprite bank is the play-field backdrop
     std::string gfx_barrel_bank, gfx_mine_bank, gfx_mine_on_bank;  // map objects
     std::string gfx_arrow_bank;      // first of six team-colour bobbing arrows over the active unit
     std::string gfx_crosshair_bank;  // first of six team-colour aiming sights
     std::string gfx_cloud_bank;      // first of three cloud banks, small to large
     std::string gfx_smoke_bank;      // smoke puff frames
     std::string gfx_blast_bank;      // explosion animation
+    std::vector<std::string> level_themes;  // `level.theme`, repeatable: `Level.dir` containers; a match picks one by seed
+    std::string level_water;                // `level.water`: a `Water.dir` container
+};
+
+// The scenery of one level container of the game.
+struct Theme {
+    Image land;    // text.img: texture tiled over the terrain
+    Image edges;   // grass.img: columns 0-63 top edge, 64-127 underside, 128 the colour of crater rims
+    Image sky;     // gradient.img: one vertical gradient, top to horizon
+    std::vector<Image> back;    // back.spr: the strip standing on the horizon
+    std::vector<Image> debris;  // debris.spr: animated specks drifting in the sky
 };
 
 struct ResourcePack {
@@ -82,8 +91,6 @@ struct ResourcePack {
     std::optional<Image> soil;
     std::optional<Image> flags[6];
     std::map<std::string, Image> menu_images;  // from `image.menu.<name>`
-    std::optional<Image> grass_under;  // 64 x 8 strip tiled along the undersides of terrain
-    std::optional<Image> grass;  // 64 x 8 strip tiled along the top of exposed terrain
     std::map<std::string, std::vector<Image>> hold_frames;  // by weapon key
     std::map<std::string, std::vector<Image>> shot_frames;  // by weapon key
     std::map<std::string, Image> icons;                     // by weapon key
@@ -94,6 +101,9 @@ struct ResourcePack {
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
+    std::vector<Theme> themes;
+    std::vector<Image> water_frames;  // one wave strip, animated
+    Pixel water_fill{};               // the colour below the waves
 };
 
 using ResourceOpener = std::function<std::unique_ptr<std::istream>(const std::string&)>;

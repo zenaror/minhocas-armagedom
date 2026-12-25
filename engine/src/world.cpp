@@ -374,6 +374,7 @@ Match::Match(Config config) : Match(config, Terrain(config.seed, config.arena)) 
 
 Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::move(terrain)) {
     validate_match_config(config);
+    initial_cells_ = std::make_shared<const std::vector<std::uint8_t>>(terrain_.cells());
     rng_ = config.seed ^ 0x9e3779b9u;
     projectiles_.reserve(5);
     next_projectiles_.reserve(5);

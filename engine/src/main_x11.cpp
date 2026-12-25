@@ -150,8 +150,9 @@ public:
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) soil_ = texture(*resources.soil);
-        if (resources.grass) grass_ = texture(*resources.grass);
-        if (resources.grass_under) under_ = texture(*resources.grass_under);
+        themes_ = resources.themes;
+        for (const auto& frame : resources.water_frames) full_water_.push_back(make_full(frame, 1.0, false));
+        if (!full_water_.empty()) water_fill_ = packed_pixel(resources.water_fill);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
         prepare_shot_sprites(resources.hold_frames, full_hold_, true);
         prepare_icons(resources.icons);
@@ -489,6 +490,105 @@ private:
         }
     }
 
+    // The reference's scenery, rebuilt once per match from the chosen level theme: the sky gradient with the
+    // theme's strip on the horizon, and the land exactly as the game lays it over a new map.
+    void bake_scenery(const Match& match) {
+        if (themes_.empty() || scenery_key_ == match.initial_cells()) return;
+        scenery_key_ = match.initial_cells();
+        const Theme& theme = themes_[match.config().seed % themes_.size()];
+        const int z = zoom_, width = world_width * z, height = world_height * z;
+        const std::size_t size = static_cast<std::size_t>(width) * height;
+
+        background_pixels_.assign(size, 0);
+        for (int y = 0; y < height; ++y) {
+            const auto row = static_cast<std::size_t>(y) * theme.sky.height / height;
+            const unsigned long colour = packed_pixel(theme.sky.pixels[row * theme.sky.width]);
+            std::fill_n(background_pixels_.begin() + static_cast<std::ptrdiff_t>(y) * width, width, colour);
+        }
+        if (!theme.back.empty()) {
+            const Image& back = theme.back.front();
+            const int top = (world_height - 24) * z - static_cast<int>(back.height);
+            for (int y = std::max(0, top); y < std::min(height, top + static_cast<int>(back.height)); ++y)
+                for (int x = 0; x < width; ++x) {
+                    const Pixel& p = back.pixels[static_cast<std::size_t>(y - top) * back.width + x % back.width];
+                    if (p.alpha >= 128) background_pixels_[static_cast<std::size_t>(y) * width + x] = packed_pixel(p);
+                }
+        }
+
+        const Terrain start(*scenery_key_);
+        fill_fine(start, {0, 0, world_width, world_height});
+        initial_fine_ = fine_;
+        const Texture land = texture(theme.land), edges = texture(theme.edges);
+        const int cap = static_cast<int>(edges.height);
+        int first[128], last[128];  // opaque extent of each column of the two edge strips
+        for (int c = 0; c < 128; ++c) {
+            first[c] = cap; last[c] = -1;
+            for (int y = 0; y < cap; ++y)
+                if (edges.opaque[static_cast<std::size_t>(y) * edges.width + c]) { first[c] = std::min(first[c], y); last[c] = y; }
+        }
+        const int highest = *std::min_element(first, first + 64), lowest = *std::max_element(last + 64, last + 128);
+        rim_colour_ = edges.pixels[128];
+        land_.assign(size, 0);
+        land_opaque_.assign(size, 0);
+        const auto lay = [&](std::size_t at, int column, int row) {
+            const std::size_t from = static_cast<std::size_t>(row) * edges.width + column;
+            land_opaque_[at] = edges.opaque[from];
+            land_[at] = edges.pixels[from];
+        };
+        for (int x = 0; x < width; ++x) {
+            const int c = x & 63;
+            const auto at = [&](int y) { return static_cast<std::size_t>(y) * width + x; };
+            for (int y = height - 1; y >= 0; --y) {
+                if (!initial_fine_[at(y)]) continue;
+                const int bottom = y;
+                while (y > 0 && initial_fine_[at(y - 1)]) --y;
+                const int top = y, length = bottom - top + 1;
+                for (int row = top; row <= bottom; ++row) {
+                    const std::size_t from = static_cast<std::size_t>(row % land.height) * land.width + x % land.width;
+                    land_[at(row)] = land.pixels[from];
+                    land_opaque_[at(row)] = land.opaque[from];
+                }
+                // Both edge strips reach at most half way into the run.
+                if (top > 0)
+                    for (int i = 0; i < std::min(cap, (length + 1) / 2); ++i) {
+                        if (i < first[c] - highest) land_opaque_[at(top + i)] = 0;
+                        else if (i < last[c] - highest) lay(at(top + i), c, i + highest);
+                    }
+                if (bottom < height - 1)
+                    for (int k = 0; k < std::min(cap, length / 2) && lowest - k >= 0; ++k) {
+                        if (lowest - k > last[64 + c]) land_opaque_[at(bottom - k)] = 0;
+                        else if (lowest - k > first[64 + c]) lay(at(bottom - k), 64 + c, lowest - k);
+                    }
+            }
+        }
+        added_ = land;  // girders laid during the match show the plain texture
+
+        full_debris_.clear();
+        for (const auto& frame : theme.debris) full_debris_.push_back(make_full(frame, 1.0, false));
+    }
+
+    // The rim the reference paints around every hole: solid picture pixels within 5 of removed land.
+    void mark_rims(int x0, int y0, int x1, int y1) {
+        const int width = world_width * zoom_, height = world_height * zoom_;
+        const int radius = std::max(1, static_cast<int>(std::lround(2.5 * zoom_)));
+        rim_.resize(static_cast<std::size_t>(width) * height);
+        for (int y = y0; y < y1; ++y) std::fill_n(rim_.begin() + static_cast<std::ptrdiff_t>(y) * width + x0, x1 - x0, 0);
+        for (int y = std::max(0, y0 - radius); y < std::min(height, y1 + radius); ++y)
+            for (int x = std::max(0, x0 - radius); x < std::min(width, x1 + radius); ++x) {
+                const std::size_t at = static_cast<std::size_t>(y) * width + x;
+                if (fine_[at] || !initial_fine_[at]) continue;
+                const bool border = (x > 0 && fine_[at - 1]) || (x + 1 < width && fine_[at + 1]) ||
+                                    (y > 0 && fine_[at - width]) || (y + 1 < height && fine_[at + width]);
+                if (!border) continue;
+                for (int dy = -radius; dy <= radius; ++dy)
+                    for (int dx = -radius; dx <= radius; ++dx) {
+                        const int px = x + dx, py = y + dy;
+                        if (px >= x0 && px < x1 && py >= y0 && py < y1 && dx * dx + dy * dy <= radius * radius + radius)
+                            rim_[static_cast<std::size_t>(py) * width + px] = 1;
+                    }
+            }
+    }
+
     // Original colour themes (sky, ground, rock, grass) picked from the map seed.
     void apply_theme(std::uint32_t seed) {
         static const char* themes[4][4] = {{"#182b43", "#426957", "#243a3e", "#9abc81"},   // meadow night
@@ -536,10 +636,12 @@ private:
         const int y0 = std::max(0, r.y) * z, y1 = std::min(world_height, r.y + r.h) * z;
         if (x0 >= x1 || y0 >= y1) return;
         const auto& terrain = match.terrain();
-        const int cap_depth = grass_.empty() ? 3 * z : static_cast<int>(grass_.height);
-        const int under_depth = under_.empty() ? z : static_cast<int>(under_.height);
-        const int reach = std::max(cap_depth, under_depth) / z + 2;  // world cells the shading looks beyond r
+        const bool themed = !themes_.empty();
+        bake_scenery(match);
+        const int cap_depth = 3 * z, under_depth = z;  // own art
+        const int reach = 6;  // world cells the shading and the crater rims look beyond r
         fill_fine(terrain, {r.x - reach, r.y - reach, r.w + 2 * reach, r.h + 2 * reach});
+        if (themed) mark_rims(x0, y0, x1, y1);
         const auto solid = [&](int x, int y) {
             x = std::clamp(x, 0, width - 1);  // the map's side borders are not edges
             if (y < 0 || y >= height) return false;
@@ -559,6 +661,12 @@ private:
                 unsigned long pixel;
                 if (!fine_[at]) {
                     pixel = background_pixels_.empty() ? palette_.sky : background_pixels_[at];
+                } else if (themed) {
+                    const bool original = initial_fine_[at];
+                    if (original && !land_opaque_[at]) pixel = background_pixels_[at];  // cut by the edge strip
+                    else if (rim_[at]) pixel = rim_colour_;
+                    else if (original) pixel = land_[at];
+                    else pixel = added_.pixels[static_cast<std::size_t>(y % added_.height) * added_.width + x % added_.width];
                 } else {
                     int up = 1, down = 1;  // distance to the first open pixel above and below
                     while (up <= cap_depth && solid(x, y - up)) ++up;
@@ -570,18 +678,8 @@ private:
                         return band == 0 ? palette_.soil : band == 1 ? palette_.soil_dark : palette_.soil_light;
                     };
                     if (up <= cap_depth) {
-                        if (grass_.empty()) pixel = palette_.grass;
-                        else {
-                            const std::size_t from = (up - 1) * grass_.width + x % grass_.width;
-                            pixel = grass_.opaque[from] ? grass_.pixels[from] : soil();
-                        }
-                    } else if (down <= under_depth) {
-                        if (under_.empty()) pixel = palette_.edge;
-                        else {
-                            const std::size_t from = (under_.height - down) * under_.width + x % under_.width;
-                            pixel = under_.opaque[from] ? under_.pixels[from] : soil();
-                        }
-                    } else if (!solid(x - z, y) || !solid(x + z, y)) {
+                        pixel = palette_.grass;
+                    } else if (down <= under_depth || !solid(x - z, y) || !solid(x + z, y)) {
                         pixel = palette_.edge;
                     } else {
                         pixel = soil();
@@ -595,7 +693,7 @@ private:
                 const int x = ((i * 143 + 73) % world_width) * z, y = ((i * 89 + 31) % 230) * z;
                 if (x >= x0 && x < x1 && y >= y0 && y < y1 && !solid(x, y)) rect(dst, palette_.star, x, y, i % 8 ? 1 : 2, i % 8 ? 1 : 2);
             }
-        if (soil_.empty()) {
+        if (soil_.empty() && !themed) {
             // Seeded scenery for the engine's own art (render only): small crystals and rocks standing on the surface.
             std::uint32_t prop_state = match.config().seed * 2654435761u + 17u;
             for (int i = 0; i < 18; ++i) {
@@ -616,7 +714,7 @@ private:
             }
         }
         const int water_top = std::max(y0, (world_height - 12) * z);
-        if (water_top < y1) rect(dst, palette_.water, x0, water_top, x1 - x0, y1 - water_top);
+        if (water_top < y1) rect(dst, full_water_.empty() ? palette_.water : water_fill_, x0, water_top, x1 - x0, y1 - water_top);
     }
 
     // Repaint only what the last blasts changed (plus a one pixel margin for
@@ -770,6 +868,19 @@ private:
         const auto wy = [&](double y) { return static_cast<int>(std::lround(y * z)) - cam_y; };
         const auto px = [&](double length) { return static_cast<int>(std::lround(length * art)); };  // reference pixels
         const bool finished = match.phase() == Phase::finished;
+        if (!full_debris_.empty()) {   // the theme's specks, falling and drifting with the wind behind the land
+            std::uint32_t state = match.config().seed * 3266489917u + 11u;
+            for (int i = 0; i < 45; ++i) {
+                state = state * 1664525u + 1013904223u;
+                const double x0 = static_cast<double>((state >> 7) % world_width);
+                state = state * 1664525u + 1013904223u;
+                const double y0 = static_cast<double>((state >> 7) % world_height);
+                const double x = std::fmod(std::fmod(x0 + match.tick() * (0.04 + 0.03 * match.wind()), world_width) + world_width, world_width);
+                const double y = std::fmod(y0 + match.tick() * (0.08 + 0.02 * (i % 4)), world_height);
+                if (match.terrain().solid(static_cast<int>(x), static_cast<int>(y))) continue;
+                draw_full(full_debris_[(match.tick() / 5 + i) % full_debris_.size()], wx(x), wy(y), art);
+            }
+        }
         if (!full_cloud_[0].empty() || !full_cloud_[1].empty() || !full_cloud_[2].empty()) {   // drifting clouds (render only)
             std::uint32_t cloud_state = match.config().seed * 2246822519u + 5u;
             for (int c = 0; c < 7; ++c) {
@@ -960,7 +1071,19 @@ private:
             rect(frame_, palette_.accent, mouse_x_ - 1, 0, 3, screen_height);   // strike line
             rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
         }
-        {   // Layered blue water in front of the playfield bottom, moving with the camera (own drawing, no game art).
+        if (!full_water_.empty()) {   // the game's wave strip, four staggered rows and its fill colour below
+            int bottom = view_height;
+            for (int layer = 0; layer < 4; ++layer) {
+                const auto& strip = full_water_[(match.tick() / 3 + layer * 3) % full_water_.size()];
+                const int top = wy(world_height - 46.0) + px(layer * 20.0);
+                const int width = std::max(1, px(strip.width));
+                const int shift = static_cast<int>(((cam_x + layer * px(67)) % width + width) % width);
+                for (int x = -shift; x < view_width; x += width)
+                    draw_full(strip, x + width / 2, top + px(15), art);  // the wave starts 9 rows into the picture
+                bottom = top + px(30);
+            }
+            if (bottom < view_height) rect(frame_, water_fill_, view_left, std::max(0, bottom), view_width, view_height - std::max(0, bottom));
+        } else {   // Layered blue water in front of the playfield bottom, moving with the camera (own drawing, no game art).
             const unsigned long water_color[3] = {0x6470d2, 0x5058c0, 0x3c44a4};
             const double phase = match.tick() * 0.035;
             for (int layer = 0; layer < 3; ++layer) {
@@ -1581,7 +1704,14 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     std::vector<unsigned long> background_pixels_;  // world size times the zoom
-    Texture soil_, grass_, under_;
+    std::vector<Theme> themes_;
+    std::shared_ptr<const std::vector<std::uint8_t>> scenery_key_;  // the map the two layers below were baked for
+    std::vector<unsigned long> land_;
+    std::vector<std::uint8_t> land_opaque_, initial_fine_, rim_;
+    Texture added_;
+    unsigned long rim_colour_ = 0, water_fill_ = 0;
+    std::vector<FullSprite> full_water_, full_debris_;
+    Texture soil_;
     std::vector<std::uint8_t> fine_;                // terrain at picture resolution
     XImage* scene_image_ = nullptr;
     std::map<std::string, Pixmap> menu_tiles_;
