@@ -2067,7 +2067,8 @@ private:
         case XK_space: set_pad(pad_cross, down); break;
         case XK_w: case XK_W: if (down) input_.change_weapon = true; break;
         case XK_a: case XK_A: set_pad(pad_select, down); break;  // Select opens the arsenal
-        case XK_Return: set_pad(pad_cross, down); break;
+        // Enter jumps, as in the reference; in the weapon panel it confirms.
+        case XK_Return: case XK_KP_Enter: set_pad(arsenal_open_ ? pad_cross : pad_triangle, down); break;
         case XK_F1: case XK_F2: case XK_F3: case XK_F4: case XK_F5: case XK_F6:
         case XK_F7: case XK_F8: case XK_F9: case XK_F10: case XK_F11: case XK_F12:
             if (down && !visible_match().is_ai_turn()) select_row(static_cast<int>(key - XK_F1) + 1);

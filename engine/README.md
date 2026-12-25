@@ -229,6 +229,21 @@ tempo extra por item e recorde.
 Ainda não reproduzido: mensagens de história durante a partida, tipos de evento 9, 11, 17 e 18, repetição de
 dicas após derrotas, armas fixas e raio de ação da IA. A queda dos alvos no ar é uma aproximação.
 
+## Controles no PC
+
+| Tecla | Ação |
+| --- | --- |
+| Setas | andar (esquerda/direita) e mirar (cima/baixo) |
+| Espaço | disparar; segurar para carregar a força |
+| Enter ou J | pular |
+| Botão direito ou A | painel de armas; F1 a F12 percorrem as linhas, W troca de arma |
+| 1 a 5 | pavio de granada, cacho e banana |
+| Clique | marcar o alvo de ataques aéreos, teleporte e viga |
+| Shift + setas, ou arrastar com o mouse | mover a câmera |
+| Tab | trocar de unidade, quando a partida permite |
+| R | recomeçar a partida |
+| Esc | salvar e voltar ao menu |
+
 ## Ferramentas (regras 55)
 
 O jetpack voa enquanto há combustível (cima empurra para cima, esquerda e direita para os lados; disparo desliga e
