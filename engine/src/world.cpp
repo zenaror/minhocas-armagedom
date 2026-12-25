@@ -325,7 +325,7 @@ void Terrain::carve(Vec2 center, double radius) {
     if (indestructible_) return;
     const int x0 = std::max(0, static_cast<int>(std::floor(center.x - radius)));
     const int x1 = std::min(world_width - 1, static_cast<int>(std::ceil(center.x + radius)));
-    const int y0 = std::max(0, static_cast<int>(std::floor(center.y - radius)));
+    const int y0 = std::max(ceiling_, static_cast<int>(std::floor(center.y - radius)));
     const int y1 = std::min(world_height - 1, static_cast<int>(std::ceil(center.y + radius)));
     bool changed = false;
     for (int y = y0; y <= y1; ++y) {
@@ -396,6 +396,7 @@ Match::Match(Config config) : Match(config, Terrain(config.seed, config.arena)) 
 
 Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::move(terrain)) {
     validate_match_config(config);
+    if (extended() && config_.arena == Arena::cavern) terrain_.set_ceiling(4);  // the reference's 8 px strip
     initial_cells_ = std::make_shared<const std::vector<std::uint8_t>>(terrain_.cells());
     rng_ = config.seed ^ 0x9e3779b9u;
     projectiles_.reserve(5);
@@ -564,6 +565,8 @@ void Match::start_turn(int team) {
     switched_allowed_ = true;
     fuse_setting_ = 0;
     low_gravity_ = fast_walk_ = laser_ = invisible_ = slow_fall_ = false;
+    chute_ = bungee_ = false;
+    girder_held_ = 0;
     jet_ = false;
     jet_fuel_ = dig_left_ = 0;
     turn_unit_ = active_;
@@ -584,6 +587,11 @@ void Match::start_turn(int team) {
 
 bool Match::available(Weapon weapon) const {
     if (!schemed() || config_.weapon_lock || weapon == Weapon::skip || weapon == Weapon::surrender) return true;
+    // Rules 56: a roof keeps out everything that comes from the sky, as in the reference.
+    if (extended() && config_.arena == Arena::cavern &&
+        (weapon == Weapon::airstrike || weapon == Weapon::napalm || weapon == Weapon::mailstrike ||
+         weapon == Weapon::minestrike || weapon == Weapon::donkey || weapon == Weapon::armageddon))
+        return false;
     const auto team = static_cast<std::size_t>(active_team_);
     const auto index = static_cast<std::size_t>(weapon);
     return stock_[team][index] > 0 && team_turns_[team] > delay_[team][index];
@@ -837,16 +845,20 @@ void Match::fly_jet(const Input& input) {
     }
     const bool up = input.aim > 0;
     const int side = input.move < 0 ? -1 : (input.move > 0 ? 1 : 0);
-    if (up || (side && !u.grounded)) --jet_fuel_;
+    // Rules 56: the reference burns fuel by thrust (each direction on its own) and pushes harder sideways.
+    const double limit = extended() ? 125.0 : 90.0, across = extended() ? 250.0 : 180.0;
+    if (extended()) jet_fuel_ = std::max(0, jet_fuel_ - (up ? 1 : 0) - (side && !u.grounded ? 1 : 0));
+    else if (up || (side && !u.grounded)) --jet_fuel_;
     if (up) {
         const double gravity_now = gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0);
-        u.vertical_velocity = std::max(-90.0, u.vertical_velocity - (gravity_now + 200.0) * tick_seconds);
+        u.vertical_velocity = std::max(-limit, u.vertical_velocity - (gravity_now + 200.0) * tick_seconds);
         u.grounded = false;
         switched_allowed_ = false;
     }
     if (side && !u.grounded) {
         u.facing = side;
-        u.horizontal_velocity = std::clamp(u.horizontal_velocity + side * 180.0 * tick_seconds, -80.0, 80.0);
+        u.horizontal_velocity = std::clamp(u.horizontal_velocity + side * across * tick_seconds,
+                                           extended() ? -limit : -80.0, extended() ? limit : 80.0);
     }
 }
 
@@ -867,12 +879,13 @@ void Match::dig(const Input& input) {
         u.grounded = false;
     } else if (dig_weapon_ == Weapon::drill) {
         terrain_.carve({u.position.x, u.position.y + 1.0}, radius);
-        u.position.y += 0.35;
+        u.position.y += extended() ? 0.25 : 0.35;
         u.vertical_velocity = 0.0;
         u.grounded = true;
         face = {u.position.x, u.position.y + unit_radius + 2.0};
     } else {
-        const Vec2 next{u.position.x + dig_dir_.x * 0.35, u.position.y + dig_dir_.y * 0.35};
+        const double pace = extended() ? 0.225 / std::max(0.5, std::abs(dig_dir_.x)) : 0.35;  // the reference holds the level speed
+        const Vec2 next{u.position.x + dig_dir_.x * pace, u.position.y + dig_dir_.y * pace};
         terrain_.carve({next.x + dig_dir_.x * 3.0, next.y + dig_dir_.y * 3.0 - 0.5}, radius);
         if (body_clear(next)) u.position = next;
         face = {u.position.x + dig_dir_.x * (unit_radius + 2.0), u.position.y + dig_dir_.y * (unit_radius + 2.0)};
@@ -883,13 +896,67 @@ void Match::dig(const Input& input) {
         auto& other = units_[i];
         if (i == active_ || !other.health || (dig_hit_ >> i & 1u) || distance(face, other.position) > unit_radius + 3.0) continue;
         dig_hit_ |= std::uint64_t{1} << i;
-        damage_unit(other, dig_weapon_, 15, dig_weapon_ == Weapon::drill ? 0.0 : u.facing * 60.0);
+        if (extended()) {  // thrown up and to a side, as far as the reference's 2.1 px a tick each way
+            const double side = dig_weapon_ == Weapon::drill ? (random() % 2 ? 1.0 : -1.0) : u.facing;
+            damage_unit(other, dig_weapon_, 15, 53.0);
+            other.horizontal_velocity = side * 53.0;
+        } else {
+            damage_unit(other, dig_weapon_, 15, dig_weapon_ == Weapon::drill ? 0.0 : u.facing * 60.0);
+        }
     }
     if (input.release || u.position.y >= water_level_ - 6) dig_left_ = 0;
     if (dig_left_ <= 0) {
         phase_ = Phase::settling;
         settle_ticks_ = settle_duration;
-        begin_retreat();
+        if (!extended()) begin_retreat();  // the reference gives no time to walk away from these two
+    }
+}
+
+// Rules 56: the explosion of the things that blow up (a fallen worm, a crate, a barrel), as the reference has it:
+// the damage falls off evenly to (damage + 2) cells away and throws outwards; the crater is its own size.
+void Match::burst_at(Vec2 centre, int damage, double crater, Weapon weapon) {
+    const double reach = damage + 2.0;
+    terrain_.carve(centre, crater);
+    emit(EventKind::explosion, centre, weapon, static_cast<int>(crater));
+    blasts_.push_back({centre, crater, 18});
+    for (auto& unit : units_) {
+        if (!unit.health) continue;
+        const double d = distance(centre, unit.position);
+        const int hurt = d < reach ? static_cast<int>(damage * (reach - d) / reach) : 0;
+        if (hurt <= 0) continue;
+        const Vec2 away = d > 0.5 ? Vec2{(unit.position.x - centre.x) / d, (unit.position.y - centre.y) / d} : Vec2{0.0, -1.0};
+        damage_unit(unit, weapon, hurt, 0.0);
+        if (!unit.health) continue;
+        unit.horizontal_velocity = away.x * hurt * 5.0;
+        unit.vertical_velocity = away.y * hurt * 5.0;
+        unit.grounded = false;
+    }
+    for (auto it = targets_.begin(); it != targets_.end();) {
+        if (distance(centre, it->position) < reach) {
+            take_item(it->bonus);
+            it = targets_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    detonate_barrels(centre, reach - 4.0);
+    detonate_crates(centre, reach - 4.0);
+    std::vector<Vec2> hit;
+    for (auto it = map_mines_.begin(); it != map_mines_.end();) {
+        if (distance(centre, it->position) < reach) { hit.push_back(it->position); it = map_mines_.erase(it); }
+        else ++it;
+    }
+    for (const Vec2& place : hit) detonate(place, Weapon::mine);
+}
+
+void Match::drop_object(Vec2& position, double& fall, double below) {
+    fall += gravity_for(config_.rules_version) * tick_seconds * tick_seconds;
+    for (double left = fall; left > 0.0; left -= 1.0) {
+        if (terrain_.solid(static_cast<int>(position.x), static_cast<int>(position.y + below))) {
+            fall = 0.0;
+            return;
+        }
+        position.y += std::min(1.0, left);
     }
 }
 
@@ -904,6 +971,18 @@ void Match::bury_fallen() {
             fallen.buried = true;
             const Vec2 at = fallen.position;
             if (at.x < 0 || at.x >= world_width || at.y >= std::min<double>(water_level_ - 6, world_height)) continue;  // the sea took it
+            if (extended()) {
+                const std::size_t standing = static_cast<std::size_t>(std::count_if(units_.begin(), units_.end(), [](const Unit& u) { return u.health > 0; }));
+                int before = 0, after = 0;
+                for (const auto& unit : units_) before += unit.health;
+                burst_at({at.x, at.y + 5.0}, 30, 15.5, Weapon::mine);
+                for (const auto& unit : units_) after += unit.health;
+                again = again || after < before || standing == 0;
+                while (fallen.position.y < world_height - unit_radius &&
+                       !terrain_.solid({fallen.position.x, fallen.position.y + unit_radius + 1.0}))
+                    fallen.position.y += 1.0;
+                continue;
+            }
             terrain_.carve(at, blast);
             emit(EventKind::explosion, at, Weapon::mine, static_cast<int>(blast), fallen.team);
             blasts_.push_back({at, blast, 18});
@@ -1009,6 +1088,98 @@ bool Match::body_clear(Vec2 p) const {
            !terrain_.solid({p.x, p.y + unit_radius - 1});
 }
 
+double Match::girder_angle() const { return (girder_index_ % 8 - 4) * pi / 8.0; }
+double Match::girder_length() const { return girder_index_ >= 8 ? 70.0 : 35.0; }  // the reference's 140 and 70 px
+
+// Rules 56: the whole girder inside the map and above the water, over no land and touching nothing.
+bool Match::girder_fits(int x, int y) const {
+    const Vec2 along{std::cos(girder_angle()), std::sin(girder_angle())};
+    const double half = girder_length() / 2.0, side = girder_thickness / 2.0;
+    const auto local = [&](Vec2 p) {
+        const double dx = p.x - x, dy = p.y - y;
+        return Vec2{dx * along.x + dy * along.y, dy * along.x - dx * along.y};
+    };
+    const int reach = static_cast<int>(half + side) + 1;
+    for (int j = y - reach; j <= y + reach; ++j)
+        for (int i = x - reach; i <= x + reach; ++i) {
+            const Vec2 q = local({static_cast<double>(i), static_cast<double>(j)});
+            if (std::abs(q.x) > half || std::abs(q.y) > side) continue;
+            if (i < 0 || i >= world_width || j < 0 || j >= world_height || j >= water_level_ || terrain_.solid(i, j)) return false;
+        }
+    const auto touches = [&](Vec2 p, double radius) {
+        const Vec2 q = local(p);
+        return std::hypot(std::max(0.0, std::abs(q.x) - half), std::max(0.0, std::abs(q.y) - side)) < radius;
+    };
+    for (const auto& unit : units_) if (unit.health && touches(unit.position, unit_radius)) return false;
+    for (const auto& crate : crates_) if (touches(crate.position, 7.0)) return false;
+    for (const auto& barrel : barrels_) if (touches(barrel.position, barrel_radius)) return false;
+    for (const auto& mine : map_mines_) if (touches(mine.position, 3.0)) return false;
+    for (const auto& target : targets_) if (touches(target.position, target_radius)) return false;
+    return true;
+}
+
+// Rules 56: the worm under its canopy or at the end of its cord. Reference values turned into this world's units.
+void Match::hang(Unit& unit) {
+    const double slow = low_gravity_ ? 0.4 : 1.0;
+    if (chute_) {
+        // Settles at 24 px/s of fall (12 holding up, 36 holding down) and 12 px/s sideways; no wind.
+        const double fall = (24.0 - 12.0 * hang_aim_) * slow;
+        unit.vertical_velocity += (fall - unit.vertical_velocity) * 0.17;
+        unit.horizontal_velocity += (12.0 * hang_move_ - unit.horizontal_velocity) * 0.17;
+    } else {
+        const Vec2 d{unit.position.x - bungee_anchor_.x, unit.position.y - bungee_anchor_.y};
+        const double length = std::max(1.0, std::hypot(d.x, d.y));
+        const Vec2 out{d.x / length, d.y / length};
+        Vec2 v{unit.horizontal_velocity, unit.vertical_velocity + gravity_for(config_.rules_version) * slow * tick_seconds};
+        const double pull = (length > bungee_rest_ ? 8.33 * (length - bungee_rest_) : 0.0) + 62.5 * hang_aim_;
+        v.x += (62.5 * hang_move_ - out.x * pull) * tick_seconds;
+        v.y -= out.y * pull * tick_seconds;
+        v.x *= 0.9958;
+        v.y *= 0.9958;
+        const double radial = v.x * out.x + v.y * out.y;
+        const double excess = radial - std::clamp(radial, -200.0, 200.0);
+        unit.horizontal_velocity = v.x - out.x * excess;
+        unit.vertical_velocity = v.y - out.y * excess;
+    }
+    const Vec2 next{unit.position.x + unit.horizontal_velocity * tick_seconds,
+                    unit.position.y + unit.vertical_velocity * tick_seconds};
+    const bool landing = chute_ && !body_clear({next.x, next.y}) && unit.vertical_velocity > 0.0;
+    if (body_clear(next)) {
+        unit.position = next;
+        unit.grounded = false;
+    } else if (chute_) {
+        if (body_clear({unit.position.x, next.y})) unit.position.y = next.y, unit.horizontal_velocity = 0.0;
+        else if (landing) {
+            while (body_clear({unit.position.x, unit.position.y + 0.25})) unit.position.y += 0.25;
+            unit.grounded = true;
+            unit.horizontal_velocity = unit.vertical_velocity = 0.0;
+            chute_ = false;
+        }
+    } else {
+        unit.horizontal_velocity *= -0.6;
+        unit.vertical_velocity *= -0.6;
+    }
+}
+
+// Rules 56: walking off a high enough ledge with the bungee in hand hooks it to the ledge.
+void Match::catch_on_bungee(Vec2 ledge) {
+    auto& u = units_[active_];
+    constexpr double least = 60.0;  // about 120 reference px
+    double drop = 0.0;
+    while (drop < world_height && u.position.y + drop < water_level_ && body_clear({u.position.x, u.position.y + drop + 1.0}))
+        drop += 1.0;
+    if (drop < least) return;
+    bungee_ = true;
+    bungee_anchor_ = ledge;
+    bungee_rest_ = drop * 0.875 - 25.0;
+    u.grounded = false;
+    u.horizontal_velocity = u.facing * 20.0;
+    u.vertical_velocity = 0.0;
+    switched_allowed_ = false;
+    consume(Weapon::bungee);
+    emit(EventKind::launch, ledge, Weapon::bungee, 0, active_team_);
+}
+
 void Match::update_units() {
     for (auto& unit : units_) {
         if (!unit.health) continue;
@@ -1016,6 +1187,24 @@ void Match::update_units() {
         if (config_.rules_version >= 51 && (unit.rope_extending || unit.rope_hooked)) continue;
         // A torch or drill holds its bearer on the line it is cutting.
         if (dig_left_ > 0 && &unit == &units_[active_]) continue;
+        if (extended() && &unit == &units_[active_]) {
+            // The parachute in hand opens by itself in a fast enough fall (8 reference px a tick).
+            if (!chute_ && !bungee_ && !jet_ && weapon_ == Weapon::parachute && phase_ == Phase::aiming &&
+                !unit.grounded && unit.vertical_velocity > 200.0 && available(Weapon::parachute)) {
+                chute_ = true;
+                consume(Weapon::parachute);
+                emit(EventKind::launch, unit.position, Weapon::parachute, 0, unit.team);
+            }
+            if (chute_ || bungee_) {
+                hang(unit);
+                if (unit.position.y >= water_level_ - 6) {
+                    unit.health = 0;
+                    chute_ = bungee_ = false;
+                    emit(EventKind::lost_unit, unit.position, weapon_, 0, unit.team);
+                }
+                continue;
+            }
+        }
         unit.vertical_velocity += gravity_for(config_.rules_version) * (low_gravity_ ? 0.4 : 1.0) * tick_seconds;
         if (slow_fall_ && unit.vertical_velocity > 90.0) unit.vertical_velocity = 90.0;
         const double dy = unit.vertical_velocity * tick_seconds;
@@ -1188,7 +1377,8 @@ void Match::detonate(Vec2 position, Weapon weapon) {
 // Rules 32: a unit within 18 px arms a map mine (one second fuse); a mine without ground falls and is lost under the world.
 void Match::update_map_mines() {
     for (auto it = map_mines_.begin(); it != map_mines_.end();) {
-        if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + 4))) it->position.y += 1.0;
+        if (extended()) drop_object(it->position, it->fall, 4.0);
+        else if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + 4))) it->position.y += 1.0;
         if (it->fuse < 0)
             for (const auto& unit : units_)
                 if (unit.health && distance(unit.position, it->position) < 18.0) { it->fuse = schemed() ? std::max(1, config_.scheme.mine_delay * 60) : 60; break; }
@@ -1213,7 +1403,10 @@ void Match::detonate_barrels(Vec2 position, double radius) {
             ++it;
         }
     }
-    for (const Vec2& place : hit) detonate(place, Weapon::charge);
+    for (const Vec2& place : hit) {
+        if (extended()) burst_at(place, 50, 24.5, Weapon::charge);
+        else detonate(place, Weapon::charge);
+    }
 }
 
 namespace {
@@ -1270,7 +1463,9 @@ void Match::update_crates() {
     for (auto it = crates_.begin(); it != crates_.end();) {
         const bool ground = terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + crate_radius));
         it->landed = ground;
-        if (!ground) it->position.y += 1.0;  // under its parachute: 60 world pixels a second
+        it->settled = it->settled || ground;
+        if (extended() && it->settled) drop_object(it->position, it->fall, crate_radius);
+        else if (!ground) it->position.y += 1.0;  // under its parachute: 60 world pixels a second
         if (it->position.y >= water_level_ - 4) {
             vital_crate_lost_ = vital_crate_lost_ || it->vital;
             it = crates_.erase(it);
@@ -1311,13 +1506,17 @@ void Match::detonate_crates(Vec2 position, double radius) {
             ++it;
         }
     }
-    for (const Vec2& place : hit) detonate(place, Weapon::charge);
+    for (const Vec2& place : hit) {
+        if (extended()) burst_at(place, 50, 24.5, Weapon::charge);
+        else detonate(place, Weapon::charge);
+    }
 }
 
 // Rules 31: a barrel left without ground falls one pixel per tick and is lost under the world.
 void Match::update_barrels() {
     for (auto it = barrels_.begin(); it != barrels_.end();) {
-        if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + barrel_radius + 1))) it->position.y += 1.0;
+        if (extended()) drop_object(it->position, it->fall, barrel_radius + 1);
+        else if (!terrain_.solid(static_cast<int>(it->position.x), static_cast<int>(it->position.y + barrel_radius + 1))) it->position.y += 1.0;
         it = it->position.y > world_height + 20.0 ? barrels_.erase(it) : it + 1;
     }
 }
@@ -1868,6 +2067,16 @@ void Match::step(const Input& input) {
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
         [](const Blast& blast) { return blast.ticks <= 0; }), blasts_.end());
     update_rope(input);
+    bool let_go = false;
+    if (extended()) {
+        const bool mine = phase_ == Phase::aiming && !is_ai_turn();
+        hang_move_ = mine ? std::clamp(input.move, -1, 1) : 0;
+        hang_aim_ = mine ? std::clamp(input.aim, -1, 1) : 0;
+        if (mine && (chute_ || bungee_) && input.release) {  // fire lets go; the worm keeps its speed
+            chute_ = bungee_ = false;
+            let_go = true;
+        }
+    }
     if (phase_ == Phase::aiming && !dig_left_) {
         // Fire switches a fuelled pack off and on again without spending another.
         if (input.release && weapon_ == Weapon::jetpack && jet_fuel_ > 0 && !is_ai_turn()) jet_ = !jet_;
@@ -1946,6 +2155,7 @@ void Match::step(const Input& input) {
             turn_unit_ = active_;
             turn_health_ = health;
         } else if (health < turn_health_) {
+            chute_ = bungee_ = false;
             jet_ = false;
             dig_left_ = 0;
             charge_ = 0;
@@ -1974,8 +2184,19 @@ void Match::step(const Input& input) {
         active_ = next;
     }
     auto& u = units_[active_];
-    if (input.move && (!jet_ || u.grounded)) walk_active(input.move);
-    if (input.jump && !jet_) jump_active();
+    // Rules 56: with the girder in hand left and right turn it instead of walking.
+    const bool turning_girder = extended() && weapon_ == Weapon::girder && available(weapon_) && u.grounded;
+    if (turning_girder) {
+        const int key = std::clamp(input.move, -1, 1);
+        if (key && key != girder_held_) girder_index_ = (girder_index_ + key + 16) % 16;
+        girder_held_ = key;
+    } else if (input.move && (!jet_ || u.grounded) && !chute_ && !bungee_) {
+        const Vec2 before = u.position;
+        const bool stood = u.grounded;
+        walk_active(input.move);
+        if (extended() && stood && weapon_ == Weapon::bungee && available(weapon_)) catch_on_bungee(before);
+    }
+    if (input.jump && !jet_ && !chute_ && !bungee_) jump_active();
     // Rules 55: from nearly straight down to nearly straight up, as in the reference. While flying, up is thrust.
     if (!jet_) u.angle = std::clamp(u.angle + input.aim * 1.2, schemed() ? -88.0 : 5.0, schemed() ? 88.0 : 85.0);
     if (input.change_weapon && !config_.weapon_lock) {
@@ -1988,7 +2209,8 @@ void Match::step(const Input& input) {
         weapon_ = selectable_weapon(config_.rules_version, slot);
     }
     if (input.charging) charge_ = std::min(1.0, charge_ + charge_step_for(config_.rules_version));
-    if (input.release && available(weapon_) && !(schemed() && weapon_ == Weapon::jetpack && jet_fuel_ > 0)) {
+    if (input.release && !let_go && !chute_ && !bungee_ && available(weapon_) &&
+        !(schemed() && weapon_ == Weapon::jetpack && jet_fuel_ > 0)) {
         const auto kind = weapon_def(weapon_).kind;
         if (config_.rules_version >= 18 && kind != Behaviour::ballistic && kind != Behaviour::fused &&
             kind != Behaviour::steered) {
@@ -2114,6 +2336,14 @@ std::uint64_t Match::state_hash() const {
             hash_word(hash, static_cast<int>(kept_weapon_[t]));
         }
         hash_word(hash, static_cast<std::uint64_t>(retreat_left_));
+        if (extended()) {
+            hash_word(hash, static_cast<std::uint64_t>(girder_index_ * 4 + girder_held_ + 1));
+            hash_word(hash, (chute_ ? 1u : 0u) | (bungee_ ? 2u : 0u));
+            if (bungee_) { hash_double(hash, bungee_anchor_.x); hash_double(hash, bungee_anchor_.y); hash_double(hash, bungee_rest_); }
+            for (const auto& crate : crates_) { hash_double(hash, crate.fall); hash_word(hash, crate.settled); }
+            for (const auto& barrel : barrels_) hash_double(hash, barrel.fall);
+            for (const auto& mine : map_mines_) hash_double(hash, mine.fall);
+        }
         if (jet_fuel_ || dig_left_) {
             hash_word(hash, jet_);
             hash_word(hash, static_cast<std::uint64_t>(jet_fuel_));

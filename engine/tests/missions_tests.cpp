@@ -204,13 +204,13 @@ int main() {
                 Input up;
                 up.aim = 1;
                 for (int t = 0; t < 90; ++t) match.step(up);
-                check(match.units()[0].position.y < ground - 40 && match.jet_fuel() == 210 && match.units()[0].angle == 50.0, "it flies");
+                check(match.units()[0].position.y < ground - 40 && match.jet_fuel() == 510 && match.units()[0].angle == 50.0, "it flies");
                 match.step(use);
                 check(!match.jetting() && match.ammo(Weapon::jetpack) == 2, "switched off");
                 match.step(use);
                 check(match.jetting() && match.ammo(Weapon::jetpack) == 2, "lit again for free");
                 for (int t = 0; t < 200; ++t) match.step(up);
-                check(match.jet_fuel() <= 10, "fuel burns");
+                check(match.jet_fuel() == 310 && match.jet_tank() == 600, "fuel burns by thrust");
             }
             {
                 Match match = ready(Weapon::drill);
@@ -232,7 +232,7 @@ int main() {
                 match.step(use);
                 for (int t = 0; t < 400 && match.digging(); ++t) match.step({});
                 const Vec2 to = match.units()[0].position;
-                check(to.x > from.x + 80 && std::fabs(to.y - from.y) < 4.0, "level tunnel");
+                check(to.x > from.x + 55 && to.x < from.x + 75 && std::fabs(to.y - from.y) < 4.0, "level tunnel");  // the reference cuts 135 of its px
             }
         }
 

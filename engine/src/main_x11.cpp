@@ -1472,8 +1472,43 @@ private:
         if (!player_ && !match.is_ai_turn() &&
             ((match.phase() == Phase::aiming && weapon_needs_target(match.weapon())) ||
              (match.phase() == Phase::projectile && weapon_steered(match.weapon())))) {
-            rect(frame_, palette_.accent, mouse_x_ - 1, 0, 3, screen_height);   // strike line
-            rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
+            if (match.weapon() == Weapon::girder && match.config().rules_version >= 56) {
+                // The girder as it would be laid: green where it fits, red where it does not.
+                const int gx = world_under_x(mouse_x_), gy = world_under_y(mouse_y_);
+                const Vec2 along{std::cos(match.girder_angle()), std::sin(match.girder_angle())};
+                const double half = match.girder_length() / 2.0, side = Match::girder_thickness / 2.0;
+                XPoint corners[5];
+                for (int i = 0; i < 4; ++i) {
+                    const double a = (i == 1 || i == 2) ? half : -half, b = i >= 2 ? side : -side;
+                    corners[i] = {static_cast<short>(wx(gx + along.x * a - along.y * b)),
+                                  static_cast<short>(wy(gy + along.y * a + along.x * b))};
+                }
+                corners[4] = corners[0];
+                XSetLineAttributes(display_, gc_, 2, LineSolid, CapRound, JoinRound);
+                XSetForeground(display_, gc_, match.girder_fits(gx, gy) ? 0x40e040 : red_);
+                XDrawLines(display_, frame_, gc_, corners, 5, CoordModeOrigin);
+                XSetLineAttributes(display_, gc_, 0, LineSolid, CapButt, JoinMiter);
+            } else {
+                rect(frame_, palette_.accent, mouse_x_ - 1, 0, 3, screen_height);   // strike line
+                rect(frame_, palette_.accent, mouse_x_ - 12, mouse_y_ - 1, 25, 3);
+            }
+        }
+        if (match.parachuting() || match.on_bungee()) {   // own drawing of the canopy and the cord
+            const Unit& u = match.units()[match.active_unit()];
+            const int x = wx(u.position.x), y = wy(u.position.y);
+            XSetLineAttributes(display_, gc_, 2, LineSolid, CapRound, JoinRound);
+            if (match.on_bungee()) {
+                XSetForeground(display_, gc_, 0xd0d0d0);
+                XDrawLine(display_, frame_, gc_, wx(match.bungee_anchor().x), wy(match.bungee_anchor().y), x, y - px(6));
+            } else {
+                const int w = px(46), h = px(34), top = y - px(62);
+                XSetForeground(display_, gc_, team_colors_[u.team % 6]);
+                XFillArc(display_, frame_, gc_, x - w / 2, top, static_cast<unsigned>(w), static_cast<unsigned>(h), 0, 180 * 64);
+                XSetForeground(display_, gc_, 0xd0d0d0);
+                for (const int foot : {-w / 2, -w / 6, w / 6, w / 2})
+                    XDrawLine(display_, frame_, gc_, x + foot, top + h / 2, x, y - px(10));
+            }
+            XSetLineAttributes(display_, gc_, 0, LineSolid, CapButt, JoinMiter);
         }
         const double risen = world_height - match.water_level();  // sudden death lifts the sea
         if (!full_water_.empty()) {   // the game's wave strip, four staggered rows and its fill colour below
@@ -1560,7 +1595,7 @@ private:
             if (match.config().rules_version >= 49 && (current == Weapon::charge || current == Weapon::cluster || current == Weapon::banana))
                 name += "  " + std::to_string(match.fuse_choice() ? match.fuse_choice() : 3) + " sec";   // keys 1-5 set the fuse
             if (current == Weapon::jetpack && match.jet_fuel() > 0)
-                name += "  fuel " + std::to_string((match.jet_fuel() + 9) / 10);
+                name += "  fuel " + std::to_string(match.jet_tank() == 600 ? (match.jet_fuel() + 11) / 12 : (match.jet_fuel() + 9) / 10);
             label("white", palette_.text, 74, screen_height - 26, name);
         }
         // Damage taken rises from the unit and fades out of the way.

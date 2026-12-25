@@ -152,6 +152,18 @@ void Match::use_arsenal(const Input& input) {
     const Vec2 dir{u.facing * std::cos(angle), -std::sin(angle)};
     bool ends_turn = true;
     const Weapon used = weapon_;
+    if (extended()) {
+        if (used == Weapon::girder && (!input.has_target || !girder_fits(input.target_x, input.target_y))) return;
+        if (used == Weapon::parachute) {  // opened by hand in a fall; standing, it waits
+            if (!u.grounded && u.vertical_velocity > 0.0) {
+                chute_ = true;
+                consume(used);
+                emit(EventKind::launch, u.position, used, 0, active_team_);
+            }
+            return;
+        }
+        if (used == Weapon::bungee) return;  // it catches whoever walks off a ledge with it in hand
+    }
     if (schemed()) {
         if (weapon_needs_target(used) && !input.has_target) return;  // nothing is spent without a target
         consume(used);
@@ -218,15 +230,26 @@ void Match::use_arsenal(const Input& input) {
     case Behaviour::terrain:
         if (schemed() && weapon_ != Weapon::girder) {  // the torch and the drill take their time
             dig_weapon_ = weapon_;
-            dig_left_ = weapon_ == Weapon::drill ? 240 : 300;
-            const double slant = u.angle > 20.0 ? pi / 6.0 : (u.angle < -20.0 ? -pi / 6.0 : 0.0);
+            dig_left_ = weapon_ == Weapon::drill && !extended() ? 240 : 300;  // rules 56: both last 5 s
+            const double step = extended() ? pi / 8.0 : pi / 6.0;
+            const double slant = u.angle > 20.0 ? step : (u.angle < -20.0 ? -step : 0.0);
             dig_dir_ = {u.facing * std::cos(slant), -std::sin(slant)};
             dig_hit_ = 0;
             switched_allowed_ = false;
             charge_ = 0;
             return;
         }
-        if (weapon_ == Weapon::girder) {
+        if (weapon_ == Weapon::girder && extended()) {
+            const Vec2 along{std::cos(girder_angle()), std::sin(girder_angle())};
+            const double half = girder_length() / 2.0, side = girder_thickness / 2.0;
+            const int reach = static_cast<int>(half + side) + 1;
+            for (int j = input.target_y - reach; j <= input.target_y + reach; ++j)
+                for (int i = input.target_x - reach; i <= input.target_x + reach; ++i) {
+                    const double dx = i - input.target_x, dy = j - input.target_y;
+                    if (std::abs(dx * along.x + dy * along.y) <= half && std::abs(dy * along.x - dx * along.y) <= side)
+                        terrain_.fill_rect(i, j, i, j);
+                }
+        } else if (weapon_ == Weapon::girder) {
             if (!input.has_target) return;
             const int half = static_cast<int>(def.speed / 2);
             terrain_.fill_rect(input.target_x - half, input.target_y - 3, input.target_x + half, input.target_y + 3);
@@ -252,7 +275,7 @@ void Match::use_arsenal(const Input& input) {
         } else if (weapon_ == Weapon::jetpack && schemed()) {
             // Fire with the pack on switches it off (handled before this); with fuel left it may be lit again.
             jet_ = true;
-            jet_fuel_ = 300;
+            jet_fuel_ = jet_tank();
             switched_allowed_ = false;
             ends_turn = false;
         } else if (weapon_ == Weapon::jetpack) {
@@ -339,7 +362,8 @@ void Match::use_arsenal(const Input& input) {
     if (ends_turn) {
         phase_ = Phase::settling;
         settle_ticks_ = weapon_ == Weapon::skip || weapon_ == Weapon::surrender ? 1 : settle_duration;
-        if (used != Weapon::skip && used != Weapon::surrender) begin_retreat();
+        const bool at_once = extended() && (used == Weapon::girder || used == Weapon::teleport);  // no walking after
+        if (used != Weapon::skip && used != Weapon::surrender && !at_once) begin_retreat();
     } else if (schemed() && !jet_ && !available(weapon_)) {
         hold_available_weapon(Weapon::shell);
     }

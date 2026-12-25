@@ -50,11 +50,14 @@ public:
     Rect dirty_rect() const;
     void clear_dirty() const;
     void fill_rect(int x0, int y0, int x1, int y1);  // rules 18: girders add terrain
+    // Rules 56: a cavern's roof is a strip nothing can cut; the rest of the ceiling is ordinary land.
+    void set_ceiling(int rows) { ceiling_ = rows; fill_rect(0, 0, world_width - 1, rows - 1); }
 
 private:
     std::vector<std::uint8_t> cells_;
     std::uint64_t revision_ = 0;
     bool indestructible_ = false;
+    int ceiling_ = 0;
     mutable int dirty_x0_ = world_width, dirty_y0_ = world_height, dirty_x1_ = -1, dirty_y1_ = -1;
 };
 
@@ -248,12 +251,14 @@ struct Shot {
 // Rules 31: explosive barrels stand on the terrain in skirmish matches; any blast that reaches one sets it off.
 struct Barrel {
     Vec2 position;
+    double fall = 0.0;  // rules 56: cells a tick while it has no ground
 };
 
 // Rules 32: map mines wait on the ground; a unit stepping close arms one, and it goes off a second later.
 struct MapMine {
     Vec2 position;
     int fuse = -1;  // -1 idle, else ticks left
+    double fall = 0.0;  // rules 56
 };
 
 // Rules 55: a crate parachutes in at the start of some turns; touching it takes what it holds.
@@ -267,6 +272,8 @@ struct Crate {
     bool vital = false;  // a mission is about this crate
     bool step = false;   // part of a training's current step
     int bonus = 0;
+    bool settled = false;  // rules 56: it has been on the ground; from then on it falls like anything else
+    double fall = 0.0;
 };
 struct Target {
     Vec2 position;
@@ -389,6 +396,15 @@ public:
     // Whether two teams win together.
     bool jetting() const { return jet_; }
     int jet_fuel() const { return jet_fuel_; }  // ticks of thrust left
+    int jet_tank() const { return extended() ? 600 : 300; }
+    // Rules 56: the girder in hand (turned with left and right) and whether it can go here; the canopy and the cord.
+    static constexpr double girder_thickness = 10.0;
+    double girder_angle() const;  // radians, screen coordinates: 0 is level, negative rises to the right
+    double girder_length() const;
+    bool girder_fits(int x, int y) const;
+    bool parachuting() const { return chute_; }
+    bool on_bungee() const { return bungee_; }
+    Vec2 bungee_anchor() const { return bungee_anchor_; }
     bool digging() const { return dig_left_ > 0; }
     Weapon digging_with() const { return dig_weapon_; }
     Vec2 dig_direction() const { return dig_dir_; }
@@ -513,6 +529,16 @@ private:
     bool ai_walk_to_shot();
     bool walk_step(Unit& unit, int direction) const;
     Vec2 predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
+    int girder_index_ = 12;  // 0..7 short, 8..15 long, in steps of 22.5 degrees from upright
+    int girder_held_ = 0;    // the turning key of the previous tick
+    bool chute_ = false, bungee_ = false;
+    int hang_move_ = 0, hang_aim_ = 0;  // this tick's arrows while hanging
+    Vec2 bungee_anchor_{};
+    double bungee_rest_ = 0.0;
+    void burst_at(Vec2 centre, int damage, double crater, Weapon weapon);
+    void drop_object(Vec2& position, double& fall, double below);
+    void hang(Unit& unit);
+    void catch_on_bungee(Vec2 ledge);
     void drop_crate();
     void update_crates();
     void detonate_crates(Vec2 position, double radius);

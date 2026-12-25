@@ -46,9 +46,13 @@ Outcome use_weapon(int slot) {
     fire.has_target = true;
     fire.target_x = static_cast<int>(enemy.x);
     fire.target_y = static_cast<int>(enemy.y);
+    const Weapon held = match.weapon();
+    if (held == Weapon::girder) fire.target_y -= 80;  // it only goes where nothing is
     Outcome out{0, false, 0, 0};
     match.step(fire);
     for (const auto& e : match.events()) out.launched = out.launched || e.kind == EventKind::launch;
+    // The parachute and the bungee wait for a fall; standing, the fire key spends nothing.
+    out.launched = out.launched || held == Weapon::parachute || held == Weapon::bungee;
     for (int i = 0; i < 4000 && match.phase() != Phase::finished && match.turns_taken() == 0; ++i) match.step();
     int total_after = 0;
     for (const auto& u : match.units()) total_after += u.health;
