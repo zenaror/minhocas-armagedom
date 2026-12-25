@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "menu.hpp"
+#include "menu_layout.hpp"
 #include "replay.hpp"
 
 #include <iostream>
@@ -9,6 +10,89 @@
 using namespace artillery;
 void check(bool value, const char* reason) {
     if (!value) throw std::runtime_error(reason);
+}
+
+// The rectangles the screen is drawn from are the ones clicks are tested against.
+void layout_checks() {
+    const auto inside = [](const MenuLayout& layout) {
+        for (std::size_t i = 0; i < layout.boxes.size(); ++i) {
+            const MenuRect& a = layout.boxes[i].rect;
+            check(a.x >= 0 && a.y >= 0 && a.x + a.w <= 960 && a.y + a.h <= 540, "box on screen");
+            for (std::size_t j = i + 1; j < layout.boxes.size(); ++j) {
+                const MenuRect& b = layout.boxes[j].rect;
+                check(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, "boxes apart");
+            }
+        }
+    };
+    const auto centre = [](const MenuLayout& layout, std::size_t index) {
+        const MenuRect& r = layout.box_of(index)->rect;
+        return menu_hit(layout, r.x + r.w / 2, r.y + r.h / 2);
+    };
+    Menu menu(7);
+    std::vector<MenuEntry> missions, trainings;
+    for (int i = 0; i < 33; ++i) missions.push_back({"mission " + std::to_string(i), "difficulty 1"});
+    for (int i = 0; i < 14; ++i) trainings.push_back({"training " + std::to_string(i), "Not completed"});
+    menu.set_missions(missions, 0);
+    menu.set_trainings(trainings);
+    MenuLayout home = menu_layout(menu, 0);
+    inside(home);
+    check(home.grid && home.boxes.size() == menu.entries().size() && home.list.empty(), "everything on the home page at once");
+    for (std::size_t i = 0; i < menu.entries().size(); ++i) check(centre(home, i).found && centre(home, i).index == i, "home click");
+    // Arrows reach every entry of the home page from the first one.
+    std::vector<bool> seen(menu.entries().size(), false);
+    std::vector<std::size_t> open{0};
+    while (!open.empty()) {
+        const std::size_t at = open.back();
+        open.pop_back();
+        if (seen[at]) continue;
+        seen[at] = true;
+        for (const MenuKey key : {MenuKey::up, MenuKey::down, MenuKey::left, MenuKey::right}) open.push_back(menu_step(home, at, key));
+    }
+    for (const bool reached : seen) check(reached, "arrows reach every home entry");
+
+    menu.activate(2);  // missions
+    check(menu.page() == MenuPage::missions, "missions page");
+    MenuLayout list = menu_layout(menu, 0);
+    inside(list);
+    check(list.first == 0 && list.shown == 10 && list.total == 33 && !list.scrollbar.empty(), "long list scrolls");
+    check(centre(list, 33).index == 33, "back is always on screen");
+    menu.focus(20);
+    list = menu_layout(menu, list.first);
+    check(list.first == 11 && list.box_of(20), "the focus is kept in view");
+    menu.focus(15);  // moving within what is shown does not move the list
+    list = menu_layout(menu, list.first);
+    check(list.first == 11, "the list stays put under the pointer");
+    menu.focus(33);
+    check(menu_layout(menu, list.first).first == 11, "back keeps the place");
+    menu.focus(0);
+    menu.press(MenuKey::confirm);
+    check(menu.page() == MenuPage::briefing, "briefing opens");
+    const MenuLayout briefing = menu_layout(menu, 0);
+    inside(briefing);
+    check(!menu_hit(briefing, 476, 155).found && !menu_hit(briefing, 700, 300).found, "clicking the text does nothing");
+    const auto start = centre(briefing, 0), back = centre(briefing, 1);
+    check(start.found && start.index == 0 && back.found && back.index == 1, "briefing buttons");
+    for (const std::size_t index : {0u, 1u}) {  // every pixel of a button, edges included
+        const MenuRect r = briefing.box_of(index)->rect;
+        check(menu_hit(briefing, r.x, r.y).index == index && menu_hit(briefing, r.x + r.w - 1, r.y + r.h - 1).index == index &&
+              !menu_hit(briefing, r.x - 1, r.y).found && !menu_hit(briefing, r.x, r.y + r.h).found, "button edges");
+    }
+    check(menu_step(briefing, 0, MenuKey::left) == 1 && menu_step(briefing, 1, MenuKey::right) == 0, "briefing arrows");
+    check(menu.activate(start.index).mission.has_value(), "start by click");
+    menu.activate(back.index);
+    check(menu.page() == MenuPage::missions, "back by click");
+
+    menu.home();
+    menu.activate(1);
+    check(menu.page() == MenuPage::custom, "custom page");
+    const MenuLayout custom = menu_layout(menu, 0);
+    inside(custom);
+    const MenuBox& teams = *custom.box_of(0);
+    check(menu_hit(custom, teams.less.x + 2, teams.less.y + 2).adjustment == -1 &&
+          menu_hit(custom, teams.more.x + 2, teams.more.y + 2).adjustment == 1 &&
+          menu_hit(custom, teams.rect.x + 4, teams.rect.y + 4).adjustment == 0, "arrows of an adjustable row");
+    menu.set_options(55, false);
+    check(menu.music_volume() == 55 && !menu.effects_enabled(), "stored options apply");
 }
 
 int main() {
@@ -176,6 +260,7 @@ int main() {
         menu.activate(2);
         check(menu.page() == MenuPage::home, "library back");
         check(menu.press(MenuKey::back).quit, "home exit");
+        layout_checks();
         std::cout << "Quick / custom 6x3 / practice unlimited / challenge limit and replay verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

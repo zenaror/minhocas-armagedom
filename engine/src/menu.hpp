@@ -60,6 +60,9 @@ public:
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
+    void set_options(int music_volume, bool effects);
+    // The custom match as configured on its page so far.
+    const Config& custom() const { return custom_; }
     // Campaign: missions are played in order; clearing one unlocks the next. The adapter stores the count.
     static std::size_t campaign_size();
     void set_campaign_progress(std::size_t cleared);

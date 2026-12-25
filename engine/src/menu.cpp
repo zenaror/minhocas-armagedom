@@ -117,6 +117,14 @@ void Menu::show(MenuPage page) {
 
 void Menu::home() { show(MenuPage::home); }
 
+void Menu::set_options(int music_volume, bool effects) {
+    music_volume_ = std::clamp(music_volume, 0, 100) / 5 * 5;
+    effects_ = effects;
+    const auto keep = focused_;
+    rebuild();
+    focused_ = std::min(keep, entries_.size() - 1);
+}
+
 std::size_t Menu::campaign_size() { return campaign_count; }
 
 void Menu::set_campaign_progress(std::size_t cleared) {
@@ -174,7 +182,7 @@ void Menu::rebuild() {
                     {"Replays", replays_.empty() ? "None recorded yet" : std::to_string(replays_.size()) + " recorded"},
                     {"Free-for-all", "Four teams / CPU opponents / random arena"},
                     {"Options", "Music volume / sound effects"},
-                    {"Campaign", std::to_string(campaign_cleared_) + " of " + std::to_string(campaign_count) + " missions cleared"},
+                    {"Own campaign", std::to_string(campaign_cleared_) + " of " + std::to_string(campaign_count) + " missions cleared"},
                     {"Exit", "Close the laboratory"}};
         if (!trainings_.empty())  // what the installation brings goes near the top
             entries_.insert(entries_.begin() + 2, {"Training", "The game's own exercises against the clock"});
@@ -295,7 +303,7 @@ MenuResult Menu::confirm() {
         else if (label == "Challenges") show(MenuPage::challenges);
         else if (label == "Replays") { if (!replays_.empty()) show(MenuPage::replays); }
         else if (label == "Options") show(MenuPage::options);
-        else if (label == "Campaign") show(MenuPage::campaign);
+        else if (label == "Own campaign") show(MenuPage::campaign);
         else if (label == "Training") show(MenuPage::trainings);
         else if (label == "Missions") {
             show(MenuPage::missions);

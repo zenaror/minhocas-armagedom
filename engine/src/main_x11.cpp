@@ -7,6 +7,7 @@
 
 #include <sstream>
 #include "menu.hpp"
+#include "menu_layout.hpp"
 #include "controls.hpp"
 #include "camera.hpp"
 
@@ -47,8 +48,6 @@ constexpr int offset_y = 0;
 constexpr double ground_depth = 9.0;  // world units from a unit's position down to the ground it stands on
 constexpr int sky_above = 128;        // how far above the map the camera may look (256 reference pixels)
 constexpr double pi = 3.14159265358979323846;
-constexpr std::size_t menu_visible = 10;  // rows that fit above the footer; longer pages scroll with the focus
-constexpr int menu_left = 120, menu_top = 140, menu_width = 720, menu_row = 37;
 
 struct Palette {
     unsigned long sky, star, soil, rock, grass, water, panel, text, muted, accent;
@@ -150,8 +149,7 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources);
-        for (const auto& [name, image] : resources.menu_images)
-            menu_tiles_[name] = make_tile(name == "backdrop" ? scaled_copy(image, screen_width, screen_height) : scaled_copy(image, 50, 31));
+        for (const auto& [name, image] : resources.menu_images) menu_art_[name] = image;
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.ring_frames) full_ring_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.flame_frames) full_flame_.push_back(make_full(frame, 1.0, false));
@@ -219,6 +217,8 @@ public:
     void set_strings(std::map<std::string, std::string> strings) { strings_ = std::move(strings); }
     // Where the installation keeps its speech banks (its DATA folder).
     void set_speech_root(std::string root) { speech_root_ = std::move(root); }
+    // The installation itself, for pictures only some menu screens use.
+    void set_art_root(std::string root) { art_root_ = std::move(root); }
     // The installation's missions, and whether all of them may be chosen from the start.
     void set_missions(std::vector<MissionEntry> missions, bool unlocked) {
         missions_ = std::move(missions);
@@ -241,6 +241,7 @@ public:
         using clock = std::chrono::steady_clock;
         auto previous = clock::now();
         double accumulator = 0;
+        load_options();
         refresh_replays();
         load_campaign();
         load_missions();
@@ -295,7 +296,7 @@ public:
             ++frames;
             std::this_thread::sleep_for(std::chrono::milliseconds(8));
         }
-        if (!record_path_.empty()) save_replay_file(record_path_, *tape_, match_, record_replaces_);
+        if (!record_path_.empty()) save_replay_file(record_path_, *tape_, match_, record_replaces_), write_replay_note();
         const auto& match = visible_match();
         std::cout << "PC frames=" << frames << " ticks=" << match.tick()
                   << " state=" << std::hex << match.state_hash() << std::dec;
@@ -944,110 +945,8 @@ private:
     }
 
     // With the installation the menu wears the game's own backdrop, lettering and pictures.
-    void draw_menu() {
-        const auto backdrop = menu_tiles_.find("backdrop");
-        const bool dressed = backdrop != menu_tiles_.end() && face("white") && face("grey") && face("message4");
-        if (dressed) {
-            XCopyArea(display_, backdrop->second, frame_, gc_, 0, 0, screen_width, screen_height, 0, 0);
-            for (unsigned k = 0, state = 9u; k < 70; ++k) {   // a fixed sprinkle of stars
-                state = state * 1664525u + 1013904223u;
-                const int x = static_cast<int>((state >> 7) % screen_width);
-                state = state * 1664525u + 1013904223u;
-                rect(frame_, k % 3 ? grey_ : white_, x, static_cast<int>((state >> 9) % screen_height), k % 7 ? 1 : 2, k % 7 ? 1 : 2);
-            }
-        } else {
-            rect(frame_, palette_.sky, 0, 0, screen_width, screen_height);
-            rect(frame_, palette_.panel, 0, 0, screen_width, 114);
-            rect(frame_, palette_.accent, menu_left, 110, menu_width, 3);
-        }
-        const auto title = [&](int x, int y, const std::string& message, bool large) {
-            if (dressed) { label(large ? "message4" : "white", palette_.text, x, y - (large ? 26 : 14), message); return; }
-            if (XFontStruct* font = large ? title_font_ : menu_font_) XSetFont(display_, gc_, font->fid);
-            text(large ? palette_.text : palette_.muted, x, y, message);
-        };
-        title(menu_left, 47, "ARTILLERY LAB", true);
-        const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
-                              (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a finished match, or continue one you left" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : (menu_.page() == MenuPage::missions ? "Missions of the game" : (menu_.page() == MenuPage::trainings ? "Training" : (menu_.page() == MenuPage::briefing ? "Briefing" : "Choose a challenge")))))));
-        title(menu_left, 80, section, false);
-        const auto& entries = menu_.entries();
-        const std::size_t first = menu_first_row();
-        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
-        if (menu_.page() == MenuPage::briefing) draw_briefing(missions_[menu_.chosen_mission()]);
-        for (std::size_t i = first; i < entries.size() && i < first + menu_visible; ++i) {
-            const int y = (menu_.page() == MenuPage::briefing ? screen_height - 3 * menu_row : menu_top) +
-                          static_cast<int>(i - first) * menu_row;
-            const bool selected = i == menu_.focused();
-            if (dressed) {
-                framed(selected ? team_colors_[3] : grey_, menu_left, y, menu_width, menu_row - 4);
-            } else {
-                rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
-                if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
-            }
-            int label_x = menu_left + 18;
-            if (menu_.page() == MenuPage::home) {
-                const char* key = entries[i].label == "Quick skirmish" ? "singleplayer" :
-                                  entries[i].label == "Custom match" ? "multiplayer" :
-                                  entries[i].label == "Options" ? "options" : nullptr;
-                const auto tile = key ? menu_tiles_.find(key) : menu_tiles_.end();
-                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 50, 31, menu_left + 10, y + 1);
-                label_x = menu_left + 72;
-            }
-            const auto row = [&](const char* role, unsigned long ink, int x, const std::string& message) {
-                if (dressed) label(role, ink, x, y + 8, message);
-                else text(ink, x, y + 21, message);
-            };
-            row(selected ? "team4" : "white", selected ? palette_.accent : palette_.text, label_x, entries[i].label);
-            if (entries[i].adjustable) {
-                row("grey", palette_.muted, menu_left + menu_width - 300, "<");
-                row("white", palette_.text, menu_left + menu_width - 272, fit_row_text(entries[i].detail, menu_width - 272 - 12));
-                row("grey", palette_.muted, menu_left + menu_width - 35, ">");
-            } else {
-                row("grey", palette_.muted, menu_left + 282, fit_row_text(entries[i].detail, menu_width - 282 - 4));
-            }
-        }
-        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
-        if (menu_.page() == MenuPage::home && themes_.empty())
-            text(palette_.accent, menu_left, 100, "Game files not found: set ARTILLERY_GAME_DIR to your installation folder");
-        title(menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row", false);
-        if (default_font_) XSetFont(display_, gc_, default_font_->fid);
-        XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
-        XFlush(display_);
-    }
-
-    void draw_briefing(const MissionEntry& mission) {
-        const Face* f = face("white");
-        const auto line_of = [&](int y, const std::string& message, bool heading) {
-            if (f) label(heading ? "team4" : "white", palette_.text, menu_left, y - 12, message);
-            else text(heading ? palette_.accent : palette_.text, menu_left, y, message);
-        };
-        const auto too_long = [&](const std::string& message) {
-            return f ? text_width(*f, message) > menu_width : static_cast<int>(message.size()) >= menu_width / 9 - 1;
-        };
-        line_of(menu_top + 12, mission.name, true);
-        int y = menu_top + 40;
-        std::istringstream paragraphs(mission.briefing);
-        std::string paragraph;
-        while (std::getline(paragraphs, paragraph) && y < screen_height - 3 * menu_row - 8) {
-            std::istringstream words(paragraph);
-            std::string word, line;
-            while (words >> word) {
-                if (!line.empty() && too_long(line + " " + word)) {
-                    line_of(y, line, false);
-                    y += 18;
-                    line.clear();
-                }
-                line += (line.empty() ? "" : " ") + word;
-            }
-            if (!line.empty()) { line_of(y, line, false); y += 18; }
-            else y += 6;
-        }
-    }
-
-    std::size_t menu_first_row() const {
-        const std::size_t count = menu_.entries().size();
-        if (count <= menu_visible) return 0;
-        return std::min(menu_.focused() >= menu_visible ? menu_.focused() - menu_visible + 1 : std::size_t{0}, count - menu_visible);
-    }
+    struct ReplayNote { std::string title, state, details; bool finished = false; };
+#include "menu_x11.inc"
 
     // Sounds the original game plays that the simulation does not publish: footsteps, the clock's last ticks and
     // the select cue at a turn change. Derived from visible state only (audio side, never feeds back).
@@ -1780,6 +1679,29 @@ private:
         XFlush(display_);
     }
 
+    static std::filesystem::path note_path(std::filesystem::path replay) { return replay.replace_extension(".txt"); }
+    // What a saved session was and whether it is over, so the list can say it without replaying every file.
+    void write_replay_note() const {
+        std::string title;
+        if (const MissionEntry* entry = mission_of(match_)) title = (entry->training ? "Training: " : "Mission: ") + entry->name;
+        else if (match_.config().mode == MatchMode::practice) title = "Practice range";
+        else if (match_.config().mode == MatchMode::challenge) title = "Challenge";
+        else title = std::to_string(match_.config().teams) + " teams, " + std::to_string(match_.config().units_per_team) +
+                     " a side, " + (match_.config().ai_opponents ? "against the computer" : "local players");
+        std::ofstream(note_path(record_path_)) << (match_.phase() == Phase::finished ? 1 : 0) << '\n' << title << '\n';
+    }
+    static ReplayNote read_replay_note(const std::filesystem::path& replay) {
+        ReplayNote note;
+        std::ifstream in(note_path(replay));
+        int finished = 0;
+        if (in >> finished) {
+            note.finished = finished != 0;
+            in.ignore();
+            std::getline(in, note.title);
+        }
+        return note;
+    }
+
     // Lists the session recordings (newest first) for the Replays page.
     void refresh_replays() {
         replay_files_.clear();
@@ -1791,15 +1713,28 @@ private:
             if (entry.is_regular_file() && entry.path().extension() == ".artr")
                 found.push_back({entry.last_write_time(), entry.path()});
         std::sort(found.rbegin(), found.rend());
-        if (found.size() > 8) found.resize(8);  // the page shows the eight most recent
+        if (found.size() > 30) found.resize(30);  // the page shows the thirty most recent
+        replay_notes_.clear();
         for (const auto& item : found) {
             try {
                 const Replay replay = load_replay_file(item.second.string());
-                items.push_back({item.second.stem().string().substr(0, 28),
-                                 std::to_string(replay.config().teams) + " teams / " +
-                                 arena_name(replay.config().arena) + " / " +
-                                 std::to_string(replay.ticks() / 60) + " s / rules " +
-                                 std::to_string(replay.config().rules_version)});
+                ReplayNote note = read_replay_note(item.second);
+                const Config& config = replay.config();
+                if (note.title.empty())
+                    note.title = std::string(mode_name(config.mode)) + ", " + std::to_string(config.teams) + " teams";
+                const auto seconds = replay.ticks() / 60;
+                char clock[16];
+                std::snprintf(clock, sizeof clock, "%u:%02u", static_cast<unsigned>(seconds / 60), static_cast<unsigned>(seconds % 60));
+                const auto written = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+                    item.first - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+                const std::time_t when = std::chrono::system_clock::to_time_t(written);
+                char date[32] = "";
+                if (const std::tm* local = std::localtime(&when)) std::strftime(date, sizeof date, "%d/%m %H:%M", local);
+                note.state = std::string(note.finished ? "watch" : "continue") + "  " + date;
+                note.details = std::to_string(config.teams) + " teams, " + clock + " played, saved " + date +
+                               ", rules " + std::to_string(config.rules_version);
+                items.push_back({note.title, note.state});
+                replay_notes_.push_back(std::move(note));
                 replay_files_.push_back(item.second.string());
             } catch (const std::exception&) {}  // damaged files are simply not listed
         }
@@ -1945,7 +1880,22 @@ private:
         std::ofstream(campaign_path()) << menu_.campaign_progress() << "\n";
     }
 
+    std::filesystem::path options_path() const { return std::filesystem::path(session_dir_) / "options.txt"; }
+    void load_options() {
+        if (session_dir_.empty()) return;
+        std::ifstream in(options_path());
+        int volume = 0, effects = 0;
+        if (in >> volume >> effects) menu_.set_options(volume, effects != 0);
+        saved_options_ = {menu_.music_volume(), menu_.effects_enabled()};
+        apply_options();
+    }
+
     void apply_options() {
+        const std::pair<int, bool> now{menu_.music_volume(), menu_.effects_enabled()};
+        if (!session_dir_.empty() && now != saved_options_) {
+            saved_options_ = now;
+            std::ofstream(options_path()) << now.first << ' ' << (now.second ? 1 : 0) << '\n';
+        }
         if (music_ && applied_volume_ != menu_.music_volume()) {
             applied_volume_ = menu_.music_volume();
             audio_.set_music(music_, applied_volume_);
@@ -1983,31 +1933,18 @@ private:
         }
     }
 
-    void menu_pointer(int x, int y, bool click) {
-        if (x < menu_left || x >= menu_left + menu_width || y < menu_top ||
-            static_cast<std::size_t>((y - menu_top) / menu_row) >= menu_visible) return;
-        const auto row = menu_first_row() + static_cast<std::size_t>((y - menu_top) / menu_row);
-        if (row >= menu_.entries().size() || (y - menu_top) % menu_row >= menu_row - 6) return;
-        menu_.focus(row);
-        if (click) {
-            int adjustment = 0;
-            if (menu_.entries()[row].adjustable) {
-                if (x >= menu_left + menu_width - 320 && x < menu_left + menu_width - 272)
-                    adjustment = -1;
-                else if (x >= menu_left + menu_width - 60) adjustment = 1;
-            }
-            apply_menu(menu_.activate(row, adjustment));
-        }
-    }
-
     void key(KeySym key, bool down) {
         if (in_menu_) {
             if (!down) return;
             switch (key) {
-            case XK_Up: apply_menu(menu_.press(MenuKey::up)); break;
-            case XK_Down: apply_menu(menu_.press(MenuKey::down)); break;
-            case XK_Left: apply_menu(menu_.press(MenuKey::left)); break;
-            case XK_Right: apply_menu(menu_.press(MenuKey::right)); break;
+            case XK_Up: menu_arrow(MenuKey::up); break;
+            case XK_Down: menu_arrow(MenuKey::down); break;
+            case XK_Left: menu_arrow(MenuKey::left); break;
+            case XK_Right: menu_arrow(MenuKey::right); break;
+            case XK_Prior: menu_scroll(-10); break;
+            case XK_Next: menu_scroll(10); break;
+            case XK_Home: menu_scroll(-1000); break;
+            case XK_End: menu_scroll(1000); break;
             case XK_Return: case XK_space: apply_menu(menu_.press(MenuKey::confirm)); break;
             case XK_Escape: apply_menu(menu_.press(MenuKey::back)); break;
             default: break;
@@ -2031,7 +1968,7 @@ private:
             if (down && arsenal_open_) { arsenal_open_ = false; break; }
             if (down && menu_enabled_) {
                 if (!record_path_.empty()) {
-                    save_replay_file(record_path_, *tape_, match_, record_replaces_);
+                    save_replay_file(record_path_, *tape_, match_, record_replaces_), write_replay_note();
                     refresh_replays();
                     std::cout << "saved session " << record_path_ << std::endl;
                     record_path_.clear();
@@ -2319,6 +2256,8 @@ private:
                     const int slot = panel_slot_at(mouse_x_, mouse_y_);
                     if (slot >= 0) arsenal_sel_ = slot;
                 }
+            } else if (event.type == ButtonPress && in_menu_ && (event.xbutton.button == Button4 || event.xbutton.button == Button5)) {
+                menu_scroll(event.xbutton.button == Button4 ? -1 : 1);
             } else if (event.type == ButtonPress && event.xbutton.button == Button1) {
                 mouse_x_ = event.xbutton.x;
                 mouse_y_ = event.xbutton.y;
@@ -2348,6 +2287,7 @@ private:
     int zoom_ = 2;
     std::shared_ptr<MusicStream> music_;
     int applied_volume_ = 35;
+    std::pair<int, bool> saved_options_{35, true};
     std::vector<Theme> themes_;
     std::vector<TeamRoster> rosters_;
     std::vector<std::uint8_t> custom_map_;  // --map picture
@@ -2421,7 +2361,15 @@ private:
     Texture soil_;
     std::vector<std::uint8_t> fine_;                // terrain at picture resolution
     XImage* scene_image_ = nullptr;
-    std::map<std::string, Pixmap> menu_tiles_;
+    std::map<std::string, Image> menu_art_;        // menu pictures by name, as loaded
+    std::map<std::string, Pixmap> menu_pictures_;  // and scaled, by name and size
+    std::string art_root_;
+    Pixmap preview_{};
+    std::uint64_t preview_key_ = 0;
+    MenuLayout layout_;
+    MenuPage menu_scroll_page_ = MenuPage::home;
+    std::size_t menu_scroll_ = 0;
+    std::vector<ReplayNote> replay_notes_;  // by place in the replay list
     unsigned long black_ = 0, white_ = 0, red_ = 0, grey_ = 0;
     std::array<unsigned long, 6> team_colors_{};
     long message_key_ = -1;
@@ -2651,6 +2599,7 @@ int main(int argc, char** argv) {
             std::filesystem::path data(resource_root);
             if (std::filesystem::is_directory(data / "DATA")) data /= "DATA";
             desktop.set_speech_root(data.string());
+            desktop.set_art_root(data.parent_path().string());
             desktop.set_strings(load_pc_strings(data.string()));
             desktop.set_missions(load_pc_missions(data.string()), unlock_missions);
         }

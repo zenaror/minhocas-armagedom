@@ -239,3 +239,6 @@ image.menu.backdrop=graphics/backdrop.bmp
 image.menu.singleplayer=graphics/MainMenu/singleplayer.bmp
 image.menu.multiplayer=graphics/MainMenu/multiplayer.bmp
 image.menu.options=graphics/MainMenu/options.bmp
+image.menu.quickstart=graphics/1UpMenu/quickstart0.bmp
+image.menu.missions=graphics/1UpMenu/missions0.bmp
+image.menu.training=graphics/1UpMenu/Training0.bmp
