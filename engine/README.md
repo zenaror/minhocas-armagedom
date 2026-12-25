@@ -229,6 +229,13 @@ tempo extra por item e recorde.
 Ainda não reproduzido: mensagens de história durante a partida, tipos de evento 9, 11, 17 e 18, repetição de
 dicas após derrotas, armas fixas e raio de ação da IA. A queda dos alvos no ar é uma aproximação.
 
+## Ferramentas (regras 55)
+
+O jetpack voa enquanto há combustível (cima empurra para cima, esquerda e direita para os lados; disparo desliga e
+religa). O maçarico abre um túnel reto ou inclinado conforme a mira e a britadeira desce; os dois duram alguns
+segundos, param com um novo disparo e dão o tempo de retirada. Quem se machuca no próprio turno perde o resto
+dele. Velocidades, combustível e dano são valores do motor, ainda não medidos no jogo.
+
 ## Desafios iniciais
 
 - Ridge shot: acertar um alvo nas colinas escarpadas em até quatro turnos.

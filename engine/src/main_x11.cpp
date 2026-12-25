@@ -2568,7 +2568,7 @@ int main(int argc, char** argv) {
             std::error_code ignored;
             const fs::path exe = fs::read_symlink("/proc/self/exe", ignored).parent_path();
             for (const char* rel : {"tools/gog-manifest.default.txt", "../tools/gog-manifest.default.txt",
-                                     "../../engine/tools/gog-manifest.default.txt", "engine/tools/gog-manifest.default.txt"}) {
+                                     "../../tools/gog-manifest.default.txt", "engine/tools/gog-manifest.default.txt"}) {
                 manifests.push_back(fs::path(rel));
                 manifests.push_back(exe / rel);
             }
