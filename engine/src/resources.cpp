@@ -637,6 +637,9 @@ ResourceManifest read_resource_manifest(std::istream& input) {
             {"gfx.blast_bank", &manifest.gfx_blast_bank}, {"gfx.smoke_bank", &manifest.gfx_smoke_bank},
             {"gfx.cloud_bank", &manifest.gfx_cloud_bank}, {"gfx.arrow_bank", &manifest.gfx_arrow_bank},
             {"gfx.ring_bank", &manifest.gfx_ring_bank}, {"gfx.flame_bank", &manifest.gfx_flame_bank},
+            {"gfx.fly_bank", &manifest.gfx_fly_bank}, {"gfx.winner_bank", &manifest.gfx_winner_bank},
+            {"gfx.fidget1_bank", &manifest.gfx_fidget_bank[0]}, {"gfx.fidget2_bank", &manifest.gfx_fidget_bank[1]},
+            {"gfx.fidget3_bank", &manifest.gfx_fidget_bank[2]}, {"gfx.fidget4_bank", &manifest.gfx_fidget_bank[3]},
             {"gfx.word1_bank", &manifest.gfx_word_bank[0]}, {"gfx.word2_bank", &manifest.gfx_word_bank[1]},
             {"gfx.word3_bank", &manifest.gfx_word_bank[2]}, {"gfx.word4_bank", &manifest.gfx_word_bank[3]},
             {"gfx.crosshair_bank", &manifest.gfx_crosshair_bank},
@@ -796,6 +799,9 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         load(manifest.gfx_smoke_bank, pack.smoke_frames);
         load(manifest.gfx_ring_bank, pack.ring_frames);
         load(manifest.gfx_flame_bank, pack.flame_frames);
+        load(manifest.gfx_fly_bank, pack.fly_frames);
+        load(manifest.gfx_winner_bank, pack.winner_frames);
+        for (std::size_t i = 0; i < 4; ++i) load(manifest.gfx_fidget_bank[i], pack.fidget_frames[i]);
         for (std::size_t i = 0; i < 4; ++i) load(manifest.gfx_word_bank[i], pack.word_frames[i]);
         load(manifest.gfx_charge_bank, pack.charge_frames);
         for (unsigned size = 0; size < 3; ++size) load(manifest.gfx_cloud_bank, pack.cloud_frames[size], size);

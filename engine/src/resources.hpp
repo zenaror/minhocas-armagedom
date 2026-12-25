@@ -73,6 +73,9 @@ struct ResourceManifest {
     std::string gfx_ring_bank;       // the shock ring of an explosion
     std::string gfx_flame_bank;      // sparks thrown by an explosion
     std::string gfx_word_bank[4];    // the words an explosion shouts
+    std::string gfx_fly_bank;        // a unit thrown by a blast
+    std::string gfx_winner_bank;     // the winners' dance
+    std::string gfx_fidget_bank[4];  // what an idle unit does now and then
     std::string gfx_blast_bank;      // explosion animation
     std::string gfx_grave_bank;      // first of six team gravestone banks
     std::string gfx_charge_bank;     // the growing blobs of the shot strength
@@ -129,6 +132,7 @@ struct ResourcePack {
     std::vector<Image> blast_frames; // from gfx.dir / gfx.blast_bank
     std::vector<Image> smoke_frames; // from gfx.dir / gfx.smoke_bank
     std::vector<Image> ring_frames, flame_frames, word_frames[4];
+    std::vector<Image> fly_frames, winner_frames, fidget_frames[4];
     std::vector<Image> unit_frames;  // from gfx.dir / gfx.unit_bank (full-colour, optional)
     std::vector<Theme> themes;
     std::map<std::string, Font> fonts;  // by role

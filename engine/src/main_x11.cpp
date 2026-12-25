@@ -494,6 +494,11 @@ private:
             for (const auto& frame : resources.walk_frames) full_walk_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.jump_frames) full_jump_[facing].push_back(make_full(frame, 1.0, facing > 0));
             for (const auto& frame : resources.fall_frames) full_fall_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& frame : resources.fly_frames) full_fly_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (const auto& frame : resources.winner_frames) full_winner_[facing].push_back(make_full(frame, 1.0, facing > 0));
+            for (std::size_t k = 0; k < 4; ++k)
+                for (const auto& frame : resources.fidget_frames[k])
+                    full_fidget_[k][facing].push_back(make_full(frame, 1.0, facing > 0));
         }
         external_sprites_ = true;
     }
@@ -1300,6 +1305,8 @@ private:
         if (last_unit_x_.size() != units.size()) {
             last_unit_x_.assign(units.size(), -1e9);
             air_since_.assign(units.size(), -1);
+            last_health_.assign(units.size(), 0);
+            thrown_.assign(units.size(), 0);
         }
         for (std::size_t i = 0; i < units.size(); ++i) {
             const auto& u = units[i];
@@ -1328,9 +1335,17 @@ private:
                 const int tick = match.tick();
                 if (u.grounded) air_since_[i] = -1;
                 else if (air_since_[i] < 0 || tick < air_since_[i]) air_since_[i] = tick;
+                if (u.health < last_health_[i]) thrown_[i] = tick + 1;  // a blow sends it tumbling until it lands
+                else if (u.grounded && tick > thrown_[i] + 6) thrown_[i] = 0;
+                last_health_[i] = u.health;
                 const auto& pose = full_hold_[static_cast<int>(match.weapon())];
                 const FullSprite* picture = nullptr;
-                if (!u.grounded && u.vertical_velocity < 0 && !full_jump_[facing].empty())
+                const bool won = match.phase() == Phase::finished && match.winner() >= 0 && match.friendly(u.team, match.winner());
+                if (!u.grounded && thrown_[i] && !full_fly_[facing].empty())
+                    picture = &full_fly_[facing][static_cast<std::size_t>(tick / 2 + static_cast<int>(i) * 9) % full_fly_[facing].size()];
+                else if (won && u.grounded && !full_winner_[facing].empty())
+                    picture = &full_winner_[facing][static_cast<std::size_t>(tick / 4 + static_cast<int>(i) * 3) % full_winner_[facing].size()];
+                else if (!u.grounded && u.vertical_velocity < 0 && !full_jump_[facing].empty())
                     picture = &full_jump_[facing][std::min<std::size_t>(full_jump_[facing].size() - 1,
                                                   static_cast<std::size_t>((tick - air_since_[i]) / 3))];
                 else if (!u.grounded && !full_fall_[facing].empty())
@@ -1346,6 +1361,11 @@ private:
                     const std::size_t span = count > 1 ? 2 * count - 2 : 1;
                     const std::size_t beat = (static_cast<std::size_t>(tick) * 25 / 60 + i * 7) % span;
                     picture = &full_idle_[facing][beat < count ? beat : span - beat];
+                    // Now and then a waiting unit blinks, scratches or looks around.
+                    const int period = 420, since = (tick + static_cast<int>(i) * 137) % period;
+                    const auto& fidget = full_fidget_[((tick + static_cast<int>(i) * 137) / period + static_cast<int>(i)) % 4][facing];
+                    if (!fidget.empty() && since / 3 < static_cast<int>(fidget.size()))
+                        picture = &fidget[static_cast<std::size_t>(since / 3)];
                 }
                 draw_full(*picture, x, centre, art);
             } else {
@@ -2328,7 +2348,8 @@ private:
     std::uint64_t scene_refreshes_ = 0, scene_pixels_ = 0, scene_mismatch_rows_ = 0;
     unsigned external_sounds_ = 0;
     bool external_music_ = false;
-    std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2];
+    std::vector<FullSprite> full_idle_[2], full_jump_[2], full_fall_[2], full_fly_[2], full_winner_[2], full_fidget_[4][2];
+    std::vector<int> last_health_, thrown_;  // by unit: what it had last frame, and the tick a blow threw it
     std::vector<FullSprite> full_hold_[80];  // left-facing frames then right-facing frames
     std::vector<FullSprite> full_shot_[80], full_crosshair_[6], full_icon_[80];
     std::array<std::vector<FullSprite>, 3> full_crate_, full_crate_fall_;
