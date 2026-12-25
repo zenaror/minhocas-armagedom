@@ -58,6 +58,13 @@ ResourcePack load_pc_resources(const std::string& root, const std::string& manif
         return std::make_unique<std::ifstream>(candidate, std::ios::binary);
     });
     pack.schemes = load_schemes(directory);
+    std::ifstream team_file(directory / "User" / "Teams" / "WG.WGT", std::ios::binary);
+    if (team_file) {
+        std::vector<std::uint8_t> data(65536);
+        team_file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+        data.resize(static_cast<std::size_t>(team_file.gcount()));
+        pack.teams = parse_teams(data);
+    }
     return pack;
 }
 

@@ -207,7 +207,8 @@ escolhe pela linha de comando. O esquema define tempo de turno, tempo para se af
 inicial, dano de queda, demora das minas, munição e atraso de cada arma, caixas de arma, saúde e utilidade,
 tempo de rodada, morte súbita (empate, golpe nuclear, 1 ponto de energia ou só água) e a subida da água.
 O painel F1-F12 mostra o que a equipe tem, com a contagem, ou "+N" turnos de espera. O replay guarda o
-esquema inteiro. Treino, desafios e campanha continuam com as regras abertas.
+esquema inteiro. Os nomes das minhocas vêm de `User/Teams/WG.WGT`: as equipes "1-UP" em diante para os
+jogadores e "CPU 1" em diante para o computador. Treino, desafios e campanha continuam com as regras abertas.
 
 Ainda não existem no motor: Mad Cow, Damage x2, Freeze, Girder pack, Ming Vase, Carpet Bomb, Mole Squadron,
 MB Bomb e Sheep Strike (entradas do esquema ignoradas), nem a potência por arma, a sequência manual de

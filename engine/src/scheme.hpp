@@ -22,4 +22,16 @@ Scheme standard_scheme();
 // engine does not have are ignored.
 std::optional<Scheme> parse_scheme(const std::vector<std::uint8_t>& data);
 
+// A team as the player's team file (User/Teams/WG.WGT) keeps it.
+struct TeamRoster {
+    std::string name;
+    std::vector<std::string> worms;  // eight names
+    std::string speech_bank;         // may name a bank that is not installed
+};
+
+// Reads a reference team file: "WGT", a header of 11 bytes and records of 2032 bytes whose first fields are the
+// team name, eight worm names (17 bytes each, zero ended), the CPU level and the speech bank. Empty when the
+// data is not such a file.
+std::vector<TeamRoster> parse_teams(const std::vector<std::uint8_t>& data);
+
 }

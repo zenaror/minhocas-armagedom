@@ -152,6 +152,18 @@ int main() {
             const Replay read = Replay::read(stored);
             check(read.config().scheme == scheme, "scheme in the replay");
         }
+        {   // A synthetic team file with two records.
+            std::vector<std::uint8_t> data(11 + 2 * 2032, 0);
+            data[0] = 'W'; data[1] = 'G'; data[2] = 'T'; data[5] = 2;
+            const auto put = [&](std::size_t at, const std::string& value) { std::copy(value.begin(), value.end(), data.begin() + at); };
+            put(11, "1-UP"); put(11 + 17, "Ada"); put(11 + 17 * 8, "Zed"); put(11 + 154, "English");
+            put(11 + 2032, "CPU 1");
+            const auto teams = parse_teams(data);
+            check(teams.size() == 2 && teams[0].name == "1-UP" && teams[0].worms.size() == 8 && teams[0].worms[0] == "Ada" &&
+                  teams[0].worms[7] == "Zed" && teams[0].speech_bank == "English" && teams[1].name == "CPU 1", "team file");
+            data.resize(100);
+            check(parse_teams(data).empty(), "truncated team file");
+        }
         {   // A synthetic version 2 file.
             std::vector<std::uint8_t> data(41 + 64 * 4, 0);
             data[0] = 'S'; data[1] = 'C'; data[2] = 'H'; data[3] = 'M'; data[4] = 2;

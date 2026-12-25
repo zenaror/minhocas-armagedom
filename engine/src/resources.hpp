@@ -101,6 +101,7 @@ struct Theme {
 
 struct ResourcePack {
     std::vector<NamedScheme> schemes;  // the player's own scheme files, in the game's order
+    std::vector<TeamRoster> teams;     // the player's team file
     std::array<std::vector<std::int16_t>, 9> sounds;
     std::map<std::string, std::vector<std::int16_t>> weapon_sounds;
     std::map<std::string, std::vector<std::int16_t>> cue_sounds;

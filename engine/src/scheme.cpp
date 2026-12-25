@@ -89,4 +89,26 @@ std::optional<Scheme> parse_scheme(const std::vector<std::uint8_t>& data) {
     return s;
 }
 
+std::vector<TeamRoster> parse_teams(const std::vector<std::uint8_t>& data) {
+    constexpr std::size_t first = 11, record = 2032, field = 17, worms = 8, bank_at = field * (worms + 1) + 1;
+    std::vector<TeamRoster> teams;
+    if (data.size() < first || data[0] != 'W' || data[1] != 'G' || data[2] != 'T') return teams;
+    const auto text = [&](std::size_t at, std::size_t length) {
+        std::string value;  // the file is in the Windows code page; only printable ASCII is kept
+        for (std::size_t i = 0; i < length && data[at + i]; ++i)
+            value += data[at + i] >= 32 && data[at + i] < 127 ? static_cast<char>(data[at + i]) : '?';
+        return value;
+    };
+    const std::size_t count = std::min<std::size_t>(data[5], (data.size() - first) / record);
+    for (std::size_t n = 0; n < count; ++n) {
+        const std::size_t at = first + n * record;
+        TeamRoster team;
+        team.name = text(at, field);
+        for (std::size_t w = 0; w < worms; ++w) team.worms.push_back(text(at + field * (w + 1), field));
+        team.speech_bank = text(at + bank_at, 32);
+        teams.push_back(std::move(team));
+    }
+    return teams;
+}
+
 }

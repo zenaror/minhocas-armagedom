@@ -164,6 +164,7 @@ public:
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) soil_ = texture(*resources.soil);
         menu_.set_game_maps(game_maps());
+        rosters_ = resources.teams;
         menu_.set_schemes(resources.schemes, default_scheme(resources.schemes));
         for (const auto& frame : resources.water_frames) full_water_.push_back(make_full(frame, 1.0, false));
         if (!full_water_.empty()) water_fill_ = packed_pixel(resources.water_fill);
@@ -951,13 +952,29 @@ private:
         }
     }
 
-    static const char* unit_name(const std::vector<Unit>& units, std::size_t i) {
+    // With the game's team file, players are its "N-UP" teams and the computer its "CPU N" ones.
+    std::string unit_name(const Match& match, std::size_t i) const {
+        const auto& units = match.units();
         static const char* const names[] = {"Pip", "Moss", "Ember", "Quill", "Brindle", "Nettle", "Tarn", "Wick",
                                            "Sorrel", "Fable", "Cobb", "Ash", "Larch", "Mote", "Rue", "Thistle",
                                            "Juno", "Bram", "Sedge", "Plover", "Vane", "Kestrel", "Dill", "Onyx"};
         int slot = 0;
         for (std::size_t j = 0; j < i; ++j) slot += units[j].team == units[i].team;
-        return names[(units[i].team * 4 + slot) % 24];
+        const int team = units[i].team;
+        const std::string wanted = team_name(match, team);
+        for (const auto& roster : rosters_)
+            if (roster.name == wanted && static_cast<std::size_t>(slot) < roster.worms.size() && !roster.worms[slot].empty())
+                return roster.worms[static_cast<std::size_t>(slot)];
+        return names[(team * 4 + slot) % 24];
+    }
+
+    // "1-UP", "2-UP" for the players and "CPU 1" onward for the computer's teams.
+    static std::string team_name(const Match& match, int team) {
+        const bool cpu = team == 0 ? match.config().ai_first_team : match.config().ai_opponents;
+        int order = 1;  // this team's place among the teams of its kind
+        for (int other = 0; other < team; ++other)
+            order += (other == 0 ? match.config().ai_first_team : match.config().ai_opponents) == cpu;
+        return cpu ? "CPU " + std::to_string(order) : std::to_string(order) + "-UP";
     }
 
     void outlined(unsigned long color, int x, int y, const std::string& message) {
@@ -1091,7 +1108,7 @@ private:
             }
             last_unit_x_[i] = u.position.x;
             const int plates = centre - px(16);  // reference layout: name over health, just above the head
-            plate(x, plates - 34, unit_name(units, i), u.team);
+            plate(x, plates - 34, unit_name(match, i), u.team);
             plate(x, plates - 17, std::to_string(u.health), u.team);
             if (active && acted_turn_ != match.turns_taken() && match.charge() <= 0.0 && !full_arrow_[u.team % 6].empty()) {
                 const auto& arrow = full_arrow_[u.team % 6];   // bobbing team-colour arrow over the name tag
@@ -1269,7 +1286,7 @@ private:
             else if (sudden_key_ < 0) sudden_key_ = turn_key;
             if (!finished && match.tick() - message_tick_ < 180 && match.phase() == Phase::aiming) {
                 const std::string line = turn_key == sudden_key_ ? std::string("Sudden death!")
-                    : std::string(unit_name(match.units(), match.active_unit())) + " is ready to rumble";
+                    : unit_name(match, match.active_unit()) + " is ready to rumble";
                 label("message" + std::to_string(match.active_team() % 6 + 1), team_colors_[match.active_team() % 6],
                       screen_width / 2, offset_y + 8, line, true);
             }
@@ -1329,7 +1346,7 @@ private:
                 const int y = screen_height - 19 - (teams - 1 - t) * 19;
                 const int left = screen_width / 2 - 41;
                 framed(grey_, left, y, 37, 16);
-                label("team" + std::to_string(t % 6 + 1), team_colors_[t], left + 18, y, std::to_string(t + 1) + "-UP", true);
+                label("team" + std::to_string(t % 6 + 1), team_colors_[t], left + 18, y, team_name(match, t), true);
                 if (!full_flag_[t % 6].empty()) draw_full(full_flag_[t % 6][0], left + 49, y + 8, 1.0);
                 framed(grey_, left + 61, y, 100, 16);
                 rect(frame_, team_colors_[t], left + 63, y + 2, 96 * std::min(total, full) / full, 12);
@@ -1383,7 +1400,7 @@ private:
             announce_unit_ = match.active_unit();
             if (match.tick() < announce_until_ && !match.is_ai_turn()) {
                 const int team = match.active_team();
-                const std::string name = std::to_string(team + 1) + "-UP";
+                const std::string name = team_name(match, team);
                 const int w = 150, x = screen_width / 2 - w / 2, y = offset_y + 40;
                 rect(frame_, white_, x - 2, y - 2, w + 4, 28);
                 rect(frame_, black_, x, y, w, 24);
@@ -1900,6 +1917,7 @@ private:
     std::shared_ptr<MusicStream> music_;
     int applied_volume_ = 35;
     std::vector<Theme> themes_;
+    std::vector<TeamRoster> rosters_;
     std::vector<std::uint8_t> custom_map_;  // --map picture
     std::vector<std::uint8_t> match_map_;   // the map of the current match when it is not an own arena
     bool game_maps() const { return !themes_.empty() && !themes_.front().shapes.objects.empty(); }
