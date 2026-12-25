@@ -145,7 +145,8 @@ public:
         if (resources.background) prepare_background(*resources.background, resources.background_mode);
         if (!resources.unit_frames.empty() || !resources.blast_frames.empty() || !resources.walk_frames.empty())
             prepare_full_sprites(resources);
-        for (const auto& [name, image] : resources.menu_images) menu_tiles_[name] = make_tile(scaled_copy(image, 50, 31));
+        for (const auto& [name, image] : resources.menu_images)
+            menu_tiles_[name] = make_tile(name == "backdrop" ? scaled_copy(image, screen_width, screen_height) : scaled_copy(image, 50, 31));
         for (const auto& frame : resources.smoke_frames) full_smoke_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.ring_frames) full_ring_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.flame_frames) full_flame_.push_back(make_full(frame, 1.0, false));
@@ -935,54 +936,87 @@ private:
         if (b) XDestroyImage(b);
     }
 
+    // With the installation the menu wears the game's own backdrop, lettering and pictures.
     void draw_menu() {
-        rect(frame_, palette_.sky, 0, 0, screen_width, screen_height);
-        rect(frame_, palette_.panel, 0, 0, screen_width, 114);
-        rect(frame_, palette_.accent, menu_left, 110, menu_width, 3);
-        if (title_font_) XSetFont(display_, gc_, title_font_->fid);
-        text(palette_.text, menu_left, 47, "ARTILLERY LAB");
-        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
+        const auto backdrop = menu_tiles_.find("backdrop");
+        const bool dressed = backdrop != menu_tiles_.end() && face("white") && face("grey") && face("message4");
+        if (dressed) {
+            XCopyArea(display_, backdrop->second, frame_, gc_, 0, 0, screen_width, screen_height, 0, 0);
+            for (unsigned k = 0, state = 9u; k < 70; ++k) {   // a fixed sprinkle of stars
+                state = state * 1664525u + 1013904223u;
+                const int x = static_cast<int>((state >> 7) % screen_width);
+                state = state * 1664525u + 1013904223u;
+                rect(frame_, k % 3 ? grey_ : white_, x, static_cast<int>((state >> 9) % screen_height), k % 7 ? 1 : 2, k % 7 ? 1 : 2);
+            }
+        } else {
+            rect(frame_, palette_.sky, 0, 0, screen_width, screen_height);
+            rect(frame_, palette_.panel, 0, 0, screen_width, 114);
+            rect(frame_, palette_.accent, menu_left, 110, menu_width, 3);
+        }
+        const auto title = [&](int x, int y, const std::string& message, bool large) {
+            if (dressed) { label(large ? "message4" : "white", palette_.text, x, y - (large ? 26 : 14), message); return; }
+            if (XFontStruct* font = large ? title_font_ : menu_font_) XSetFont(display_, gc_, font->fid);
+            text(large ? palette_.text : palette_.muted, x, y, message);
+        };
+        title(menu_left, 47, "ARTILLERY LAB", true);
         const char* section = menu_.page() == MenuPage::home ? "Select your deployment" :
                               (menu_.page() == MenuPage::custom ? "Configure the match" : (menu_.page() == MenuPage::replays ? "Watch a recorded match" : (menu_.page() == MenuPage::options ? "Adjust sound" : (menu_.page() == MenuPage::campaign ? "Campaign missions" : (menu_.page() == MenuPage::missions ? "Missions of the game" : (menu_.page() == MenuPage::trainings ? "Training" : (menu_.page() == MenuPage::briefing ? "Briefing" : "Choose a challenge")))))));
-        text(palette_.muted, menu_left, 80, section);
+        title(menu_left, 80, section, false);
         const auto& entries = menu_.entries();
         const std::size_t first = menu_first_row();
+        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         if (menu_.page() == MenuPage::briefing) draw_briefing(missions_[menu_.chosen_mission()]);
         for (std::size_t i = first; i < entries.size() && i < first + menu_visible; ++i) {
             const int y = (menu_.page() == MenuPage::briefing ? screen_height - 3 * menu_row : menu_top) +
                           static_cast<int>(i - first) * menu_row;
             const bool selected = i == menu_.focused();
-            rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
-            if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
+            if (dressed) {
+                framed(selected ? team_colors_[3] : grey_, menu_left, y, menu_width, menu_row - 4);
+            } else {
+                rect(frame_, selected ? palette_.soil : palette_.panel, menu_left, y, menu_width, menu_row - 6);
+                if (selected) rect(frame_, palette_.accent, menu_left, y, 5, menu_row - 6);
+            }
             int label_x = menu_left + 18;
             if (menu_.page() == MenuPage::home) {
                 const char* key = entries[i].label == "Quick skirmish" ? "singleplayer" :
                                   entries[i].label == "Custom match" ? "multiplayer" :
                                   entries[i].label == "Options" ? "options" : nullptr;
                 const auto tile = key ? menu_tiles_.find(key) : menu_tiles_.end();
-                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 50, 31, menu_left + 10, y);
+                if (tile != menu_tiles_.end()) XCopyArea(display_, tile->second, frame_, gc_, 0, 0, 50, 31, menu_left + 10, y + 1);
                 label_x = menu_left + 72;
             }
-            text(selected ? palette_.accent : palette_.text, label_x, y + 21, entries[i].label);
+            const auto row = [&](const char* role, unsigned long ink, int x, const std::string& message) {
+                if (dressed) label(role, ink, x, y + 8, message);
+                else text(ink, x, y + 21, message);
+            };
+            row(selected ? "team4" : "white", selected ? palette_.accent : palette_.text, label_x, entries[i].label);
             if (entries[i].adjustable) {
-                text(palette_.muted, menu_left + menu_width - 300, y + 21, "<");
-                text(palette_.text, menu_left + menu_width - 272, y + 21, fit_row_text(entries[i].detail, menu_width - 272 - 12));
-                text(palette_.muted, menu_left + menu_width - 35, y + 21, ">");
+                row("grey", palette_.muted, menu_left + menu_width - 300, "<");
+                row("white", palette_.text, menu_left + menu_width - 272, fit_row_text(entries[i].detail, menu_width - 272 - 12));
+                row("grey", palette_.muted, menu_left + menu_width - 35, ">");
             } else {
-                text(palette_.muted, menu_left + 282, y + 21, fit_row_text(entries[i].detail, menu_width - 282 - 4));
+                row("grey", palette_.muted, menu_left + 282, fit_row_text(entries[i].detail, menu_width - 282 - 4));
             }
         }
+        if (menu_font_) XSetFont(display_, gc_, menu_font_->fid);
         if (menu_.page() == MenuPage::home && themes_.empty())
             text(palette_.accent, menu_left, 100, "Game files not found: set ARTILLERY_GAME_DIR to your installation folder");
-        text(palette_.muted, menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row");
+        title(menu_left, screen_height - 10, "Arrows navigate / adjust    Enter select    Esc back    Click a row", false);
         if (default_font_) XSetFont(display_, gc_, default_font_->fid);
         XCopyArea(display_, frame_, window_, gc_, 0, 0, screen_width, screen_height, 0, 0);
         XFlush(display_);
     }
 
     void draw_briefing(const MissionEntry& mission) {
-        text(palette_.accent, menu_left, menu_top + 12, mission.name);
-        const int columns = menu_width / 9 - 1;
+        const Face* f = face("white");
+        const auto line_of = [&](int y, const std::string& message, bool heading) {
+            if (f) label(heading ? "team4" : "white", palette_.text, menu_left, y - 12, message);
+            else text(heading ? palette_.accent : palette_.text, menu_left, y, message);
+        };
+        const auto too_long = [&](const std::string& message) {
+            return f ? text_width(*f, message) > menu_width : static_cast<int>(message.size()) >= menu_width / 9 - 1;
+        };
+        line_of(menu_top + 12, mission.name, true);
         int y = menu_top + 40;
         std::istringstream paragraphs(mission.briefing);
         std::string paragraph;
@@ -990,14 +1024,14 @@ private:
             std::istringstream words(paragraph);
             std::string word, line;
             while (words >> word) {
-                if (!line.empty() && static_cast<int>(line.size() + word.size()) >= columns) {
-                    text(palette_.text, menu_left, y, line);
-                    y += 16;
+                if (!line.empty() && too_long(line + " " + word)) {
+                    line_of(y, line, false);
+                    y += 18;
                     line.clear();
                 }
                 line += (line.empty() ? "" : " ") + word;
             }
-            if (!line.empty()) { text(palette_.text, menu_left, y, line); y += 16; }
+            if (!line.empty()) { line_of(y, line, false); y += 18; }
             else y += 6;
         }
     }
