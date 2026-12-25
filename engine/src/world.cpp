@@ -420,7 +420,57 @@ Match::Match(Config config, Terrain terrain) : config_(config), terrain_(std::mo
             map_mines_.push_back({{static_cast<double>(x), terrain_.surface(x) - 3.0}, -1});
         }
     }
+    if (config.rules_version >= 54 && config.arena == Arena::custom) spawn_on_land();
     start_turn(0);
+}
+
+// A drawn map has gaps, ledges and overhangs, so fixed columns would drop units into the water. Everything starts
+// on a random place with solid ground and room to stand, as far as possible from what was placed before it.
+void Match::spawn_on_land() {
+    std::vector<Vec2> spots;
+    for (int x = 12; x < world_width - 12; x += 3)
+        for (int y = 24; y < world_height - 28; ++y) {
+            if (!terrain_.solid(x, y) || terrain_.solid(x, y - 1)) continue;
+            const Vec2 stand{static_cast<double>(x), y - unit_radius};
+            if (!body_clear(stand) || !body_clear({stand.x, stand.y - unit_radius})) continue;
+            if (!terrain_.solid(x - 3, y + 4) && !terrain_.solid(x + 3, y + 4)) continue;  // a needle tip
+            spots.push_back(stand);
+        }
+    if (spots.empty()) return;
+    std::uint32_t state = config_.seed ^ 0x5a7e54u;
+    std::vector<Vec2> taken;
+    std::vector<std::size_t> open;
+    const auto pick = [&](double apart) {
+        for (;; apart *= 0.7) {
+            open.clear();
+            for (std::size_t i = 0; i < spots.size(); ++i) {
+                bool clear = true;
+                for (const auto& other : taken) {
+                    const double dx = spots[i].x - other.x, dy = spots[i].y - other.y;
+                    clear = clear && dx * dx + dy * dy >= apart * apart;
+                }
+                if (clear) open.push_back(i);
+            }
+            if (!open.empty() || apart < 1.0) break;
+        }
+        const Vec2 spot = spots[open.empty() ? random_word(state) % spots.size() : open[random_word(state) % open.size()]];
+        taken.push_back(spot);
+        return spot;
+    };
+    for (int n = 0; n < config_.units_per_team; ++n)
+        for (int team = 0; team < config_.teams; ++team) {
+            Unit& unit = units_[static_cast<std::size_t>(team * config_.units_per_team + n)];
+            unit.position = pick(150.0);
+            unit.facing = unit.position.x < world_width / 2 ? 1 : -1;
+        }
+    for (auto& barrel : barrels_) {
+        const Vec2 spot = pick(90.0);
+        barrel.position = {spot.x, spot.y + unit_radius - barrel_radius};
+    }
+    for (auto& mine : map_mines_) {
+        const Vec2 spot = pick(90.0);
+        mine.position = {spot.x, spot.y + unit_radius - 3.0};
+    }
 }
 
 void Match::start_turn(int team) {
@@ -961,6 +1011,25 @@ void Match::update_ai_sliced() {
         ++ai_walks_;
         ai_walk_ = 80;
         return;
+    }
+    // Rules 54: on drawn maps an enemy can be out of every arc's reach. The CPU then calls an air strike (at most
+    // twice a team) on one that has open sky above and no friend close by.
+    if (!ai_best_hits_ && config_.rules_version >= 54 && config_.arena == Arena::custom && !config_.weapon_lock &&
+        ai_strikes_[static_cast<std::size_t>(active_team_)] < 2) {
+        for (const auto& u : units_) {
+            if (!u.health || u.team == active_team_) continue;
+            bool clear = true;
+            for (double y = u.position.y - unit_radius - 1.0; clear && y >= 0.0; y -= 1.0)
+                clear = !terrain_.solid({u.position.x, y});
+            for (const auto& friendly : units_)
+                clear = clear && !(friendly.health && friendly.team == active_team_ &&
+                                   std::fabs(friendly.position.x - u.position.x) < 60.0);
+            if (!clear) continue;
+            ++ai_strikes_[static_cast<std::size_t>(active_team_)];
+            weapon_ = Weapon::airstrike;
+            call_airstrike(static_cast<int>(u.position.x));
+            return;
+        }
     }
     auto& me = units_[active_];
     me.angle = ai_best_angle_;

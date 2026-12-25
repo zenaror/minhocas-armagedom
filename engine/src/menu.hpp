@@ -41,6 +41,9 @@ public:
     void home();
     // Recorded matches the adapter found; shown on the Replays page.
     void set_replays(std::vector<MenuEntry> items);
+    // With the player's game installed, matches are played on maps drawn the game's way (Arena::custom); the
+    // adapter makes the map. Challenges keep their own designed arenas.
+    void set_game_maps(bool available);
     // Player options edited on the Options page; the adapter applies them.
     int music_volume() const { return music_volume_; }   // 0..100
     bool effects_enabled() const { return effects_; }
@@ -65,6 +68,8 @@ private:
     int music_volume_ = 35;
     bool effects_ = true;
     std::size_t campaign_cleared_ = 0;
+    bool game_maps_ = false;
+    Arena random_arena(std::uint32_t seed) const { return game_maps_ ? Arena::custom : static_cast<Arena>(seed % 5); }
 };
 
 }

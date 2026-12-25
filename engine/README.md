@@ -184,6 +184,19 @@ sprites animados e música em streaming pertence às próximas etapas. Nenhuma
 mídia importada é empacotada pela build.
 
 
+## Mapas gerados
+
+Com os temas de `DATA/Level` da instalação, partida rápida, partida personalizada ("Game map"), treino e
+todos contra todos usam o gerador aleatório do jogo de referência, reimplementado só com inteiros em
+`src/landgen.cpp`: contorno, recorte da grama, pontes e objetos. A semente da partida escolhe o tema e a
+semente do terreno. `--arena game` força esse tipo de mapa; `--arena rolling|basin|ridges|islands|caverns` usa
+as arenas próprias, que também valem quando não há temas. Desafios e campanha usam sempre as arenas próprias.
+
+O replay guarda as células do mapa, então pode ser verificado sem os arquivos do jogo. Nas regras 54,
+minhocas, barris e minas começam em lugares firmes sorteados, e a CPU pede até dois ataques aéreos por
+equipe quando nenhum arco alcança um inimigo. Cavernas já são geradas pelo núcleo, mas ainda não há opção no
+menu (falta o teto indestrutível).
+
 ## Desafios iniciais
 
 - Ridge shot: acertar um alvo nas colinas escarpadas em até quatro turnos.

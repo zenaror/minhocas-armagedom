@@ -3,6 +3,7 @@
 
 #include "world.hpp"
 #include "music.hpp"
+#include "landgen.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -89,6 +90,11 @@ struct Theme {
     Image sky;     // gradient.img: one vertical gradient, top to horizon
     std::vector<Image> back;    // back.spr: the strip standing on the horizon
     std::vector<Image> debris;  // debris.spr: animated specks drifting in the sky
+    // What random maps are made of: index.txt names the objects, each with a .img picture and a .inf line
+    // (draw weight ... direction); bridge-l, bridge and bridge-r span gaps. Empty when the theme has none.
+    LandTheme shapes;
+    std::array<Image, 3> bridge;
+    std::vector<Image> objects;  // in the order of shapes.objects
 };
 
 struct ResourcePack {

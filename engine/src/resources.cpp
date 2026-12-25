@@ -3,6 +3,7 @@
 #include "audio.hpp"
 
 #include <sstream>
+#include <optional>
 #include <algorithm>
 #include <cstring>
 #include <istream>
@@ -279,6 +280,72 @@ Image decode_container_picture(const Bytes& bytes, const std::string& name) {
     for (std::size_t i = 0; i < size; ++i) slice.push_back(static_cast<char>(bytes.one(offset + i)));
     std::istringstream stream(slice);
     return decode_packed_picture(stream);
+}
+
+std::optional<std::string> container_text(const Bytes& bytes, const std::string& name) {
+    const std::size_t table = sprite_table(bytes);
+    std::pair<std::size_t, std::size_t> entry;
+    try {
+        entry = directory_entry(bytes, table, name);
+    } catch (const std::runtime_error&) {
+        return std::nullopt;
+    }
+    const auto [offset, size] = entry;
+    if (offset >= table || size > table - offset || size > 65536) throw std::runtime_error("invalid text entry: " + name);
+    std::string text;
+    text.reserve(size);
+    for (std::size_t i = 0; i < size; ++i) text.push_back(static_cast<char>(bytes.one(offset + i)));
+    return text;
+}
+
+Stamp stamp_of(const Image& image) {
+    Stamp stamp;
+    stamp.width = static_cast<int>(image.width);
+    stamp.height = static_cast<int>(image.height);
+    stamp.opaque.reserve(image.pixels.size());
+    for (const auto& pixel : image.pixels) stamp.opaque.push_back(pixel.alpha >= 128);
+    return stamp;
+}
+
+// Everything random maps need from a level theme; themes without an object index only provide textures.
+void load_land_shapes(const Bytes& level, Theme& theme) {
+    const auto index = container_text(level, "index.txt");
+    if (!index) return;
+    LandTheme& shapes = theme.shapes;
+    shapes.grass_height = static_cast<int>(theme.edges.height);
+    for (int column = 0; column < 128; ++column) {
+        shapes.grass_first[column] = shapes.grass_height;
+        shapes.grass_last[column] = -1;
+        for (int y = 0; y < shapes.grass_height; ++y)
+            if (theme.edges.pixels[static_cast<std::size_t>(y) * theme.edges.width + column].alpha >= 128) {
+                shapes.grass_first[column] = std::min(shapes.grass_first[column], y);
+                shapes.grass_last[column] = y;
+            }
+    }
+    const char* const parts[3] = {"bridge-l.img", "bridge.img", "bridge-r.img"};
+    for (int part = 0; part < 3; ++part) {
+        theme.bridge[part] = decode_container_picture(level, parts[part]);
+        shapes.bridge[part] = stamp_of(theme.bridge[part]);
+    }
+    std::istringstream names(*index);
+    for (std::string name; shapes.objects.size() < 32 && names >> name && name != "!";) {
+        for (char& c : name)  // the index spells some names in capitals
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        const auto info = container_text(level, name + ".inf");
+        if (!info) throw std::runtime_error("level object without its description: " + name);
+        std::istringstream fields(*info);
+        int value[6];
+        for (int& v : value)
+            if (!(fields >> v)) throw std::runtime_error("invalid level object description: " + name);
+        LandObject object;
+        object.weight = value[0];
+        object.direction = value[5];
+        if (object.weight < 0 || object.weight > 10000 || object.direction < 0 || object.direction > 3)
+            throw std::runtime_error("invalid level object description: " + name);
+        theme.objects.push_back(decode_container_picture(level, name + ".img"));
+        object.shape = stamp_of(theme.objects.back());
+        shapes.objects.push_back(std::move(object));
+    }
 }
 
 // A font stored under `name`: palette, 256 character codes, then line height, glyph count and one
@@ -680,6 +747,7 @@ ResourcePack load_resources(const ResourceManifest& manifest, const ResourceOpen
         theme.debris = decode_sprites(level, "debris.spr", 0);
         if (theme.edges.width <= 128 || !theme.edges.height || theme.edges.height > 128 || !theme.land.width || !theme.land.height)
             throw std::runtime_error("unsupported level theme: " + path);
+        load_land_shapes(level, theme);
         pack.themes.push_back(std::move(theme));
     }
     if (!manifest.level_water.empty()) {

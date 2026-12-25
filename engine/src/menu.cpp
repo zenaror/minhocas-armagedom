@@ -96,6 +96,12 @@ std::uint32_t Menu::next_seed() {
     return seed_;
 }
 
+void Menu::set_game_maps(bool available) {
+    game_maps_ = available;
+    custom_.arena = available ? Arena::custom : Arena::rolling;
+    rebuild();
+}
+
 void Menu::show(MenuPage page) {
     page_ = page;
     focused_ = 0;
@@ -141,7 +147,7 @@ void Menu::rebuild() {
         entries_ = {{"Teams", std::to_string(custom_.teams), true},
                     {"Units per team", std::to_string(custom_.units_per_team), true},
                     {"Opponents", custom_.ai_opponents ? "CPU" : "Local players", true},
-                    {"Arena", arena_name(custom_.arena), true},
+                    {"Arena", custom_.arena == Arena::custom ? "Game map" : arena_name(custom_.arena), true},
                     {"Terrain seed", std::to_string(custom_.seed), true},
                     {"Start match", "Deploy"},
                     {"Back", "Return to game selection"}};
@@ -191,7 +197,7 @@ void Menu::adjust(int direction) {
     case 0: custom_.teams = cycle(custom_.teams, 2, 6, direction); break;
     case 1: custom_.units_per_team = cycle(custom_.units_per_team, 1, 4, direction); break;
     case 2: custom_.ai_opponents = !custom_.ai_opponents; break;
-    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, 4, direction)); break;
+    case 3: custom_.arena = static_cast<Arena>(cycle(static_cast<int>(custom_.arena), 0, game_maps_ ? static_cast<int>(Arena::custom) : 4, direction)); break;
     case 4: custom_.seed = next_seed(); break;
     default: break;
     }
@@ -204,13 +210,13 @@ MenuResult Menu::confirm() {
         case 0: {
             Config config;
             config.seed = next_seed();
-            config.arena = static_cast<Arena>(config.seed % 5);
+            config.arena = random_arena(config.seed);
             return {config, false, std::nullopt};
         }
         case 1: show(MenuPage::custom); break;
         case 2: {
             Config config = practice(next_seed());
-            config.arena = static_cast<Arena>(config.seed % 5);  // training varies the terrain too
+            config.arena = random_arena(config.seed);  // training varies the terrain too
             return {config, false, std::nullopt};
         }
         case 3: show(MenuPage::challenges); break;
@@ -222,7 +228,7 @@ MenuResult Menu::confirm() {
             config.seed = next_seed();
             config.teams = 4;
             config.units_per_team = 2;
-            config.arena = static_cast<Arena>(config.seed % 5);
+            config.arena = random_arena(config.seed);
             return {config, false, std::nullopt};
         }
         case 6: show(MenuPage::options); break;

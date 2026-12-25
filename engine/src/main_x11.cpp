@@ -58,7 +58,7 @@ class Desktop {
 public:
     Desktop(Config config, std::optional<Replay> tape, bool playback, std::string record_path, bool sound, ResourcePack resources, bool menu_enabled, std::string session_dir, std::vector<std::uint8_t> custom_map, int zoom)
         : config_(custom_map.empty() ? config : [&] { config.arena = Arena::custom; return config; }()),
-          zoom_(std::clamp(zoom, 1, 4)), custom_map_(std::move(custom_map)), match_(make_match()), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
+          zoom_(std::clamp(zoom, 1, 4)), themes_(resources.themes), custom_map_(std::move(custom_map)), match_(make_match()), tape_(std::move(tape)), record_path_(std::move(record_path)), audio_(sound),
           menu_(static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())),
           menu_enabled_(menu_enabled), in_menu_(menu_enabled), session_dir_(std::move(session_dir)) {
         for (std::size_t i = 0; i < resources.sounds.size(); ++i) {
@@ -96,7 +96,7 @@ public:
         }
         if (playback) player_.emplace(*tape_);
         else if (tape_) match_ = tape_->restore();
-        else if (!record_path_.empty()) { tape_.emplace(config_); tape_->set_map(custom_map_); }
+        else if (!record_path_.empty()) { tape_.emplace(config_); tape_->set_map(match_map_); }
         display_ = XOpenDisplay(nullptr);
         if (!display_) return;
         const int screen = DefaultScreen(display_);
@@ -152,7 +152,7 @@ public:
         for (const auto& frame : resources.mine_frames) full_mine_.push_back(make_full(frame, 1.0, false));
         for (const auto& frame : resources.mine_on_frames) full_mine_on_.push_back(make_full(frame, 1.0, false));
         if (resources.soil) soil_ = texture(*resources.soil);
-        themes_ = resources.themes;
+        menu_.set_game_maps(game_maps());
         for (const auto& frame : resources.water_frames) full_water_.push_back(make_full(frame, 1.0, false));
         if (!full_water_.empty()) water_fill_ = packed_pixel(resources.water_fill);
         prepare_shot_sprites(resources.shot_frames, full_shot_);
@@ -552,7 +552,7 @@ private:
     void bake_scenery(const Match& match) {
         if (themes_.empty() || scenery_key_ == match.initial_cells()) return;
         scenery_key_ = match.initial_cells();
-        const Theme& theme = themes_[match.config().seed % themes_.size()];
+        const Theme& theme = theme_for(match.config().seed);
         const int z = zoom_, width = world_width * z, height = world_height * z;
         const std::size_t size = static_cast<std::size_t>(width) * height;
 
@@ -572,6 +572,18 @@ private:
                 }
         }
 
+        // A map drawn the game's way is rebuilt at the game's resolution (a replay carries only its cells).
+        std::optional<Land> drawn;
+        if (match.config().arena == Arena::custom && game_maps()) {
+            drawn = draw_land(match.config().seed);
+            if (land_cells(*drawn) != *scenery_key_) drawn.reset();
+        }
+        exact_land_ = drawn.has_value();
+        // Index into the drawn land for a picture pixel, or -1 outside it.
+        const auto land_at = [&](int x, int y) -> long {
+            const int px = x * 2 / z, py = y * 2 / z - 2 * land_top_row();
+            return px < land_width && py >= 0 && py < land_height ? static_cast<long>(py) * land_width + px : -1;
+        };
         const Terrain start(*scenery_key_);
         fill_fine(start, {0, 0, world_width, world_height});
         initial_fine_ = fine_;
@@ -595,10 +607,15 @@ private:
         for (int x = 0; x < width; ++x) {
             const int c = x & 63;
             const auto at = [&](int y) { return static_cast<std::size_t>(y) * width + x; };
+            const auto ground = [&](int y) {
+                if (!drawn) return initial_fine_[at(y)] != 0;
+                const long i = land_at(x, y);
+                return i >= 0 && drawn->filled[static_cast<std::size_t>(i)] != 0;
+            };
             for (int y = height - 1; y >= 0; --y) {
-                if (!initial_fine_[at(y)]) continue;
+                if (!ground(y)) continue;
                 const int bottom = y;
-                while (y > 0 && initial_fine_[at(y - 1)]) --y;
+                while (y > 0 && ground(y - 1)) --y;
                 const int top = y, length = bottom - top + 1;
                 for (int row = top; row <= bottom; ++row) {
                     const std::size_t from = static_cast<std::size_t>(row % land.height) * land.width + x % land.width;
@@ -617,6 +634,27 @@ private:
                         else if (lowest - k > first[64 + c]) lay(at(bottom - k), 64 + c, lowest - k);
                     }
             }
+        }
+        if (drawn) {
+            // Bridges and objects go over the ground, then only what the game counts as solid stays visible.
+            for (const auto& piece : drawn->pieces) {
+                const Image& image = piece.kind == 3 ? theme.objects[static_cast<std::size_t>(piece.object)]
+                                                     : theme.bridge[static_cast<std::size_t>(piece.kind)];
+                const int w = static_cast<int>(image.width), h = static_cast<int>(image.height);
+                for (int row = 0; row < h * z / 2; ++row)
+                    for (int column = 0; column < w * z / 2; ++column) {
+                        const int sx = column * 2 / z, sy = row * 2 / z;
+                        const Pixel& p = image.pixels[static_cast<std::size_t>(sy) * w + (piece.mirrored ? w - 1 - sx : sx)];
+                        const int dx = piece.x * z / 2 + column, dy = (piece.y / 2 + land_top_row()) * z + row;
+                        if (p.alpha >= 128 && dx >= 0 && dx < width && dy >= 0 && dy < height)
+                            land_[static_cast<std::size_t>(dy) * width + dx] = packed_pixel(p);
+                    }
+            }
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const long i = land_at(x, y);
+                    land_opaque_[static_cast<std::size_t>(y) * width + x] = i >= 0 && drawn->mask[static_cast<std::size_t>(i)];
+                }
         }
         added_ = land;  // girders laid during the match show the plain texture
 
@@ -684,7 +722,7 @@ private:
             for (int cx = cx0; cx < cx1; ++cx) {
                 const bool p = terrain.solid(cx, cy);
                 auto* out = &fine_[static_cast<std::size_t>(cy * z) * width + cx * z];
-                if (z != 2) {
+                if (z != 2 || exact_land_) {  // a drawn map has its own outline at picture resolution
                     for (int y = 0; y < z; ++y)
                         for (int x = 0; x < z; ++x) out[static_cast<std::size_t>(y) * width + x] = p;
                     continue;
@@ -1441,7 +1479,7 @@ private:
             match_ = make_match();
             if (!session_dir_.empty()) {
                 tape_.emplace(config_);
-                tape_->set_map(custom_map_);
+                tape_->set_map(match_map_);
                 const auto time = std::chrono::steady_clock::now().time_since_epoch().count();
                 const auto name = "session_" + std::to_string(config_.seed) +
                     "_" + std::to_string(time) + "_" + std::to_string(++session_count_) + ".artr";
@@ -1801,8 +1839,22 @@ private:
     int zoom_ = 2;
     std::shared_ptr<MusicStream> music_;
     int applied_volume_ = 35;
-    std::vector<std::uint8_t> custom_map_;
-    Match make_match() const { return custom_map_.empty() ? Match(config_) : Match(config_, custom_map_); }
+    std::vector<Theme> themes_;
+    std::vector<std::uint8_t> custom_map_;  // --map picture
+    std::vector<std::uint8_t> match_map_;   // the map of the current match when it is not an own arena
+    bool game_maps() const { return !themes_.empty() && !themes_.front().shapes.objects.empty(); }
+    const Theme& theme_for(std::uint32_t seed) const { return themes_[seed % themes_.size()]; }
+    Land draw_land(std::uint32_t seed) const {
+        return generate_land(land_settings(game_land_seed(seed)), theme_for(seed).shapes);
+    }
+    Match make_match() {
+        match_map_ = custom_map_;
+        if (match_map_.empty() && config_.arena == Arena::custom) {
+            if (game_maps()) match_map_ = land_cells(draw_land(config_.seed));
+            else config_.arena = Arena::rolling;
+        }
+        return match_map_.empty() ? Match(config_) : Match(config_, match_map_);
+    }
     Match match_;
     std::optional<Replay> tape_;
     std::optional<ReplayPlayer> player_;
@@ -1826,9 +1878,9 @@ private:
     Pixmap frame_{};
     Pixmap scene_{};
     std::vector<unsigned long> background_pixels_;  // world size times the zoom
-    std::vector<Theme> themes_;
     std::shared_ptr<const std::vector<std::uint8_t>> scenery_key_;  // the map the two layers below were baked for
     std::vector<unsigned long> land_;
+    bool exact_land_ = false;
     std::vector<std::uint8_t> land_opaque_, initial_fine_, rim_;
     Texture added_;
     unsigned long rim_colour_ = 0, water_fill_ = 0;
@@ -1902,7 +1954,7 @@ int main(int argc, char** argv) {
         int frames = 0;
         std::string record_path, source_path, resource_root, manifest_path, session_dir;
         int zoom = 2;
-        bool playback = false, custom_config = false, sound = true, use_local_game = true;
+        bool playback = false, custom_config = false, sound = true, use_local_game = true, arena_given = false;
         std::string map_path;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -1919,6 +1971,15 @@ int main(int argc, char** argv) {
             } else if (arg == "--resources" && i + 1 < argc) resource_root = argv[++i];
             else if (arg == "--manifest" && i + 1 < argc) manifest_path = argv[++i];
             else if (arg == "--map" && i + 1 < argc) { map_path = argv[++i]; custom_config = true; }
+            else if (arg == "--arena" && i + 1 < argc) {
+                static const char* const names[] = {"rolling", "basin", "ridges", "islands", "caverns", "game"};
+                const std::string name = argv[++i];
+                const auto found = std::find(std::begin(names), std::end(names), name);
+                if (found == std::end(names)) throw std::invalid_argument("unknown arena: " + name);
+                config.arena = static_cast<Arena>(found - std::begin(names));
+                arena_given = true;
+                custom_config = true;
+            }
             else if (arg == "--session-dir" && i + 1 < argc) session_dir = argv[++i];
             else if (arg == "--record" && i + 1 < argc) record_path = argv[++i];
             else if ((arg == "--replay" || arg == "--resume") && i + 1 < argc) {
@@ -1932,7 +1993,7 @@ int main(int argc, char** argv) {
             }
             else if (arg == "--frames" && i + 1 < argc) frames = std::stoi(argv[++i]);
             else {
-                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
+                std::cerr << "Usage: artillery_pc [--demo|--hotseat] [--seed N] [--teams 2..6] [--units 1..4] [--frames N] [--zoom 1..4] [--mute] [--arena NAME|game] [--map PICTURE] [--resources ROOT --manifest FILE|--no-resources] [--session-dir DIR] [--record FILE] [--replay FILE|--resume FILE]\n";
                 return 2;
             }
         }
@@ -1993,6 +2054,8 @@ int main(int argc, char** argv) {
                 std::cerr << "local game files not used: " << error.what() << '\n';
             }
         }
+        if (!arena_given && !tape && map_path.empty() && !resources.themes.empty())
+            config.arena = Arena::custom;  // the game's kind of map whenever its level themes are there
         const bool menu_enabled = !custom_config && source_path.empty() && record_path.empty();
         if (!session_dir.empty() && (!menu_enabled || !std::filesystem::is_directory(session_dir)))
             throw std::invalid_argument("session directory requires menu mode and an existing directory");

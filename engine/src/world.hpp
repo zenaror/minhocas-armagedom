@@ -2,6 +2,7 @@
 #pragma once
 
 #include <memory>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -11,7 +12,7 @@ namespace artillery {
 constexpr int world_width = 960;
 constexpr int world_height = 540;
 constexpr double tick_seconds = 1.0 / 60.0;
-constexpr std::uint16_t current_rules_version = 53;
+constexpr std::uint16_t current_rules_version = 54;
 
 struct Vec2 {
     double x = 0.0;
@@ -263,6 +264,7 @@ private:
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power) const;
     Vec2 predicted_impact(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
     bool body_clear(Vec2 position) const;
+    void spawn_on_land();  // rules 54: units, barrels and mines on drawn maps start on random standing places
 
     Config config_;
     Terrain terrain_;
@@ -299,6 +301,7 @@ private:
     int steer_ = 0;  // rules 50: left/right input of the current tick, steers the flying super sheep
     int fuse_setting_ = 0;  // rules 7: seconds, 0 = default
     int ai_cursor_ = 0, ai_walk_ = 0, ai_walk_dir_ = 1, ai_walks_ = 0;
+    std::array<int, 6> ai_strikes_{};  // rules 54: air strikes each CPU team has called
     int ai_best_weapon_ = 0, ai_best_facing_ = 1, ai_best_angle_ = 50;
     double ai_best_score_ = 0, ai_best_power_ = 0.5;
     bool ai_best_hits_ = false;
