@@ -536,6 +536,9 @@ private:
     bool within_radius(Vec2 target) const;
     bool clear_shot(const Unit& from, const Unit& target) const;
     bool ai_walk_to_shot();
+    bool ai_fire_through();
+    int next_team() const;
+    void ai_shoot(const Unit& target, Weapon gun);
     bool walk_step(Unit& unit, int direction) const;
     Vec2 predicted_rest(const Unit& unit, double angle, int facing, double power, Weapon weapon) const;
     int girder_index_ = 12;  // 0..7 short, 8..15 long, in steps of 22.5 degrees from upright

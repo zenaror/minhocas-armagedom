@@ -546,6 +546,36 @@ void Match::spawn_on_land() {
     }
 }
 
+// Whose turn follows. Rules 56, in a mission: the turn passes from one allied group to the next, and the teams of
+// a group share its turns, so two allied computer teams do not play twice for each of the player's turns.
+int Match::next_team() const {
+    const auto alive = [this](int team) {
+        return std::any_of(units_.begin(), units_.end(), [team](const Unit& u) { return u.team == team && u.health > 0; });
+    };
+    if (extended() && config_.scenario) {
+        const auto group = [this](int team) { return config_.scenario->teams[static_cast<std::size_t>(team)].alliance; };
+        const int current = group(active_team_);
+        int after = -1, first = -1;  // a team of the lowest group above the current one, and of the lowest group of all
+        for (int team = 0; team < config_.teams; ++team) {
+            if (!alive(team)) continue;
+            if (first < 0 || group(team) < group(first)) first = team;
+            if (group(team) > current && (after < 0 || group(team) < group(after))) after = team;
+        }
+        const int chosen = group(after >= 0 ? after : first);
+        int best = -1;  // the team of that group that has played least
+        for (int team = 0; team < config_.teams; ++team)
+            if (alive(team) && group(team) == chosen &&
+                (best < 0 || team_turns_[static_cast<std::size_t>(team)] < team_turns_[static_cast<std::size_t>(best)]))
+                best = team;
+        return best;
+    }
+    int team = active_team_;
+    do {
+        team = (team + 1) % config_.teams;
+    } while (!alive(team));
+    return team;
+}
+
 void Match::start_turn(int team) {
     active_team_ = team;
     const auto first = static_cast<std::size_t>(team * config_.units_per_team);
@@ -1090,12 +1120,7 @@ void Match::end_turn() {
         return;
     }
 
-    int team = active_team_;
-    do {
-        team = (team + 1) % config_.teams;
-    } while (std::none_of(units_.begin(), units_.end(),
-               [team](const Unit& u) { return u.team == team && u.health > 0; }));
-    start_turn(team);
+    start_turn(next_team());
 }
 
 bool Match::body_clear(Vec2 p) const {
@@ -1828,6 +1853,36 @@ bool Match::ai_walk_to_shot() {
     return true;
 }
 
+// Rules 56: a mission's Uzi or Minigun gunner without a line fires at the enemy all the same, from where it stands,
+// and the bullets eat into the ground between them. Seen in the reference on mission 8.
+bool Match::ai_fire_through() {
+    const int forced = forced_weapon();
+    if (forced != static_cast<int>(Weapon::uzi) && forced != static_cast<int>(Weapon::minigun)) return false;
+    if (!available(static_cast<Weapon>(forced))) return false;
+    const Unit* target = nullptr;
+    double nearest = std::numeric_limits<double>::infinity();
+    for (const auto& u : units_) {
+        if (!u.health || friendly(u.team, active_team_) || !within_radius(u.position)) continue;
+        const double range = distance(units_[active_].position, u.position);
+        if (range < nearest) nearest = range, target = &u;
+    }
+    if (!target) return false;
+    ai_shoot(*target, static_cast<Weapon>(forced));
+    return true;
+}
+
+void Match::ai_shoot(const Unit& target, Weapon gun) {
+    auto& me = units_[active_];
+    me.facing = target.position.x < me.position.x ? -1 : 1;
+    me.angle = std::atan2(me.position.y - target.position.y, std::fabs(target.position.x - me.position.x)) * 180.0 / pi;
+    if (config_.scenario) {
+        const int slack = 100 - config_.scenario->teams[static_cast<std::size_t>(active_team_)].skill;
+        if (slack > 0) me.angle += (static_cast<int>(random() % static_cast<unsigned>(2 * slack + 1)) - slack) / 10.0;
+    }
+    weapon_ = gun;
+    use_arsenal(Input{});
+}
+
 bool Match::ai_direct_attack() {
     auto& me = units_[active_];
     double best = ai_best_hits_ ? ai_best_score_ : 0.0;
@@ -1870,14 +1925,7 @@ bool Match::ai_direct_attack() {
         if (gun != Weapon::skip) { best = score; target = &u; chosen = gun; }
     }
     if (!target) return false;
-    me.facing = target->position.x < me.position.x ? -1 : 1;
-    me.angle = std::atan2(me.position.y - target->position.y, std::fabs(target->position.x - me.position.x)) * 180.0 / pi;
-    if (config_.scenario) {
-        const int slack = 100 - config_.scenario->teams[static_cast<std::size_t>(active_team_)].skill;
-        if (slack > 0) me.angle += (static_cast<int>(random() % static_cast<unsigned>(2 * slack + 1)) - slack) / 10.0;
-    }
-    weapon_ = chosen;
-    use_arsenal(Input{});
+    ai_shoot(*target, chosen);
     return true;
 }
 
@@ -1957,6 +2005,7 @@ void Match::update_ai_sliced() {
     }
     if (ai_cursor_ < total) return;
     if (schemed() && ai_direct_attack()) return;
+    if (extended() && ai_fire_through()) return;
     if (extended() && ai_walk_to_shot()) return;
     if (!ai_best_hits_ && ai_walks_ < 3 && turn_age_ < 700) {
         double best = std::numeric_limits<double>::infinity();

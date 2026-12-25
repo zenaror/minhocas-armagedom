@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 using namespace artillery;
@@ -210,7 +211,45 @@ int main() {
             next_turn(match);
             check(match.terrain().revision() > ground && match.turns_taken() == 1, "it lands, goes off and ends the turn");
         }
-        std::cout << "parachute, bungee, girder, cavern roof and new weapons verified\n";
+        {  // two allied gunners behind a wall: they share their group's turns and shoot through the ground
+            std::vector<std::uint8_t> cells(static_cast<std::size_t>(world_width) * world_height, 0);
+            for (int y = 400; y < world_height; ++y)
+                for (int x = 0; x < world_width; ++x) cells[static_cast<std::size_t>(y) * world_width + x] = 1;
+            for (int y = 300; y < 400; ++y)
+                for (int x = 470; x < 500; ++x) cells[static_cast<std::size_t>(y) * world_width + x] = 1;
+            auto scenario = std::make_shared<Scenario>();
+            scenario->teams.resize(3);
+            const int places[3] = {600, 300, 340};
+            for (int team = 0; team < 3; ++team) {
+                auto& side = scenario->teams[static_cast<std::size_t>(team)];
+                side.cpu = team > 0;
+                side.alliance = team > 0 ? 1 : 0;
+                ScenarioUnit unit;
+                unit.x = places[team];
+                unit.y = 380;
+                if (team) unit.weapon = static_cast<int>(Weapon::uzi);
+                side.units = {unit};
+            }
+            Config config;
+            config.teams = 3;
+            config.units_per_team = 1;
+            config.arena = Arena::custom;
+            config.scenario = scenario;
+            Match match(config, cells);
+            std::vector<int> order{match.active_team()};
+            int shots = 0, turns = 0;
+            for (int t = 0; t < 60 * 600 && turns < 4 && match.phase() != Phase::finished; ++t) {
+                match.step({});
+                for (const auto& event : match.events()) shots += event.kind == EventKind::launch;
+                if (match.turns_taken() != turns) {
+                    turns = match.turns_taken();
+                    order.push_back(match.active_team());
+                }
+            }
+            check(order == std::vector<int>({0, 1, 0, 2, 0}), "allied computer teams share their group's turns");
+            check(shots == 2, "each gunner fires with the wall in the way");
+        }
+        std::cout << "parachute, bungee, girder, cavern roof, new weapons and allied gunners verified\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

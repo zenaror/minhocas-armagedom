@@ -236,6 +236,8 @@ das unidades da CPU, unidades paradas, minas, tambores, caixas, objetivos (elimi
 recolher todas, proteger uma unidade), mensagens, terremoto, teste nuclear, armagedom e subida da água nos turnos
 previstos; nos treinos, alvos em sequência, relógio corrido, tempo extra por item e recorde.
 
+Os turnos alternam entre os grupos aliados (dois times de CPU do mesmo grupo dividem a vez), e a CPU com Uzi ou
+Minigun fixa atira mesmo sem linha livre, escavando o terreno; as duas regras foram observadas na missão 8 do jogo.
 A queda dos alvos no ar é uma aproximação.
 
 ## Controles no PC
